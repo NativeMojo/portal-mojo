@@ -1,7 +1,7 @@
 {
     "name": "portal-mojo",
-    "version": "0.2.31",
-    "description": "React portal toolkit for django-mojo \u2014 typed client + params store, mission-control UI, dependency-free SVG charts, admin section bundles.",
+    "version": "0.2.32",
+    "description": "React portal toolkit for django-mojo — typed client + params store, mission-control UI, dependency-free SVG charts, admin section bundles.",
     "type": "module",
     "license": "Apache-2.0",
     "repository": {
