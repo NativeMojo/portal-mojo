@@ -422,4 +422,3 @@ export function ControlledRecordFeed(props: ControlledRecordFeedProps) {
         />
     );
 }
-
