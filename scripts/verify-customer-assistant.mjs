@@ -49,6 +49,24 @@ try {
     assert.equal(calls.at(-1).opts.body.ownerId, undefined); assert.equal(calls.at(-1).opts.body.context_key, undefined);
     assert.equal(calls.at(-1).opts.signal, controller.signal); assert(checks >= 5);
 
+    // Persisted message identity cannot depend on the bounded history window.
+    let continued = await api.getCustomerAssistantConversation(scope, binding, reply.conversation_id, request, capabilities.limits.history_messages);
+    const seenMessages = new Set(continued.messages.map((message) => message.id));
+    for (let turn = 0; turn < 14; turn++) {
+        await api.sendCustomerAssistantMessage(scope, binding, `Continuation ${turn}`, reply.conversation_id, request, capabilities.limits.message_chars);
+        continued = await api.getCustomerAssistantConversation(scope, binding, reply.conversation_id, request, capabilities.limits.history_messages);
+        assert.equal(new Set(continued.messages.map((message) => message.id)).size, continued.messages.length);
+        const added = continued.messages.filter((message) => !seenMessages.has(message.id));
+        assert.equal(added.length, 2, 'every turn retains two new persistent message IDs after truncation');
+        for (const message of added) seenMessages.add(message.id);
+    }
+    assert.equal(continued.messages.length, capabilities.limits.history_messages);
+    assert.equal(seenMessages.size, 30, 'bounded history never recycles earlier message identities');
+    mock.setScenario('long-output');
+    const longReply = await api.sendCustomerAssistantMessage(scope, binding, 'Long output', reply.conversation_id, request, capabilities.limits.message_chars);
+    assert.equal(longReply.response.split('\n\n').length, 20, 'long output has real paragraph separators');
+    mock.setScenario('ready');
+
     // Positive projection copies bounded presentation fields only.
     assert.deepEqual(data.projectPassiveBlocks([
         { type: 'alert', level: 'info', message: 'Safe', action: 'hidden-private-action' },

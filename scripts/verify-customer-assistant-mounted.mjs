@@ -122,7 +122,17 @@ try {
     // Prime the shared source cache, then prove alt-only bypasses reads/writes and all recursive image paths.
     const markdown = await server.ssrLoadModule('/packages/portal-mojo/src/client/markdown.ts');
     const { MarkdownView } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/MarkdownView.tsx');
-    const source = 'private-customer-canary **nested ![tracker alt](https://tracker.example.test/private-customer-canary)**\n\n> ![quoted alt](https://tracker.example.test/quote)\n\n- *![list alt](https://tracker.example.test/list)*\n\n| Evidence |\n| --- |\n| ![table alt](https://tracker.example.test/table) |\n\n[Read the guide](https://docs.example.test/kiosks)';
+    const source = `private-customer-canary **nested ![tracker alt](https://tracker.example.test/private-customer-canary)**
+
+> ![quoted alt](https://tracker.example.test/quote)
+
+- *![list alt](https://tracker.example.test/list)*
+
+| Evidence |
+| --- |
+| ![table alt](https://tracker.example.test/table) |
+
+[Read the guide](https://docs.example.test/kiosks)`;
     await markdown.renderMarkdown(source);
     // The normal server prime resolves before its chained in-flight cleanup.
     // Finish that housekeeping before measuring customer-only cache access.
@@ -135,6 +145,7 @@ try {
     try {
         await mount(); mock.setScenario('private-markdown'); await click('AI Assistant'); const beforeDocit = fixture.calls.filter((call) => call.path.includes('/docit/')).length; await send('privacy test');
         assert(document.body.textContent.includes('private-customer-canary')); for (const alt of ['tracker alt', 'quoted alt', 'list alt', 'table alt']) assert(document.body.textContent.includes(alt));
+        for (const selector of ['blockquote', 'ul', 'table']) assert(document.querySelector(`.record-feed-message-assistant .md ${selector}`), `Private Markdown must exercise ${selector} recursion`);
         assert.equal(document.querySelectorAll('img,video,audio,iframe,source,object,embed').length, 0); assert(document.querySelector('a[href="https://docs.example.test/kiosks"]'));
         assert(!document.body.textContent.includes('cached-only-private-html')); assert.equal(fixture.calls.filter((call) => call.path.includes('/docit/')).length, beforeDocit); assert.equal(cacheReads, 0); assert.equal(cacheWrites, 0);
         assert(!JSON.stringify(qc.getQueryCache().getAll().map((query) => query.state.data)).includes('private-customer-canary'));
@@ -142,10 +153,15 @@ try {
         assert(!JSON.stringify({ ...localStorage, ...sessionStorage }).includes('private-customer-canary'));
         await unmount();
     } finally { Map.prototype.get = mapGet; Map.prototype.set = mapSet; }
+    // Duplicate accepted passive labels must never become private React warning keys.
+    await mount(); mock.setScenario('duplicate-labels'); await click('AI Assistant'); await send('Explain duplicate labels');
+    for (const selector of ['.assistant-block table', '.assistant-chart', '.assistant-stat', '.assistant-list']) assert(document.querySelector(selector));
+    assert(!logs.some((line) => line.includes('private-passive-label-canary')), 'Duplicate passive labels must not enter the console');
+    await unmount();
     // Existing Markdown/Admin default still renders vetted images, including cache hits.
     root = createRoot(document.getElementById('root')); await act(async () => root.render(React.createElement(MarkdownView, { source }))); await flush(); assert(document.querySelector('img[src="https://tracker.example.test/cache"]')); await act(async () => root.unmount());
     root = createRoot(document.getElementById('root')); await act(async () => root.render(React.createElement(MarkdownView, { source, renderer: 'client' }))); await flush(); assert(document.querySelector('img[src="https://tracker.example.test/private-customer-canary"]')); await act(async () => root.unmount());
-    assert(!logs.some((line) => /private-customer-canary|private-provider-canary/.test(line)), 'private source/provider content never enters the console');
+    assert(!logs.some((line) => /private-customer-canary|private-provider-canary|private-passive-label-canary/.test(line)), 'private source/provider content never enters the console');
     assert(!logs.some((line) => /Cannot update a component|not wrapped in act|Maximum update depth|unique.*key/.test(line)), `Mounted lifecycle warnings: ${logs.join('\n')}`);
 } finally {
     console.warn = warn; console.error = error; await server.close(); dom.window.close(); delete globalThis.__customerMounted;

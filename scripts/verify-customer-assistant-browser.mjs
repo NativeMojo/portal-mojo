@@ -11,10 +11,20 @@ let chromePath;
 for (const candidate of candidates) { try { await access(candidate); chromePath = candidate; break; } catch {} }
 assert(chromePath, 'Set CHROME_BIN to run the real-browser customer privacy regression');
 const directory = await mkdtemp(join(tmpdir(), 'portal-customer-browser-'));
-const source = 'private-customer-browser-canary **nested ![tracker alt](https://tracker.example.test/nested)**\n\n> ![quoted alt](https://tracker.example.test/quote)\n\n- *![list alt](https://tracker.example.test/list)*\n\n| Evidence |\n| --- |\n| ![table alt](https://tracker.example.test/table) |\n\n[Read the guide](https://docs.example.test/kiosks)';
+const source = `private-customer-browser-canary **nested ![tracker alt](https://tracker.example.test/nested)**
+
+> ![quoted alt](https://tracker.example.test/quote)
+
+- *![list alt](https://tracker.example.test/list)*
+
+| Evidence |
+| --- |
+| ![table alt](https://tracker.example.test/table) |
+
+[Read the guide](https://docs.example.test/kiosks)`;
 const harness = `import React from 'react';import{createRoot}from'react-dom/client';import{AssistantFeedView}from'/packages/portal-mojo/src/assistant/presentation.tsx';import{renderMarkdown}from'/packages/portal-mojo/src/client/markdown.ts';
 const source=${JSON.stringify(source)};window.__docitCalls=0;await renderMarkdown(source);let hash=0x811c9dc5;for(let i=0;i<source.length;i++){hash^=source.charCodeAt(i);hash=Math.imul(hash,0x01000193);}const key=(hash>>>0).toString(36)+':'+source.length;const get=Map.prototype.get,set=Map.prototype.set;let reads=0,writes=0;Map.prototype.get=function(k){if(k===key)reads++;return get.call(this,k)};Map.prototype.set=function(k,v){if(k===key||v?.source===source)writes++;return set.call(this,k,v)};const root=createRoot(document.getElementById('root'));
-window.__privacy={async run(theme,admin=false){document.documentElement.dataset.theme=theme;const before=window.__docitCalls;reads=0;writes=0;root.render(<AssistantFeedView messages={[{id:1,role:'assistant',content:source,created:1,blocks:[]}]} user={{id:7,display_name:'You'}} onSend={()=>{}} showInput={false} {...(admin?{}:{imagePolicy:'alt',avatarPolicy:'initials'})}/>);await new Promise(r=>setTimeout(r,150));return{reads,writes,docit:window.__docitCalls-before,images:document.querySelectorAll('img').length,media:document.querySelectorAll('video,audio,iframe,source,object,embed').length,link:!!document.querySelector('a[href="https://docs.example.test/kiosks"]'),text:document.body.textContent.includes('private-customer-browser-canary')&&!document.body.textContent.includes('cached-private-html')}}};`;
+window.__privacy={async run(theme,admin=false){document.documentElement.dataset.theme=theme;const before=window.__docitCalls;reads=0;writes=0;root.render(<AssistantFeedView messages={[{id:1,role:'assistant',content:source,created:1,blocks:[]}]} user={{id:7,display_name:'You'}} onSend={()=>{}} showInput={false} {...(admin?{}:{imagePolicy:'alt',avatarPolicy:'initials'})}/>);await new Promise(r=>setTimeout(r,150));return{reads,writes,docit:window.__docitCalls-before,images:document.querySelectorAll('img').length,media:document.querySelectorAll('video,audio,iframe,source,object,embed').length,link:!!document.querySelector('a[href="https://docs.example.test/kiosks"]'),blocks:{quote:!!document.querySelector('.md blockquote'),list:!!document.querySelector('.md ul'),table:!!document.querySelector('.md table')},text:document.body.textContent.includes('private-customer-browser-canary')&&!document.body.textContent.includes('cached-private-html')}}};`;
 const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { host: '127.0.0.1', port: 0 }, plugins: [{
     name: 'customer-browser-fixture', enforce: 'pre',
     resolveId: (id) => ['/__customerPrivacy.tsx', '/__privacyClient.ts'].includes(id) ? id : null,
@@ -40,7 +50,7 @@ try {
     for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
         await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
         const before = requests.length; const result = await evaluate(`window.__privacy.run(${JSON.stringify(theme)},false)`);
-        assert.deepEqual(result, { reads: 0, writes: 0, docit: 0, images: 0, media: 0, link: true, text: true });
+        assert.deepEqual(result, { reads: 0, writes: 0, docit: 0, images: 0, media: 0, link: true, blocks: { quote: true, list: true, table: true }, text: true });
         assert(!requests.slice(before).some((url) => /tracker\.example\.test|\/docit\/|private-customer-browser-canary/.test(url)), `${theme}/${width} private feed made a forbidden request`);
     }
     const beforeDefault = requests.length; const normal = await evaluate("window.__privacy.run('light',true)"); assert(normal.images >= 4, 'Default admin feed must retain image rendering');
