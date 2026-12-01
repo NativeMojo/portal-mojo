@@ -29,15 +29,36 @@ const click = async (text) => { const node = button(text); assert(node, `Missing
 const setDraft = async (value) => { const node = document.querySelector('textarea'); assert(node, 'Missing composer'); await act(async () => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(node, value); node.dispatchEvent(new Event('input', { bubbles: true })); }); };
 const send = async (value) => { await setDraft(value); await click('Send'); };
 let Launcher, RightPanelProvider, RightPanelSlot, useRightPanel;
-function Shell() {
+function Shell({ parentSignal }) {
     panel = useRightPanel();
     return React.createElement(React.Fragment, null,
-        React.createElement(Launcher, { ...props, renderTrigger: (buttonProps) => fixture.dock ? createPortal(React.createElement('button', buttonProps, 'AI Assistant'), document.getElementById('dock')) : React.createElement('button', buttonProps, 'AI Assistant') }),
+        React.createElement(Launcher, { ...props, signal: parentSignal, renderTrigger: (buttonProps) => fixture.dock ? createPortal(React.createElement('button', buttonProps, 'AI Assistant'), document.getElementById('dock')) : React.createElement('button', buttonProps, 'AI Assistant') }),
         React.createElement('button', { onClick: () => panel.open({ key: 'assistant:admin-unrelated', title: 'Admin', render: () => 'unrelated-admin-private' }) }, 'Open unrelated'),
         React.createElement(RightPanelSlot));
 }
-const render = () => React.createElement(React.StrictMode, null, React.createElement(QueryClientProvider, { client: qc }, React.createElement(RightPanelProvider, null, React.createElement(Shell))));
-async function mount(extra = {}) {
+function RenderAbortHost() {
+    const scope = React.useRef(null);
+    let signal = props.signal;
+    if (fixture.abortDuringRender) {
+        const key = JSON.stringify([props.groupId, props.context]);
+        if (scope.current?.key !== key) {
+            if (scope.current) {
+                const prior = scope.current;
+                const pending = fixture.held.at(-1);
+                prior.controller.abort();
+                let beforeSendBlocked = false;
+                try { pending?.opts.beforeSend?.(); } catch { beforeSendBlocked = true; }
+                fixture.renderAbortChecks.push({ parentAborted: prior.controller.signal.aborted, transportAborted: pending?.opts.signal.aborted, beforeSendBlocked });
+            }
+            scope.current = { key, controller: new AbortController() };
+        }
+        signal = scope.current.controller.signal;
+    }
+    return React.createElement(Shell, { parentSignal: signal });
+}
+const render = () => React.createElement(React.StrictMode, null, React.createElement(QueryClientProvider, { client: qc }, React.createElement(RightPanelProvider, null, React.createElement(RenderAbortHost))));
+async function mount(extra = {}, abortDuringRender = false) {
+    fixture.abortDuringRender = abortDuringRender; fixture.renderAbortChecks = [];
     fixture.hold = null; fixture.gate = null; fixture.held = []; fixture.calls = []; fixture.dock = false; fixture.user = { id: 7, is_active: true, display_name: 'Customer' }; mock.reset();
     auth.setTokens(token(), token()); props = { ownerId: 7, profile: 'kiosk_customer', groupId: 45, ...extra };
     qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
@@ -88,6 +109,24 @@ try {
     await releaseHeld(); assert(!document.body.textContent.includes('held-private-canary')); await rerender({ scopeStatus: 'ready' }); assert(document.querySelector('textarea')); assert.equal(document.querySelector('textarea').value, '');
     await rerender({ scopeStatus: 'denied' }); assert(document.body.textContent.includes('not available')); assert(!document.querySelector('textarea')); await unmount();
     const parent = new AbortController(); await mount({ signal: parent.signal }); await click('AI Assistant'); await setDraft('parent-private'); await act(async () => parent.abort()); assert(!document.querySelector('textarea')); assert(!document.body.textContent.includes('parent-private')); await unmount();
+
+    const closingParent = new AbortController(); await mount({ signal: closingParent.signal }); await click('AI Assistant'); await setDraft('closing-parent-private');
+    await act(async () => { closingParent.abort(); root.unmount(); }); qc.clear(); await flush();
+    assert.equal(document.getElementById('root').textContent, '', 'queued abort publication cannot restore an unmounted panel');
+
+    // Hosts may synchronously revoke the old scope while rendering the next one.
+    await mount({}, true); await click('AI Assistant'); fixture.hold = 'POST /api/assistant/customer';
+    for (const groupId of [46, 47]) {
+        await send(`render-abort-private-${groupId}`);
+        await rerender({ groupId });
+        assert(!document.body.textContent.includes('render-abort-private'));
+        assert.equal(document.querySelector('textarea').value, '');
+        await releaseHeld();
+        assert(!document.body.textContent.includes('render-abort-private'));
+    }
+    assert.deepEqual(fixture.renderAbortChecks, Array.from({ length: 2 }, () => ({ parentAborted: true, transportAborted: true, beforeSendBlocked: true })), 'authority and transport abort before parent render continues');
+    assert(!logs.some((line) => /Cannot update a component|while rendering a different component/.test(line)), 'Parent render abort must not synchronously publish React updates');
+    await unmount();
 
     // Ordinary same-tab renewal preserves drafts; explicit and cross-tab replacements reset even the same UID.
     await mount(); await click('AI Assistant'); await setDraft('renewal-private'); const originalRevision = auth.getAuthSessionRevision();

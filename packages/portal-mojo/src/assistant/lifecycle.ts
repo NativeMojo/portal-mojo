@@ -8,11 +8,18 @@ export function createCustomerAssistantLease(key: string, scope: CustomerAssista
     let version = 0;
     const controller = new AbortController();
     const listeners = new Set<() => void>();
+    const publish = () => { for (const listener of listeners) listener(); };
     const invalidate = (next: CustomerAssistantScopeStatus = 'checking', notify = true) => {
         alive = false; currentStatus = next; version += 1; controller.abort();
-        if (notify) for (const listener of listeners) listener();
+        if (notify) publish();
     };
-    const onAbort = () => invalidate('checking');
+    const onAbort = () => {
+        // Hosts may revoke during their render. Authority, version and native
+        // abort change immediately; only React subscriber publication waits.
+        invalidate('checking', false);
+        const endedVersion = version;
+        queueMicrotask(() => { if (version === endedVersion) publish(); });
+    };
     if (parentSignal?.aborted) invalidate('checking', false);
     else parentSignal?.addEventListener('abort', onAbort, { once: true });
     return {

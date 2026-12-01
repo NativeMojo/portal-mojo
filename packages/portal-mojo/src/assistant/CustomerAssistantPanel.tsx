@@ -48,7 +48,15 @@ export function CustomerAssistantPanel({ lease }: { lease: CustomerAssistantLeas
     };
     useLayoutEffect(() => {
         mounted.current = true;
-        const abort = () => { clearRequests(); clearPrivate(); setCaps(null); setBusy(null); };
+        const abort = () => {
+            // Native cancellation and generation fences are synchronous even
+            // when the parent aborts while rendering its replacement scope.
+            clearRequests();
+            queueMicrotask(() => {
+                if (!mounted.current) return;
+                clearPrivate(); setCaps(null); setBusy(null);
+            });
+        };
         lease.signal.addEventListener('abort', abort, { once: true });
         return () => { mounted.current = false; clearRequests(); lease.signal.removeEventListener('abort', abort); };
     }, [lease]);
