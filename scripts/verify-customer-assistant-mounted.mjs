@@ -123,7 +123,11 @@ try {
     const markdown = await server.ssrLoadModule('/packages/portal-mojo/src/client/markdown.ts');
     const { MarkdownView } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/MarkdownView.tsx');
     const source = 'private-customer-canary **nested ![tracker alt](https://tracker.example.test/private-customer-canary)**\n\n> ![quoted alt](https://tracker.example.test/quote)\n\n- *![list alt](https://tracker.example.test/list)*\n\n| Evidence |\n| --- |\n| ![table alt](https://tracker.example.test/table) |\n\n[Read the guide](https://docs.example.test/kiosks)';
-    await markdown.renderMarkdown(source); assert(markdown.peekMarkdown(source)?.includes('cached-only-private-html'));
+    await markdown.renderMarkdown(source);
+    // The normal server prime resolves before its chained in-flight cleanup.
+    // Finish that housekeeping before measuring customer-only cache access.
+    await new Promise((resolve) => setImmediate(resolve));
+    assert(markdown.peekMarkdown(source)?.includes('cached-only-private-html'));
     let hash = 0x811c9dc5; for (let i = 0; i < source.length; i++) { hash ^= source.charCodeAt(i); hash = Math.imul(hash, 0x01000193); } const cacheKey = `${(hash >>> 0).toString(36)}:${source.length}`;
     const mapGet = Map.prototype.get, mapSet = Map.prototype.set; let cacheReads = 0, cacheWrites = 0;
     Map.prototype.get = function(key) { if (key === cacheKey) cacheReads++; return mapGet.call(this, key); };
