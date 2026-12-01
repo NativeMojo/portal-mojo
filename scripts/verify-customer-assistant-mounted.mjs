@@ -64,6 +64,7 @@ try {
         if (result.status === false) throw new MojoError('private-provider-canary', result.code, result.error_code, result.data);
         return result;
     };
+    await server.ssrLoadModule('/packages/portal-mojo/src/assistant/CustomerAssistantPanel.tsx');
     ({ CustomerAssistantLauncher: Launcher } = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/launcher.ts'));
     ({ RightPanelProvider, RightPanelSlot, useRightPanel } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/RightPanel.tsx'));
 

@@ -48,13 +48,16 @@ export function CustomerAssistantLauncher({ ownerId, profile, groupId, context =
     const previous = useRef<CustomerAssistantLease | null>(null);
     const serial = useRef(0);
     const retired = useRef<CustomerAssistantLease[]>([]);
-    const lease = useMemo(() => {
-        // Fence requests during the scope render, before effects or any lazy completion.
+    const current = useRef<{ signature: string; signal?: AbortSignal; lease: CustomerAssistantLease } | null>(null);
+    if (current.current?.signature !== signature || current.current.signal !== signal) {
+        // An identity-guarded ref is intentional: StrictMode invokes useMemo
+        // initializers twice, so lease creation/revocation cannot live in one.
         if (previous.current) { previous.current.fence(); retired.current.push(previous.current); }
         const next = createCustomerAssistantLease(`customer-assistant:${instance}:${++serial.current}`, scope, revision, effectiveStatus, signal);
         previous.current = next;
-        return next;
-    }, [signature, signal]);
+        current.current = { signature, signal, lease: next };
+    }
+    const lease = current.current.lease;
     useSyncExternalStore(lease.subscribe, lease.snapshot, lease.snapshot);
     const ownedKey = useRef<string | null>(null);
     const panelRef = useRef(panel); panelRef.current = panel;
