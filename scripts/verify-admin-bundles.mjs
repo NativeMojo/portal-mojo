@@ -35,6 +35,7 @@ const budgets = {
             'apps/showcase/src/pages/components/demos-admin-dns.tsx',
             'apps/showcase/src/pages/components/demos-admin-messaging.tsx',
             'apps/showcase/src/pages/components/demos-admin-assistant.tsx',
+            'apps/showcase/src/pages/components/demos-customer-assistant.tsx',
         ],
     },
 };

@@ -236,3 +236,16 @@ height with `--record-feed-height` on a wrapper/component class.
 - Do not classify every null-user row as assistant or parse status prose.
 - Do not use server MarkdownView per row. Feeds use the secure React client
   renderer; richer domain UI belongs in `renderAddon` as ReactNode.
+
+## Private Markdown and controlled drafts
+
+`imagePolicy?: 'render' | 'alt'` defaults to `render`. Alt-only rendering uses
+the same recursive Markdown client renderer, bypasses Docit and the global
+source cache, and renders image descriptions without creating image/media
+nodes. Citations keep URL vetting and normal click behavior. Set
+`avatarPolicy="initials"` to suppress supplied author image URLs too.
+Customer Assistant fixes both options for its private feed; admin defaults stay
+unchanged. Controlled feeds may supply `draft`, `onDraftChange`, `maxLength`
+and `submitBlocked`; their scope owner clears private state on suspension.
+The adapter/upload wrapper and controlled presentation share one feed frame
+and composer. Private consumers use the neutral internal presentation path.

@@ -40,3 +40,8 @@ Panel selection never enters the hash or query string. Route navigation may
 replace the main `<Outlet>` while provider state stays mounted, and table params
 can never leak a `panel` key into Django filters. The supplied app styles use a
 third grid column on wide layouts and a fixed non-modal aside on narrow ones.
+
+Scoped controllers may use `replaceIfCurrent(key, descriptor)` and
+`closeIfCurrent(key)`. Both check the provider's current descriptor atomically
+and return false for closed/unrelated panes. This prevents a delayed cleanup
+or scope refresh from reopening or replacing someone else's panel.

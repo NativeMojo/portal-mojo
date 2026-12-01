@@ -59,6 +59,7 @@ const UserMenuDemo = lazyDemo(() => import('./demos-user-menu'), 'UserMenuDemo')
 const AccountDemo = lazyDemo(() => import('./demos-account'), 'AccountDemo');
 const TagInputDemo = lazyDemo(() => import('./demos-taginput'), 'TagInputDemo');
 const DrawerDemo = lazyDemo(() => import('./demos-drawer'), 'DrawerDemo');
+const CustomerAssistantDemo = lazyDemo(() => import('./demos-customer-assistant'), 'CustomerAssistantDemo');
 const RightPanelDemo = lazyDemo(() => import('./demos-right-panel'), 'RightPanelDemo');
 const ComboBoxDemo = lazyDemo(() => import('./demos-combobox'), 'ComboBoxDemo');
 const FormatDemo = lazyDemo(() => import('./demos-format'), 'FormatDemo');
@@ -442,6 +443,11 @@ const GROUPS: DemoGroup[] = [
     {
         title: 'Admin',
         sections: [
+            {
+                key: 'customer-assistant', title: 'Customer Assistant', icon: 'bi-stars',
+                blurb: 'Profile-bound read-only help in a persistent panel: native history, scope suspension, explicit uncertain recovery and private Markdown.',
+                render: () => <CustomerAssistantDemo />,
+            },
             {
                 key: 'admin-assistant', title: 'Assistant', icon: 'bi-stars',
                 blurb: 'Global REST-only Assistant conversations, strict structured blocks, owner-only continuation, skills, explicit tiered memory, and Incident/Ticket context reuse.',

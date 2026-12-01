@@ -17,6 +17,7 @@
 //      saying why. There is no empty state and no spinner at any point.
 import { useEffect, useState } from 'react';
 import { MarkdownFallback, peekMarkdown, renderMarkdown } from '../client/markdown';
+import type { MarkdownImagePolicy } from '../client/markdown-fallback';
 
 export interface MarkdownViewProps {
     /** The markdown source. */
@@ -27,6 +28,8 @@ export interface MarkdownViewProps {
      * for surfaces that must not fan out one request per item.
      */
     renderer?: 'server' | 'client';
+    /** Alt-only rendering is private: bypasses the server and shared source cache. */
+    imagePolicy?: MarkdownImagePolicy;
     /**
      * Wait this long after the source stops changing before calling the server.
      * Leave at 0 for static content; set it for text that grows token by token
@@ -37,7 +40,7 @@ export interface MarkdownViewProps {
     className?: string;
 }
 
-export function MarkdownView({ source, renderer = 'server', debounceMs = 0, className }: MarkdownViewProps) {
+export function MarkdownView({ source, renderer = 'server', debounceMs = 0, className, imagePolicy = 'render' }: MarkdownViewProps) {
     const [served, setServed] = useState<{ source: string; html: string } | null>(null);
     const [failedFor, setFailedFor] = useState<string | null>(null);
 
@@ -46,12 +49,12 @@ export function MarkdownView({ source, renderer = 'server', debounceMs = 0, clas
     // is always null — flipping to 'client' must not keep showing server HTML
     // that a previous 'server' pass had already resolved.
     const html =
-        renderer === 'server'
+        renderer === 'server' && imagePolicy !== 'alt'
             ? peekMarkdown(source) ?? (served?.source === source ? served.html : null)
             : null;
 
     useEffect(() => {
-        if (renderer !== 'server' || !source.trim()) return;
+        if (imagePolicy === 'alt' || renderer !== 'server' || !source.trim()) return;
         if (peekMarkdown(source) !== null) return;
 
         let cancelled = false;
@@ -74,16 +77,16 @@ export function MarkdownView({ source, renderer = 'server', debounceMs = 0, clas
         }
         run();
         return () => { cancelled = true; };
-    }, [source, renderer, debounceMs]);
+    }, [source, renderer, debounceMs, imagePolicy]);
 
-    const pending = renderer === 'server' && !!source.trim() && html === null && failedFor !== source;
+    const pending = renderer === 'server' && imagePolicy !== 'alt' && !!source.trim() && html === null && failedFor !== source;
     const cls = ['md', pending ? 'md-pending' : null, className].filter(Boolean).join(' ');
 
     // Sanitized at its source (renderMarkdown) — see the trust model above.
     if (html !== null) return <div className={cls} dangerouslySetInnerHTML={{ __html: html }} />;
     return (
         <div className={cls} aria-busy={pending || undefined}>
-            <MarkdownFallback source={source} />
+            <MarkdownFallback source={source} imagePolicy={imagePolicy} />
         </div>
     );
 }

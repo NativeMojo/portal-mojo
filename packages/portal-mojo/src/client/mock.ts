@@ -1,3 +1,4 @@
+import { createCustomerAssistantMock, type MockCustomerAssistantScenario } from './customer-assistant-mock';
 import type { AssistantSetupState, SetupCheck } from '../admin/assistant/setup';
 import { fleetMock, configureMockHubRecipient, consumeMockConnectionFault, getMockConnectionScenario, registerMockConsumerKey, setMockConnectionScenario, connectionFail } from './fleet-mock';
 export { setMockConnectionScenario };
@@ -9738,6 +9739,9 @@ async function messagingFetch(path:string,opts:MockFetchOpts):Promise<unknown|un
 }
 
 /** Mock transport. Same signature the real fetch path resolves through. */
+const customerAssistantMock = createCustomerAssistantMock();
+export function setMockCustomerAssistantScenario(scenario: MockCustomerAssistantScenario) { customerAssistantMock.setScenario(scenario); }
+
 export async function mockFetch(path: string, opts: MockFetchOpts): Promise<unknown> {
     const method = (opts.method ?? 'GET').toUpperCase();
     const arm = armedOnce?.method === method && armedOnce.path === path ? armedOnce : null;
@@ -9786,6 +9790,16 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         ...(locationObservables ? { observables: locationObservables } : {}),
     });
     await mockDelay(LATENCY_MS, opts.signal);
+
+    if (path.startsWith('/api/assistant/customer')) {
+        const caller = userFromBearer(opts.headers);
+        const input = method === 'POST' ? opts.body : opts.params;
+        const groupId = Number(input?.group);
+        const selected = db.groups.find((group) => group.id === groupId && group.is_active);
+        // Explicit fixture-profile admission, separate from administrator grants.
+        const admitted = Boolean(caller?.is_active && selected && (caller.email === 'showcase.operator@nativemojo.com' || db.members.some((member) => member.user === caller.id && member.group === groupId)));
+        return customerAssistantMock.handle(path, { ...opts, method: method as 'GET' | 'POST' | 'DELETE' }, caller?.id ?? null, admitted);
+    }
 
     // ── Admin Assistant — authoritative HTTP side (#1299) ──────────
     // The injected WebSocket protocol mock lives adjacently in

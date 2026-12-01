@@ -118,12 +118,13 @@ function computeSnapshot(): void {
     };
 }
 
-function notifyAuthChanged(source: 'session' | 'refresh' = 'session'): void {
+function notifyAuthChanged(source: 'session' | 'refresh' | 'storage' = 'session'): void {
     computeSnapshot();
     // A same-account re-login answering an open step-up challenge renews
     // auth_time inside the SAME session (#10670): fenced screens keep their
     // state and open dialogs. Any other sign-in, switch or sign-out replaces it.
-    if (source === 'session' && !(stepUpUid !== null && snapshotCache.uid === stepUpUid)) sessionRevision += 1;
+    // Cross-tab storage cannot prove continuity, even during same-user step-up.
+    if (source !== 'refresh' && (source === 'storage' || !(stepUpUid !== null && snapshotCache.uid === stepUpUid))) sessionRevision += 1;
     for (const cb of authListeners) cb();
 }
 
@@ -140,7 +141,7 @@ export function subscribeAuth(cb: () => void): () => void {
     if (!storageListenerInstalled && typeof window !== 'undefined') {
         storageListenerInstalled = true;
         window.addEventListener('storage', (e) => {
-            if (e.key === null || e.key === ACCESS_KEY || e.key === REFRESH_KEY) notifyAuthChanged();
+            if (e.key === null || e.key === ACCESS_KEY || e.key === REFRESH_KEY) notifyAuthChanged('storage');
         });
     }
     authListeners.add(cb);

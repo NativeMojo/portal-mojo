@@ -1,7 +1,7 @@
 {
     "name": "portal-mojo",
     "version": "0.2.31",
-    "description": "React portal toolkit for django-mojo — typed client + params store, mission-control UI, dependency-free SVG charts, admin section bundles.",
+    "description": "React portal toolkit for django-mojo \u2014 typed client + params store, mission-control UI, dependency-free SVG charts, admin section bundles.",
     "type": "module",
     "license": "Apache-2.0",
     "repository": {
@@ -45,7 +45,9 @@
         "./admin/assistant/launcher": "./src/admin/public/assistant-launcher.ts",
         "./styles.css": "./src/styles/index.css",
         "./maps": "./src/maps/index.ts",
-        "./maps.css": "./src/maps/maps.css"
+        "./maps.css": "./src/maps/maps.css",
+        "./assistant": "./src/assistant/index.ts",
+        "./assistant/launcher": "./src/assistant/launcher.ts"
     },
     "scripts": {
         "typecheck": "tsc --noEmit"

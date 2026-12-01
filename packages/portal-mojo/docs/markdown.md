@@ -21,6 +21,7 @@ tab or a cold first frame still shows the document.
 |---|---|---|
 | `source` | — | The markdown text. |
 | `renderer` | `'server'` | `'server'` calls `/api/docit/render` and sanitizes the answer; `'client'` never touches the wire (previews of text being typed; feeds that must not fan out one request per item). |
+| `imagePolicy` | `'render'` | `'alt'` recursively renders image descriptions, creates no images/media, forces the client path and bypasses Docit/global source-cache reads and writes even for cached source. Vetted links remain clickable. |
 | `debounceMs` | `0` | Wait this long after `source` stops changing before calling the server. Set it for text that grows token by token (a streaming assistant reply) so one reply is one request. |
 | `className` | — | Extra classes on the wrapper. `md` is always present. |
 
@@ -122,7 +123,7 @@ Value rules on top of the attribute allowlist:
 
 ### Path B — the client fallback → React elements
 
-`MarkdownFallback` / `markdownToNodes` emit React elements directly. No HTML
+`MarkdownFallback({source, imagePolicy})` / `markdownToNodes(source, imagePolicy = 'render')` emit React elements directly. No HTML
 string is produced and `innerHTML` is never touched, so there is nothing for
 a sanitizer to do: the only way a `<script>` in the source could become a
 script is if React rendered one, and React only renders the elements that

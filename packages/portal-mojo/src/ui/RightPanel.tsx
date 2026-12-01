@@ -20,6 +20,9 @@ export interface RightPanelContextValue {
     isOpen: boolean;
     open(descriptor: RightPanelDescriptor, launcher?: HTMLElement | null): void;
     close(): void;
+    /** Atomic ownership checks for scoped controllers; never reopen a closed pane. */
+    replaceIfCurrent(key: string, descriptor: RightPanelDescriptor): boolean;
+    closeIfCurrent(key: string): boolean;
 }
 
 const RightPanelContext = createContext<RightPanelContextValue | null>(null);
@@ -51,6 +54,18 @@ export function RightPanelProvider({ children }: { children: ReactNode }) {
         });
     }, []);
 
+    const replaceIfCurrent = useCallback((key: string, next: RightPanelDescriptor) => {
+        if (descriptorRef.current?.key !== key) return false;
+        descriptorRef.current = next;
+        setDescriptor(next);
+        return true;
+    }, []);
+    const closeIfCurrent = useCallback((key: string) => {
+        if (descriptorRef.current?.key !== key) return false;
+        close();
+        return true;
+    }, [close]);
+
     useEffect(() => {
         if (!descriptor) return;
         const onKeyDown = (event: KeyboardEvent) => {
@@ -65,7 +80,7 @@ export function RightPanelProvider({ children }: { children: ReactNode }) {
     }, [descriptor, close]);
 
     return (
-        <RightPanelContext.Provider value={{ descriptor, isOpen: descriptor != null, open, close }}>
+        <RightPanelContext.Provider value={{ descriptor, isOpen: descriptor != null, open, close, replaceIfCurrent, closeIfCurrent }}>
             {children}
         </RightPanelContext.Provider>
     );

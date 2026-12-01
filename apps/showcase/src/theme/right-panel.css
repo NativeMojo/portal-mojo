@@ -22,3 +22,9 @@
     .right-panel-demo-shell > .right-panel { position: absolute; inset: 0 0 0 auto; width: min(320px, calc(100% - 24px)); }
 }
 @media (prefers-reduced-motion: reduce) { .right-panel { transition: none; } }
+
+.customer-assistant-demo-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+.customer-assistant-demo-shell { height: 620px; grid-template-columns: minmax(0, 1fr) minmax(320px, 44%); }
+.customer-assistant-demo-shell > .right-panel { height: 100%; }
+.customer-assistant-demo-controls { display: grid; gap: 12px; margin: 20px 0; max-width: 360px; }
+@media (max-width: 720px) { .customer-assistant-demo-shell { height: 640px; } .customer-assistant-demo-shell > .right-panel { width: 100%; } }

@@ -21,6 +21,7 @@
 @import "./components/markdown.css" layer(portal-mojo);
 @import "./components/record-feed.css" layer(portal-mojo);
 @import "./components/right-panel.css" layer(portal-mojo);
+@import "./components/assistant.css" layer(portal-mojo);
 @import "./components/admin-assistant.css" layer(portal-mojo);
 @import "./components/admin-security.css" layer(portal-mojo);
 @import "./components/admin-dashboard.css" layer(portal-mojo);

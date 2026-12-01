@@ -81,7 +81,13 @@ try {
     // documentation bytes against main 30e8280 (6,629,166 bytes), totaling
     // 6,634,412. No new files or generated/dependency payload. Preserve the
     // 0.574% headroom rounded upward to 5 KB: 6.675 MB.
-    assert.ok(artifact.unpackedSize <= 6_675_000, `unpacked package exceeds 6.675 MB budget (${artifact.unpackedSize})`);
+    // Customer Assistant #12349: exact main0372e1b source inventory is 640
+    // files / 6,661,725 bytes. Shared presentation, customer protocol/launcher,
+    // faithful mock, docs and private Markdown add 13 source/doc/style files
+    // and 59,881 bytes: 653 files / 6,721,606 bytes (npm pack --dry-run).
+    // No generated/dependency payload. Preserve 0.574% headroom rounded upward
+    // to 5 KB: 6.765 MB. Eager-runtime caps and all content checks stay fixed.
+    assert.ok(artifact.unpackedSize <= 6_765_000, `unpacked package exceeds 6.765 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
@@ -91,6 +97,7 @@ try {
     for (const required of [
         'package.json', 'README.md', 'LICENSE',
         'src/client/index.ts', 'src/client/runtime.ts',
+        'src/assistant/index.ts', 'src/assistant/launcher.ts', 'src/assistant/CustomerAssistantPanel.tsx', 'docs/customer-assistant.md',
         'src/ui/index.ts', 'src/ui/shell.ts',
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
@@ -173,8 +180,11 @@ try {
         "import { EMAIL_ADMIN_SECTION } from 'portal-mojo/admin/communications';",
         "import { ASSISTANT_ADMIN_SECTION } from 'portal-mojo/admin/assistant';",
         "import { AssistantLauncher } from 'portal-mojo/admin/assistant/launcher';",
+        "import { CustomerAssistantLauncher, type CustomerAssistantLauncherProps } from 'portal-mojo/assistant';",
+        "import { CustomerAssistantLauncher as CustomerLauncher } from 'portal-mojo/assistant/launcher';",
+        "const customerProps: CustomerAssistantLauncherProps = { ownerId: 7, profile: 'kiosk_customer', groupId: 1, scopeStatus: 'ready', context: { type: 'kiosk', kiosk: 123 } };",
         "const routes: AdminRoute[] = USERS_ADMIN_SECTION.routes;",
-        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, openAccountModal].length);",
+        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal].length);",
         '',
     ].join('\n'));
 
@@ -185,7 +195,7 @@ try {
     const installed = JSON.parse(await readFile(join(consumerDir, 'node_modules/portal-mojo/package.json'), 'utf8'));
     assert.equal(installed.private, undefined, 'installed package must not be private');
     assert.equal(installed.license, 'Apache-2.0', 'installed package must declare Apache-2.0');
-    assert.deepEqual(Object.keys(installed.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './charts', './client', './client/runtime', './maps', './maps.css', './personas', './styles.css', './ui', './ui/shell']);
+    assert.deepEqual(Object.keys(installed.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './personas', './styles.css', './ui', './ui/shell']);
     // The installed stylesheets meet the same contract as the source: every
     // file imported in layer(portal-mojo), no orphan, and the token list exact.
     assert.equal(installed.exports['./styles.css'], './src/styles/index.css', 'installed portal-mojo/styles.css must resolve to src/styles/index.css');

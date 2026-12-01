@@ -26,7 +26,7 @@ import { MojoError } from './errors';
 import { sanitizeMarkdownHtml } from './markdown-sanitize';
 
 export { sanitizeMarkdownHtml, safeLinkUrl, safeImgUrl, type SanitizeDrop } from './markdown-sanitize';
-export { MarkdownFallback, markdownToNodes } from './markdown-fallback';
+export { MarkdownFallback, markdownToNodes, type MarkdownImagePolicy } from './markdown-fallback';
 export { markdownToHtml, parseMarkdown, type MdBlock, type MdInline } from './markdown-parse';
 
 export const MARKDOWN_RENDER_ENDPOINT = '/api/docit/render';

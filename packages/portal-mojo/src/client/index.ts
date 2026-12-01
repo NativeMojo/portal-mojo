@@ -32,7 +32,7 @@ export * from './realtime-mock';
 export * from './types';
 // Dev affordance: per-endpoint call counts from the mock (single-flight proof).
 export {
-    armMockReauth, clearMockRequestHistory, getMockCallCounts, setMockAssistantSetupScenario, setMockConnectionScenario, type MockConnectionScenario,
+    setMockCustomerAssistantScenario, armMockReauth, clearMockRequestHistory, getMockCallCounts, setMockAssistantSetupScenario, setMockConnectionScenario, type MockConnectionScenario,
     getMockRequestHistory, setMockSharedValidationScenario, armMockSharedValidationFault, type MockSharedValidationScenario, setMockDnsConfigMalformed, setMockDnsAcmeMode, armMockDnsWriteFault,
     getMockPhoneConfigCredentialState, getMockEffectivePhoneConfigId,
     deleteMockPhoneGroupForTest,
@@ -42,3 +42,5 @@ export {
 } from './mock';
 
 export type { MockAssistantSetupScenario } from './mock';
+
+export type { MockCustomerAssistantScenario } from './customer-assistant-mock';

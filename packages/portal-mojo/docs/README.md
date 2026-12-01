@@ -113,3 +113,5 @@ everything: run the showcase (`npm run dev:showcase`) → **Develop → Componen
 Every new component ships with: a page here, a demo section in the
 playground (`apps/showcase/src/pages/components/`), and a browser
 verification in both themes.
+
+- [Customer Assistant](customer-assistant.md): scoped read-only customer help, private rendering, launcher lifecycle and recovery.
