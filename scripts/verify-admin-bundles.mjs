@@ -100,6 +100,16 @@ try {
             const key = moduleKey(manifest, app, sourcePath);
             assert(!entryClosure.has(key), `${app} representative ${sourcePath} must remain async`);
         }
+        if (app === 'showcase') {
+            const demoKey = moduleKey(manifest, app, 'apps/showcase/src/pages/components/demos-customer-assistant.tsx');
+            const panelKey = moduleKey(manifest, app, 'packages/portal-mojo/src/assistant/CustomerAssistantPanel.tsx');
+            assert.equal(manifest[demoKey].isDynamicEntry, true, 'customer demo must retain its source-addressable async boundary');
+            assert.equal(manifest[panelKey].isDynamicEntry, true, 'customer panel must retain its separate lazy entry');
+            const demoClosure = closure(manifest, [demoKey]);
+            assert(!demoClosure.has(panelKey), 'loading the customer demo must not eagerly load its closed panel');
+            const lazyTargets = [...demoClosure].flatMap((key) => manifest[key]?.dynamicImports ?? []);
+            assert(lazyTargets.includes(panelKey), 'the customer launcher must load its panel through a real dynamic edge');
+        }
         console.log(`${app}: entry ${entryBytes} bytes; entry + default ${closureBytes} bytes; largest eager chunk ${largestEager} bytes (cap ${EAGER_CHUNK_CAP})`);
     }
 } finally { await rm(temp, { recursive: true, force: true }); }

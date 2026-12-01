@@ -2,7 +2,7 @@ import { Component, lazy, Suspense, useId, useLayoutEffect, useMemo, useRef, use
 import { getAuthSessionRevision, subscribeAuth } from '../client/auth';
 import { useAuthSnapshot, useMe } from '../client/me';
 import { useRightPanel, type RightPanelDescriptor } from '../ui/RightPanel';
-import { customerAssistantScope } from './api';
+import { customerAssistantScope } from './scope';
 import { createCustomerAssistantLease, type CustomerAssistantLease } from './lifecycle';
 import type { CustomerAssistantContext, CustomerAssistantScopeStatus } from './types';
 

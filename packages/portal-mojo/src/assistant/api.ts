@@ -1,7 +1,7 @@
 import { mojoCall } from '../client/client';
 import { MojoError } from '../client/errors';
 import { projectPassiveBlocks } from './data';
-import type { AssistantMessage, CustomerAssistantBinding, CustomerAssistantCapabilities, CustomerAssistantContext, CustomerAssistantConversation, CustomerAssistantHistory, CustomerAssistantReply, CustomerAssistantScope } from './types';
+import type { AssistantMessage, CustomerAssistantBinding, CustomerAssistantCapabilities, CustomerAssistantConversation, CustomerAssistantHistory, CustomerAssistantReply, CustomerAssistantScope } from './types';
 
 const ENDPOINT = '/api/assistant/customer';
 const object = (value: unknown): Record<string, unknown> | null => value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -15,17 +15,8 @@ export class CustomerAssistantProtocolError extends Error {
 }
 const invalid = (): never => { throw new CustomerAssistantProtocolError(); };
 
-/** Canonical local reference only. The server alone supplies the opaque context_key. */
-export function customerAssistantScope(ownerId: unknown, profile: unknown, groupId: unknown, context: unknown = null): CustomerAssistantScope | null {
-    if (!positive(ownerId) || !positive(groupId) || typeof profile !== 'string' || !/^[a-z][a-z0-9_]{0,79}$/.test(profile)) return null;
-    let reference: CustomerAssistantContext = null;
-    if (context != null) {
-        const raw = object(context);
-        if (!raw || raw.type !== 'kiosk' || !positive(raw.kiosk) || Object.keys(raw).length !== 2) return null;
-        reference = { type: 'kiosk', kiosk: raw.kiosk };
-    }
-    return { ownerId, profile, groupId, context: reference };
-}
+// Compatibility for internal protocol consumers; launchers import the local helper directly.
+export { customerAssistantScope } from './scope';
 
 export function sameCustomerBinding(a: CustomerAssistantBinding, b: CustomerAssistantBinding): boolean {
     return a.user === b.user && a.profile === b.profile && a.group === b.group && a.context_key === b.context_key;
