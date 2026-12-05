@@ -90,9 +90,9 @@ try {
     // Storage file tags #12705: main f04beb5 packs 654 files / 6,724,243
     // bytes. The tag chips, editor, File tags page and navigation helper add
     // 4 source files; models, Files list, file view, mock, styles and docs
-    // grow: 658 files / 6,777,605 bytes (npm pack --dry-run, after review
+    // grow: 658 files / 6,777,946 bytes (npm pack --dry-run, after review
     // 242344's fixes). No generated or dependency payload. Lead-accepted cap
-    // 6.815 MB (Rick, 2026-12-04): 37,395 bytes (0.552%) of headroom.
+    // 6.815 MB (Rick, 2026-12-04): 37,054 bytes (0.547%) of headroom.
     assert.ok(artifact.unpackedSize <= 6_815_000, `unpacked package exceeds 6.815 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));

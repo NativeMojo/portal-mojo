@@ -58,6 +58,18 @@ function canonicalGroupParams(params: URLSearchParams, previous?: number | null)
     return next.toString() === params.toString() ? null : next;
 }
 
+/** Keeps the route's URL on {@link canonicalGroupParams}; returns the current params. */
+function useCanonicalGroupUrl(): URLSearchParams {
+    const [searchParams, setSearchParams] = useSearchParams();
+    const previousGroup = useRef<number | null | undefined>(undefined);
+    useEffect(() => {
+        const canonical = canonicalGroupParams(searchParams, previousGroup.current);
+        previousGroup.current = fileListGroupScope(canonical ?? searchParams);
+        if (canonical) setSearchParams(canonical, { replace: true });
+    }, [searchParams, setSearchParams]);
+    return searchParams;
+}
+
 /**
  * Tag filters for one group. Offered only when the server returns `tags` on
  * that group's files (one-row probe) and the group's tag list loaded: no
@@ -88,13 +100,7 @@ export function FilesPage() {
     const queryClient = useQueryClient();
     const canManage = useCan(STORAGE_MANAGE_PERMS).can;
     const canChooseGroup = useCan(GROUP_DIRECTORY_PERMS).can;
-    const [searchParams, setSearchParams] = useSearchParams();
-    const previousGroup = useRef<number | null | undefined>(undefined);
-    useEffect(() => {
-        const canonical = canonicalGroupParams(searchParams, previousGroup.current);
-        previousGroup.current = fileListGroupScope(canonical ?? searchParams);
-        if (canonical) setSearchParams(canonical, { replace: true });
-    }, [searchParams, setSearchParams]);
+    const searchParams = useCanonicalGroupUrl();
     const tagFilters = useTagFilters(fileListGroupScope(searchParams));
 
     const saveAccess = (row: FileRow, value: boolean) => saveFileAndReconcileGroup(queryClient, row.id, { is_public: value });

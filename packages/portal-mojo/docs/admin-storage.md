@@ -184,7 +184,9 @@ section or **Add tags…** entry, and no tag filter is offered.
 Refusals are shown as the server's own message (a toast, or inline in the
 Add tags and Rename dialogs, which stay open; while either one's write is
 pending, Escape and the backdrop do not close it). The mock keys tag names the
-way the server does (casefold: "Straße" and "STRASSE" are one tag). The texts the mock and
+way the server does, approximately: upper then lower case stands in for
+Python's casefold, which covers ß and ligatures ("Straße" and "STRASSE" are
+one tag) but not every Unicode case rule. The texts the mock and
 `verify:admin-storage` hold to django-mojo's `fileman/tags.md`:
 
 | Server says | Portal does |
