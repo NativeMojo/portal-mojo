@@ -310,12 +310,12 @@ function tagIds(value: unknown, key: string): string | null {
 /** File list params: allowlist, then the portal's group and tag keys to the server's. */
 function normalizeFileListParams(params: Params): Params {
     const out = allowListParams(params, FILE_FILTERS, 'list');
-    // The Group ID filter (`group__exact`) is what a person edits, so it wins
-    // over a bare `group=` in the URL: the list and its tag filters follow it.
-    if (out.group__exact != null) {
-        out.group = out.group__exact;
-        delete out.group__exact;
-    }
+    // One key for the group: the Group ID filter's (`group__exact`), which is
+    // what a person edits. A bare `group=` (an old bookmark) counts only when
+    // that key is absent. The server takes it as `group`.
+    const group = out.group__exact ?? out.group;
+    delete out.group__exact; delete out.group;
+    if (group != null) out.group = group;
     const all = tagIds(out.tags_all__in ?? out.tags_all, 'tags');
     const any = tagIds(out.tags_any__in ?? out.tags_any, 'tags__in');
     for (const key of ['tags_all', 'tags_all__in', 'tags_any', 'tags_any__in']) delete out[key];

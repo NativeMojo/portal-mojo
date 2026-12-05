@@ -323,6 +323,7 @@ try {
     assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'INVOICE' } })).error, 'This group already has the tag "Invoice" (id 7101)');
     const strasse = await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'Straße' } });
     assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'STRASSE' } })).error, `This group already has the tag "Straße" (id ${strasse.data.id})`, 'names are keyed by casefold, as on the server: ß and SS are one tag');
+    assert.deepEqual((await editTags(5102, { add: ['STRASSE'] })).data.tags.filter((tag) => tag.id === strasse.data.id).map((tag) => tag.name), ['Straße'], 'adding STRASSE by name reuses the Straße tag');
     assert.equal((await mock.mockFetch(`/api/fileman/tag/${strasse.data.id}`, { method: 'DELETE', headers: manager })).status, true);
     assert.deepEqual((await editTags(5105, { add_ids: [7103] })).data.tags.map((tag) => tag.id), [7103], 'add_ids attaches an existing group tag');
     assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'DELETE', headers: manager })).status, true);

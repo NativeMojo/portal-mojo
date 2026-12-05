@@ -159,8 +159,10 @@ section or **Add tags…** entry, and no tag filter is offered.
   Storage never reads an active group, so tag filters appear only once one
   group is in scope: the **Group ID** filter (`group__exact`). "Show files
   with this tag" links write that same key, so editing or removing the filter
-  afterwards changes the one group in scope. A bare `group=` in a URL still
-  scopes the list, but `group__exact` wins when both are present. The page then lists that group's
+  afterwards changes the one group in scope. An old `group=` bookmark is
+  rewritten to `group__exact` on load (dropped if both are present). Tag
+  filters are cleared when the group is removed or changed, since tags never
+  match across groups. The page then lists that group's
   tags (`size=1000`) as two checkbox filters, "Has all of these tags" and "Has
   any of these tags". They use portal-only keys `tags_all` and `tags_any`
   because the params store turns one value into `field=` and several into

@@ -35,7 +35,7 @@ const server = await createServer({ root: process.cwd(), appType: 'custom', logL
         return source.replace("from '../client/runtime'", "from '/__4156_runtime.ts'").replace("from './models'", "from '/__4156_models.ts'").replace("from './credential-models'", "from '/__4156_models.ts'");
     }
     // #12705: reach FilesPage's private group-scope reader without widening its exports.
-    if (id.endsWith('/admin/storage/FilesPage.tsx?12705-scope')) return source + '\nexport { fileListGroupScope as __fileListGroupScope };\n';
+    if (id.endsWith('/admin/storage/FilesPage.tsx?12705-scope')) return source + '\nexport { fileListGroupScope as __fileListGroupScope, canonicalGroupParams as __canonicalGroupParams };\n';
     if (!targets.some(path => id.endsWith('/admin/' + path))) return;
     if (process.env.MODAL_REGRESSION_REF) source = execFileSync('git', ['show', `${process.env.MODAL_REGRESSION_REF}:${id.replace(process.cwd() + '/', '')}`], { encoding: 'utf8' });
     source = source.replace(/from ['"](?:\.\.\/)+client\/runtime['"]/g, `from '/__4156_runtime.ts'`);
@@ -201,7 +201,13 @@ try {
         const { paramKeyFor } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/FilterBar.tsx');
         const { storageFilesWithTagHref } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/storage-navigation.ts');
         const { FileModel: RealFileModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/models.ts');
-        const { __fileListGroupScope: fileListGroupScope } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FilesPage.tsx?12705-scope');
+        const { __fileListGroupScope: fileListGroupScope, __canonicalGroupParams: canonicalGroupParams } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FilesPage.tsx?12705-scope');
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('group=1&tags_any=7101'))), 'tags_any=7101&group__exact=1', 'an old group= bookmark becomes the Group ID filter');
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('group=1&group__exact=2'))), 'group__exact=2', 'a bare group= beside the filter is dropped, never kept as a second key');
+        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101')), null, 'a URL already on the filter key is left alone');
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('tags_any=7101&tags_all__in=1,2&sort=-created'))), 'sort=-created', 'tag filters go when no group is in scope');
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), 1)), 'group__exact=2', 'tag filters go when the group changed');
+        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), 2), null, 'and stay while it did not');
         const groupKey = paramKeyFor({ key: 'group', label: 'Group ID', type: 'number', lookup: 'exact' });
         let table, search;
         const Probe = () => { table = useTableParams({ sort: '-created' }); search = new URLSearchParams(router.useLocation().search); return null; };

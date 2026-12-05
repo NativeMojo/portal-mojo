@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useCan } from '../../client/runtime';
 import { Badge, CollectionSelect, ModelTable, fmt, modal, type BatchAction, type Column, type FilterDef } from '../../ui';
@@ -37,6 +37,27 @@ function fileListGroupScope(params: URLSearchParams): number | null {
     return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
+const TAG_FILTER_KEYS = ['tags_all', 'tags_all__in', 'tags_any', 'tags_any__in'];
+
+/**
+ * The URL carries the group under one key, the Group ID filter's. A bare
+ * `group=` (an old bookmark) becomes `group__exact` when that key is absent
+ * and is dropped when it is present. Tags never match across groups, so tag
+ * filters go when no group is in scope or the group changed from `previous`
+ * (undefined on first render). Returns the rewritten params, or null.
+ */
+function canonicalGroupParams(params: URLSearchParams, previous?: number | null): URLSearchParams | null {
+    const next = new URLSearchParams(params);
+    const bare = next.get('group');
+    if (bare != null) {
+        next.delete('group');
+        if (!next.has('group__exact')) next.set('group__exact', bare);
+    }
+    const group = fileListGroupScope(next);
+    if (group == null || (previous !== undefined && previous !== group)) for (const key of TAG_FILTER_KEYS) next.delete(key);
+    return next.toString() === params.toString() ? null : next;
+}
+
 /**
  * Tag filters for one group. Offered only when the server returns `tags` on
  * that group's files (one-row probe) and the group's tag list loaded: no
@@ -67,7 +88,13 @@ export function FilesPage() {
     const queryClient = useQueryClient();
     const canManage = useCan(STORAGE_MANAGE_PERMS).can;
     const canChooseGroup = useCan(GROUP_DIRECTORY_PERMS).can;
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
+    const previousGroup = useRef<number | null | undefined>(undefined);
+    useEffect(() => {
+        const canonical = canonicalGroupParams(searchParams, previousGroup.current);
+        previousGroup.current = fileListGroupScope(canonical ?? searchParams);
+        if (canonical) setSearchParams(canonical, { replace: true });
+    }, [searchParams, setSearchParams]);
     const tagFilters = useTagFilters(fileListGroupScope(searchParams));
 
     const saveAccess = (row: FileRow, value: boolean) => saveFileAndReconcileGroup(queryClient, row.id, { is_public: value });
