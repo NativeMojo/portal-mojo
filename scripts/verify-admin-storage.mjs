@@ -253,6 +253,9 @@ try {
     finally { console.warn = realWarn; }
     assert.equal(capWarnings.length, 1, 'cutting ids to ten warns');
     assert.deepEqual([listOf({ group__exact: '4' }).group, listOf({ group__exact: '4' }).group__exact], ['4', undefined]);
+    assert.equal(listOf({ group: '1', group__exact: '2' }).group, '2', 'the Group ID filter wins over a bare group= in the URL');
+    const navigation = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/storage-navigation.ts');
+    assert.equal(navigation.storageFilesWithTagHref('/system/storage/tags', 1, 7101), '/system/storage/files?group__exact=1&tags_any=7101', 'a tag link writes the Group ID filter\'s own key');
     assert.deepEqual(models.FileTagModel.normalizeListParams({ group: 4, size: 1000, sort: 'file_count', evil: 1 }), { graph: 'list', group: 4, size: 1000 }, 'no unsupported sort; server default is by name');
     assert.equal(models.FileTagModel.normalizeListParams({ sort: '-created' }).sort, '-created');
 
@@ -318,6 +321,9 @@ try {
     assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'POST', headers: manager, body: { name: 'launch' } })).error, 'This group already has the tag "Launch" (id 7102)');
     assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'POST', headers: manager, body: { name: 'q1' } })).data.name, 'q1', 'a case-only rename is allowed');
     assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'INVOICE' } })).error, 'This group already has the tag "Invoice" (id 7101)');
+    const strasse = await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'Straße' } });
+    assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'STRASSE' } })).error, `This group already has the tag "Straße" (id ${strasse.data.id})`, 'names are keyed by casefold, as on the server: ß and SS are one tag');
+    assert.equal((await mock.mockFetch(`/api/fileman/tag/${strasse.data.id}`, { method: 'DELETE', headers: manager })).status, true);
     assert.deepEqual((await editTags(5105, { add_ids: [7103] })).data.tags.map((tag) => tag.id), [7103], 'add_ids attaches an existing group tag');
     assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'DELETE', headers: manager })).status, true);
     assert.deepEqual((await tagFile(5105)).tags, [], 'deleting a tag takes it off every file');

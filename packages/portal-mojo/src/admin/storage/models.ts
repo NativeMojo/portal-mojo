@@ -310,8 +310,10 @@ function tagIds(value: unknown, key: string): string | null {
 /** File list params: allowlist, then the portal's group and tag keys to the server's. */
 function normalizeFileListParams(params: Params): Params {
     const out = allowListParams(params, FILE_FILTERS, 'list');
+    // The Group ID filter (`group__exact`) is what a person edits, so it wins
+    // over a bare `group=` in the URL: the list and its tag filters follow it.
     if (out.group__exact != null) {
-        if (out.group == null) out.group = out.group__exact;
+        out.group = out.group__exact;
         delete out.group__exact;
     }
     const all = tagIds(out.tags_all__in ?? out.tags_all, 'tags');

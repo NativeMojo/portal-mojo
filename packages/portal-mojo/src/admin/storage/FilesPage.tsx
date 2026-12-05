@@ -29,9 +29,9 @@ const FILTERS: FilterDef[] = [
     { key: 'group', label: 'Group ID', type: 'number', lookup: 'exact' },
 ];
 
-/** One positive group id from the URL (`group` or the Group ID filter's `group__exact`), else null. */
+/** One positive group id from the URL (the Group ID filter's `group__exact`, else `group`), else null. */
 function fileListGroupScope(params: URLSearchParams): number | null {
-    const raw = params.get('group') ?? params.get('group__exact');
+    const raw = params.get('group__exact') ?? params.get('group');
     if (raw == null || !/^\d+$/.test(raw.trim())) return null;
     const id = Number(raw.trim());
     return Number.isSafeInteger(id) && id > 0 ? id : null;

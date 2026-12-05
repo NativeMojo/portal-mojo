@@ -157,8 +157,10 @@ section or **Add tags…** entry, and no tag filter is offered.
   attached to the primary error (`storageRefreshFailure`).
 - **Filters.** Tags belong to a group and never match across groups, and
   Storage never reads an active group, so tag filters appear only once one
-  group is in scope: a **Group ID** filter (`group__exact`), or `group=` in the
-  URL from a "Show files with this tag" link. The page then lists that group's
+  group is in scope: the **Group ID** filter (`group__exact`). "Show files
+  with this tag" links write that same key, so editing or removing the filter
+  afterwards changes the one group in scope. A bare `group=` in a URL still
+  scopes the list, but `group__exact` wins when both are present. The page then lists that group's
   tags (`size=1000`) as two checkbox filters, "Has all of these tags" and "Has
   any of these tags". They use portal-only keys `tags_all` and `tags_any`
   because the params store turns one value into `field=` and several into
@@ -178,7 +180,9 @@ section or **Add tags…** entry, and no tag filter is offered.
   "This server does not support file tags".
 
 Refusals are shown as the server's own message (a toast, or inline in the
-Add tags and Rename dialogs, which stay open). The texts the mock and
+Add tags and Rename dialogs, which stay open; while either one's write is
+pending, Escape and the backdrop do not close it). The mock keys tag names the
+way the server does (casefold: "Straße" and "STRASSE" are one tag). The texts the mock and
 `verify:admin-storage` hold to django-mojo's `fileman/tags.md`:
 
 | Server says | Portal does |

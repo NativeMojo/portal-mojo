@@ -23,7 +23,7 @@ const runtime = `export * from '/packages/portal-mojo/src/client/runtime.ts'; ex
 const model = `export * from '/packages/portal-mojo/src/admin/identity/users/models.ts'; const model={useList:()=>({data:{rows:[{id:3,provider:'GitHub',friendly_name:'Laptop',rp_id:'example.test',is_enabled:true,created:1,sign_count:0,transports:['usb']}]}}),useDelete:()=>({isPending:false,mutateAsync:target=>globalThis.__modal4156.remove(target)}),useSave:()=>({isPending:false,mutateAsync:async()=>{}})}; export const OAuthConnectionModel=model; export const PasskeyModel=model;`;
 const ruleModels = `export * from '/packages/portal-mojo/src/admin/rules/models.ts'; export const RuleSetModel={useOne:()=>globalThis.__modal4156.parentQuery,useSave:()=>({})}; export const RuleModel={useList:()=>globalThis.__modal4156.rulesQuery,useDelete:()=>({mutateAsync:target=>globalThis.__modal4156.removeRule(target)})};`;
 const ruleUI = `export * from '/packages/portal-mojo/src/ui/index.ts'; import React from 'react'; export const DetailView=props=>React.createElement(React.Fragment,null,props.sections.filter(s=>s.key==='conditions').map(s=>React.createElement(React.Fragment,{key:s.key},s.render()))); export const ModelTable=props=>{globalThis.__modal4156.ruleActions=props.batchActions;globalThis.__modal4156.ruleScope=props.fixedParams;return null;};`;
-const storageModels = `export * from '/packages/portal-mojo/src/admin/storage/models.ts'; export const FileTagModel={useList:()=>({data:{rows:[]}}),useOne:()=>({isLoading:false,data:{id:7101,name:'Invoice',created:1,modified:1,file_count:3},refetch:async()=>{}}),useSave:()=>({isPending:false,mutateAsync:async()=>{}}),useDelete:()=>({isPending:false,mutateAsync:async target=>{globalThis.__modal4156.deleted.push(target);}}),invalidate:async()=>{}};`;
+const storageModels = `export * from '/packages/portal-mojo/src/admin/storage/models.ts'; export const FileTagModel={useList:()=>({data:{rows:[]}}),useOne:()=>({isLoading:false,data:{id:7101,name:'Invoice',created:1,modified:1,file_count:3},refetch:async()=>{}}),useSave:()=>({isPending:false,mutateAsync:changes=>globalThis.__modal4156.saveTag?globalThis.__modal4156.saveTag(changes):Promise.resolve()}),useDelete:()=>({isPending:false,mutateAsync:async target=>{globalThis.__modal4156.deleted.push(target);}}),invalidate:async()=>{}}; export const FileModel={invalidate:async()=>{}}; export const editFileTags=(...args)=>globalThis.__modal4156.editTags(...args);`;
 const virtual = { '/__12705_storage_models.ts': storageModels, '/__4156_rules.ts': ruleModels, '/__4156_rule_ui.ts': ruleUI, '/__4156_runtime.ts': runtime, '/__4156_models.ts': model, '/__4156_control.ts': `export * from '/packages/portal-mojo/src/admin/jobs/control.ts'; export const purgeJobs = params => globalThis.__modal4156.purge(params);` };
 const targets = ['jobs/sections/JobOperationsSection.tsx','identity/users/sections/OAuthSection.tsx','identity/users/sections/actions.tsx','rules/RuleSetDetailPage.tsx','storage/FileTagEditor.tsx','storage/FileTagsPage.tsx'];
 const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true }, plugins: [{ name: 'modal-boundary-fixtures', enforce: 'pre', resolveId: id => id in virtual ? id : null, load: id => virtual[id], transform(source,id) {
@@ -34,6 +34,8 @@ const server = await createServer({ root: process.cwd(), appType: 'custom', logL
         if (process.env.MODAL_REGRESSION_REF) source = execFileSync('git', ['show', `${process.env.MODAL_REGRESSION_REF}:${id.replace(process.cwd() + '/', '')}`], { encoding: 'utf8' });
         return source.replace("from '../client/runtime'", "from '/__4156_runtime.ts'").replace("from './models'", "from '/__4156_models.ts'").replace("from './credential-models'", "from '/__4156_models.ts'");
     }
+    // #12705: reach FilesPage's private group-scope reader without widening its exports.
+    if (id.endsWith('/admin/storage/FilesPage.tsx?12705-scope')) return source + '\nexport { fileListGroupScope as __fileListGroupScope };\n';
     if (!targets.some(path => id.endsWith('/admin/' + path))) return;
     if (process.env.MODAL_REGRESSION_REF) source = execFileSync('git', ['show', `${process.env.MODAL_REGRESSION_REF}:${id.replace(process.cwd() + '/', '')}`], { encoding: 'utf8' });
     source = source.replace(/from ['"](?:\.\.\/)+client\/runtime['"]/g, `from '/__4156_runtime.ts'`);
@@ -153,6 +155,70 @@ try {
         assert.equal(deleted.length, 0, 'cancelling the confirmation deletes nothing');
         await unmount();
         console.log('Mounted file tags (#12705): view-only operators see chips and Show files only; managers get Keep/Dismiss/Remove and Rename/Delete; delete confirms with group and file count; cancel deletes nothing.');
+
+        // Add tags and Rename: Escape/backdrop (canDismiss) wait for a pending write, then release.
+        const { openAddFileTags } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FileTagEditor.tsx');
+        const realOpen = ui.modal.open; let opened;
+        ui.modal.open = (render, options = {}) => new Promise((resolve) => { opened = { render, options, resolve }; });
+        const Opened = () => opened.render((value) => opened.resolve(value));
+        const typeInto = (input, value) => { Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new window.Event('input', { bubbles: true })); };
+        const write = []; fixture.editTags = () => new Promise((resolve, reject) => write.push({ resolve, reject }));
+        try {
+            void openAddFileTags(file);
+            assert.equal(typeof opened.options.canDismiss, 'function', 'Add tags guards native dismissal');
+            await mount(routed(Opened), {});
+            await act(async () => { typeInto(document.querySelector('input'), 'Brand new'); });
+            await act(async () => { document.querySelector('input').dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); });
+            assert.equal(opened.options.canDismiss(), true, 'Add tags dismisses freely before a write');
+            await click('Add tags');
+            assert.equal(write.length, 1, 'Add tags sent one write');
+            assert.equal(opened.options.canDismiss(), false, 'Escape/backdrop cannot close Add tags while its write is pending');
+            await act(async () => { write[0].reject(new Error('This group already has 1000 tags; it can have at most 1000')); });
+            assert(document.body.textContent.includes('at most 1000'), 'the refusal shows in the still-open dialog');
+            assert.equal(opened.options.canDismiss(), true, 'a settled write releases dismissal');
+            await unmount();
+            let renamed; fixture.saveTag = () => new Promise((resolve, reject) => { renamed = { resolve, reject }; });
+            await mount(routed(FileTagView), { id: 7101, scope, onClose() {} });
+            await menu();
+            await act(async () => { [...document.querySelectorAll('[role="menuitem"]')].find((node) => node.textContent.trim() === 'Rename…').click(); });
+            assert.equal(typeof opened.options.canDismiss, 'function', 'Rename guards native dismissal');
+            await unmount();
+            await mount(routed(Opened), {});
+            await act(async () => { typeInto(document.querySelector('input'), 'Bill'); });
+            assert.equal(opened.options.canDismiss(), true, 'Rename dismisses freely before a write');
+            await act(async () => { document.querySelector('form').dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true })); });
+            assert(renamed, 'Rename sent its write');
+            assert.equal(opened.options.canDismiss(), false, 'Escape/backdrop cannot close Rename while its write is pending');
+            await act(async () => { renamed.reject(new Error('This group already has the tag "Bill" (id 9)')); });
+            assert(document.body.textContent.includes('already has the tag "Bill"'), 'the refusal shows in the still-open dialog');
+            assert.equal(opened.options.canDismiss(), true, 'a settled rename releases dismissal');
+            await unmount();
+        } finally { ui.modal.open = realOpen; delete fixture.saveTag; }
+        console.log('Mounted file tags (#12705): Add tags and Rename block Escape/backdrop dismissal while a write is pending and show its refusal in place.');
+
+        // A tag link, then the Group ID filter: the real params store and FileModel normalizer follow the edited group.
+        const { useTableParams } = await server.ssrLoadModule('/packages/portal-mojo/src/client/params.ts');
+        const { paramKeyFor } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/FilterBar.tsx');
+        const { storageFilesWithTagHref } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/storage-navigation.ts');
+        const { FileModel: RealFileModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/models.ts');
+        const { __fileListGroupScope: fileListGroupScope } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FilesPage.tsx?12705-scope');
+        const groupKey = paramKeyFor({ key: 'group', label: 'Group ID', type: 'number', lookup: 'exact' });
+        let table, search;
+        const Probe = () => { table = useTableParams({ sort: '-created' }); search = new URLSearchParams(router.useLocation().search); return null; };
+        const router = await import('react-router-dom');
+        const href = storageFilesWithTagHref('/storage/tags', 1, 7101);
+        const linked = (Component) => () => React.createElement(router.MemoryRouter, { initialEntries: [href] }, React.createElement(Component));
+        await mount(linked(Probe), {});
+        assert.equal(RealFileModel.normalizeListParams(table.wire).group, '1', 'the tag link scopes the list to its group');
+        assert(table.activeFilters.some((filter) => filter.id === groupKey), 'the link\'s group is the Group ID filter, so it shows and can be edited');
+        await act(async () => { table.setFilter(groupKey, '2'); });
+        assert.equal(RealFileModel.normalizeListParams(table.wire).group, '2', `editing Group ID after a tag link queries the new group: ${search}`);
+        assert.equal(fileListGroupScope(search), 2, 'the tag options follow the edited group');
+        await act(async () => { table.setFilter(groupKey, null); });
+        assert.equal(RealFileModel.normalizeListParams(table.wire).group, undefined, `removing Group ID leaves no group: ${search}`);
+        assert.equal(fileListGroupScope(search), null, 'and no tag options');
+        await unmount();
+        console.log('Mounted file tags (#12705): after a tag link, editing or removing Group ID changes the one group the list and its tag options use.');
     }
     const { CertificateLifecyclePoller } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/CertificateLifecyclePoller.tsx');
     const { CertificateModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/models.ts');

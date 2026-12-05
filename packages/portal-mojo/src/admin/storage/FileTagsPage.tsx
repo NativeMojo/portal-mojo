@@ -29,7 +29,7 @@ function parseGroup(raw: string | null): number | null {
     return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-function RenameTagDialog({ tag, scope, close }: { tag: FileTagRow; scope: FileTagScope; close: (value: FileTagRow | null) => void }) {
+function RenameTagDialog({ tag, scope, pending, close }: { tag: FileTagRow; scope: FileTagScope; pending: { current: boolean }; close: (value: FileTagRow | null) => void }) {
     const queryClient = useQueryClient();
     const save = FileTagModel.useSave();
     const canManage = useCan(STORAGE_MANAGE_PERMS).can;
@@ -38,17 +38,18 @@ function RenameTagDialog({ tag, scope, close }: { tag: FileTagRow; scope: FileTa
     const [error, setError] = useState('');
     const submit = async (event: React.FormEvent) => {
         event.preventDefault();
-        if (save.isPending) return;
+        if (save.isPending || pending.current) return;
         if (!permission.current) { setError('You no longer have permission to rename tags.'); return; }
-        setError('');
+        setError(''); pending.current = true;
         try {
             const saved = await save.mutateAsync({ id: tag.id, changes: { name } });
             await FileModel.invalidate(queryClient);
+            pending.current = false;
             close(saved);
         } catch (cause) {
             // A duplicate name stays inline, with the server's words; the form stays open.
             setError(cause instanceof Error ? cause.message : 'Rename failed');
-        }
+        } finally { pending.current = false; }
     };
     return <div className="modal-pad">
         <h2 className="modal-title">Rename tag</h2>
@@ -78,7 +79,9 @@ export function FileTagView({ id, scope, onClose }: { id: number; scope: FileTag
     const showFiles = () => { onClose(); navigate(storageFilesWithTagHref(location.pathname, scope.group, tag.id)); };
     const rename = async () => {
         if (!permission.current) return;
-        const saved = await modal.open<FileTagRow>((close) => <RenameTagDialog tag={tag} scope={scope} close={(value) => close(value as FileTagRow)} />);
+        // Escape and the backdrop wait for a pending rename: its refusal shows in this dialog.
+        const pending = { current: false };
+        const saved = await modal.open<FileTagRow>((close) => <RenameTagDialog tag={tag} scope={scope} pending={pending} close={(value) => close(value as FileTagRow)} />, { canDismiss: () => !pending.current });
         if (saved) await query.refetch();
     };
     const destroy = async () => {

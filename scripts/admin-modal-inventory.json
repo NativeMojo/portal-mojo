@@ -7859,7 +7859,7 @@
       "category": "editor",
       "parent": "openAddFileTags",
       "target": null,
-      "fingerprint": "39a70a24b0f57c6732db",
+      "fingerprint": "2d3852efa1446a23db33",
       "categories": [
         "editor"
       ]
@@ -8583,7 +8583,7 @@
       "category": "editor",
       "parent": "rename",
       "target": null,
-      "fingerprint": "bc90d83cd8283c075333",
+      "fingerprint": "5b4fb176e1d71825bdd2",
       "categories": [
         "editor"
       ]

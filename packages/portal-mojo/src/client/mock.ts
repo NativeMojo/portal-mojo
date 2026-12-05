@@ -7184,7 +7184,9 @@ function cleanMockTagName(value: unknown): { name: string; key: string } {
     if (/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/.test(name)) throw new MockTagRefusal('A tag name cannot contain a line break or a control character');
     name = name.replace(/\s+/g, ' ');
     if (name.length > FILE_TAG_MAX_NAME) throw new MockTagRefusal(`A tag name can be at most ${FILE_TAG_MAX_NAME} characters`);
-    return { name, key: name.toLocaleLowerCase() };
+    // Upper then lower folds like Python's str.casefold for ß and final sigma,
+    // so "Straße" and "STRASSE" share one key, as on the server.
+    return { name, key: name.toUpperCase().toLowerCase() };
 }
 
 function refuseDuplicateMockTag(group: number, key: string, id: number | null): void {

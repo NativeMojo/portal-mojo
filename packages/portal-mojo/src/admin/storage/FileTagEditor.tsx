@@ -24,7 +24,7 @@ export function isTagGroupDrift(error: unknown): boolean {
  * as one-click picks; anything typed is sent as a name and the server
  * resolves it to the group's tag (case and spacing ignored) or makes it.
  */
-function AddTagsDialog({ file, close }: { file: FileRow; close: (value: FileRow | null) => void }) {
+function AddTagsDialog({ file, pending, close }: { file: FileRow; pending: { current: boolean }; close: (value: FileRow | null) => void }) {
     const queryClient = useQueryClient();
     const canManage = useCan(STORAGE_MANAGE_PERMS).can;
     const permission = useRef(canManage); permission.current = canManage;
@@ -41,14 +41,17 @@ function AddTagsDialog({ file, close }: { file: FileRow; close: (value: FileRow 
     const submit = async () => {
         if (inFlight.current || names.length === 0) return;
         if (!permission.current) { setError('You no longer have permission to change tags.'); return; }
-        inFlight.current = true; setBusy(true); setError('');
+        inFlight.current = true; pending.current = true; setBusy(true); setError('');
         try {
-            close(await editFileTags(queryClient, file.id, { add: names }));
+            const saved = await editFileTags(queryClient, file.id, { add: names });
+            pending.current = false;
+            close(saved);
         } catch (cause) {
+            pending.current = false;
             if (isTagGroupDrift(cause)) { toast.error(errorText(cause, 'The file moved to another group.')); close(null); return; }
             // The dialog stays open with the typed names; the server's words say why.
             setError(errorText(cause, 'Adding tags failed'));
-        } finally { inFlight.current = false; setBusy(false); }
+        } finally { inFlight.current = false; pending.current = false; setBusy(false); }
     };
 
     return <div className="modal-pad">
@@ -65,7 +68,9 @@ function AddTagsDialog({ file, close }: { file: FileRow; close: (value: FileRow 
 }
 
 export function openAddFileTags(file: FileRow): Promise<FileRow | null> {
-    return modal.open<FileRow>((close) => <AddTagsDialog file={file} close={(value) => close(value as FileRow)} />).then((value) => value ?? null);
+    // Escape and the backdrop wait for a pending write: its refusal shows in this dialog.
+    const pending = { current: false };
+    return modal.open<FileRow>((close) => <AddTagsDialog file={file} pending={pending} close={(value) => close(value as FileRow)} />, { canDismiss: () => !pending.current }).then((value) => value ?? null);
 }
 
 /** Whether the Add tags menu entry applies: the server has tags and the file a group. */

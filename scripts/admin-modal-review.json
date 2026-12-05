@@ -740,15 +740,15 @@
     },
     {
       "id": "packages/portal-mojo/src/admin/storage/FileTagEditor.tsx:openAddFileTags:modal.open:0",
-      "fingerprint": "39a70a24b0f57c6732db",
+      "fingerprint": "2d3852efa1446a23db33",
       "category": "editor",
-      "purpose": "AddTagsDialog: add tags to one file by name (TagInput plus up to 20 group picks); server refusals stay inline with the typed names, a 409 closes and refetches"
+      "purpose": "AddTagsDialog: add tags to one file by name (TagInput plus up to 20 group picks); server refusals stay inline with the typed names, a 409 closes and refetches; canDismiss locks Escape/backdrop while the write is pending"
     },
     {
       "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:rename:modal.open:0",
-      "fingerprint": "bc90d83cd8283c075333",
+      "fingerprint": "5b4fb176e1d71825bdd2",
       "category": "editor",
-      "purpose": "RenameTagDialog: rename one group tag; warns it changes the tag on every file in the group and names the count; duplicate-name refusal shown inline"
+      "purpose": "RenameTagDialog: rename one group tag; warns it changes the tag on every file in the group and names the count; duplicate-name refusal shown inline; canDismiss locks Escape/backdrop while the rename is pending"
     }
   ],
   "lifecycle": [
@@ -864,7 +864,7 @@
       "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
       "symbol": "FileTagModel.useDelete",
       "expression": "FileTagModel.useDelete",
-      "fingerprint": "b83cbf41e70e1d4529d7",
+      "fingerprint": "f6f4f33a0928265c9854",
       "permission": "`sys.manage_files | sys.files`; server `DELETE_PERMS` manage_files/files in the tag's group",
       "rationale": "Deletes one group tag and takes it off every file in that group; no file is deleted. Header menu to a danger confirmation naming tag, group and file count.",
       "runtimeCase": "storage-file-tag-delete-confirm-cancel"
