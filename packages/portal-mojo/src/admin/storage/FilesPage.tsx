@@ -1,14 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useCan } from '../../client/runtime';
 import { Badge, CollectionSelect, ModelTable, fmt, modal, type BatchAction, type Column, type FilterDef } from '../../ui';
 import { FileUploadSurface } from './FileUploadSurface';
+import { FileTagChips } from './FileTagChips';
 import { FileView } from './FileView';
-import { FileModel, GROUP_DIRECTORY_PERMS, STORAGE_MANAGE_PERMS, exportFiles, openCapabilityUrl, saveFileAndReconcileGroup, type FileRow, type RelationRow } from './models';
+import { FileModel, FileTagModel, GROUP_DIRECTORY_PERMS, STORAGE_MANAGE_PERMS, exportFiles, openCapabilityUrl, saveFileAndReconcileGroup, type FileRow, type RelationRow } from './models';
 
 const COLUMNS: Column<FileRow>[] = [
     { key: 'filename', label: 'Filename', sortable: true, hideable: false },
     { key: 'category', label: 'Category', sortable: true, render: (row) => <Badge tone="info">{row.category || 'unknown'}</Badge> },
+    { key: 'tags', label: 'Tags', sortable: false, render: (row) => <FileTagChips tags={row.tags} compact /> },
     { key: 'content_type', label: 'Content type', sortable: true },
     { key: 'file_size', label: 'Size', sortable: true, align: 'end', render: (row) => row.file_size == null ? '—' : fmt.filesize(row.file_size) },
     { key: 'group', label: 'Group', render: (row) => typeof row.group === 'object' && row.group ? row.group.name || `#${row.group.id}` : row.group == null ? 'System' : `#${row.group}` },
@@ -23,7 +26,35 @@ const FILTERS: FilterDef[] = [
     { key: 'is_public', label: 'Public', type: 'boolean' },
     { key: 'category', label: 'Category', type: 'select', options: ['image', 'video', 'audio', 'document', 'spreadsheet', 'presentation', 'archive', 'text'].map((value) => ({ value, label: value })) },
     { key: 'created', label: 'Created', type: 'daterange' },
+    { key: 'group', label: 'Group ID', type: 'number', lookup: 'exact' },
 ];
+
+/** One positive group id from the URL (`group` or the Group ID filter's `group__exact`), else null. */
+function fileListGroupScope(params: URLSearchParams): number | null {
+    const raw = params.get('group') ?? params.get('group__exact');
+    if (raw == null || !/^\d+$/.test(raw.trim())) return null;
+    const id = Number(raw.trim());
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/**
+ * Tag filters for one group. Offered only when the server returns `tags` on
+ * that group's files (one-row probe) and the group's tag list loaded: no
+ * group, an older server or a failed list means no tag filters.
+ */
+function useTagFilters(group: number | null): FilterDef[] {
+    const probe = FileModel.useList({ group: group ?? undefined, start: 0, size: 1 }, { enabled: group != null });
+    const supported = group != null && !probe.isPlaceholderData && (probe.data?.rows ?? []).some((row) => row.tags != null);
+    const tags = FileTagModel.useList({ group: group ?? undefined, start: 0, size: 1000 }, { enabled: supported });
+    return useMemo(() => {
+        if (!supported || tags.isError || tags.isPlaceholderData || !tags.data || tags.data.rows.length === 0) return [];
+        const options = tags.data.rows.map((tag) => ({ value: String(tag.id), label: tag.name }));
+        return [
+            { key: 'tags_all', label: 'Has all of these tags', type: 'multiselect', options },
+            { key: 'tags_any', label: 'Has any of these tags', type: 'multiselect', options },
+        ];
+    }, [supported, tags.isError, tags.isPlaceholderData, tags.data]);
+}
 
 function MoveGroupDialog({ rows, close }: { rows: FileRow[]; close: (value: number | null) => void }) {
     const [group, setGroup] = useState<number | null>(null);
@@ -36,6 +67,8 @@ export function FilesPage() {
     const queryClient = useQueryClient();
     const canManage = useCan(STORAGE_MANAGE_PERMS).can;
     const canChooseGroup = useCan(GROUP_DIRECTORY_PERMS).can;
+    const [searchParams] = useSearchParams();
+    const tagFilters = useTagFilters(fileListGroupScope(searchParams));
 
     const saveAccess = (row: FileRow, value: boolean) => saveFileAndReconcileGroup(queryClient, row.id, { is_public: value });
     const batches: BatchAction<FileRow>[] = [
@@ -44,7 +77,7 @@ export function FilesPage() {
         ...(canChooseGroup ? [{ key: 'move', label: 'Move to group', confirm: false as const, prepare: (rows: FileRow[]) => modal.open<number>((close) => <MoveGroupDialog rows={rows} close={(value) => close(value as number)} />), run: (row: FileRow, prepared: unknown) => saveFileAndReconcileGroup(queryClient, row.id, { group: Number(prepared) }, Number(prepared)) }] : []),
         { key: 'download', label: 'Download selected', confirm: false, run: async (row) => { if (!openCapabilityUrl(row.url ?? '', true)) throw new Error(`${row.filename} has no safe download URL`); } },
     ];
-    const table = (openUpload?: () => void) => <ModelTable model={FileModel} eyebrow="Infrastructure · Storage" title="Files" columns={COLUMNS} filters={FILTERS} presets={[{ key: 'all', label: 'All', params: {} }, { key: 'ready', label: 'Ready', params: { upload_status: 'completed' } }, { key: 'failed', label: 'Failed', params: { upload_status: 'failed' } }, { key: 'public', label: 'Public', params: { is_public: 'true' } }]} defaultSort="-created" searchable searchPlaceholder="Search filename or content type" selectable={canManage} batchActions={canManage ? batches : []} columnChooser persistState persistKey="admin:storage:files" exportFormats={['csv', 'json']} exporter={exportFiles} onAdd={openUpload} addLabel="Add File" onRowClick={(row) => showFileView(row.id)} />;
+    const table = (openUpload?: () => void) => <ModelTable model={FileModel} eyebrow="Infrastructure · Storage" title="Files" columns={COLUMNS} filters={tagFilters.length ? [...FILTERS, ...tagFilters] : FILTERS} presets={[{ key: 'all', label: 'All', params: {} }, { key: 'ready', label: 'Ready', params: { upload_status: 'completed' } }, { key: 'failed', label: 'Failed', params: { upload_status: 'failed' } }, { key: 'public', label: 'Public', params: { is_public: 'true' } }]} defaultSort="-created" searchable searchPlaceholder="Search filename, content type or tag" selectable={canManage} batchActions={canManage ? batches : []} columnChooser persistState persistKey="admin:storage:files" exportFormats={['csv', 'json']} exporter={exportFiles} onAdd={openUpload} addLabel="Add File" onRowClick={(row) => showFileView(row.id)} />;
     // Do not mount picker/drop/manager queries for view-only operators.
     return canManage
         ? <FileUploadSurface canManage canChooseGroup={canChooseGroup}>{(openUpload) => table(openUpload)}</FileUploadSurface>

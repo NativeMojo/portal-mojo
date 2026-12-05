@@ -737,6 +737,18 @@
       "fingerprint": "e944572b5beb1e2e6d96",
       "category": "editor",
       "purpose": "Focused page-owned Assistant history, skill lifecycle, memory editor and removal dialogs. No single-item rail. Pending writes lock native dismissal; owner/session/permission and memory audience disposal unmounts the dialog. Read-only history has no composer. Runtime: verify-admin-assistant-pages and both-theme desktop/390px browser flows."
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagEditor.tsx:openAddFileTags:modal.open:0",
+      "fingerprint": "39a70a24b0f57c6732db",
+      "category": "editor",
+      "purpose": "AddTagsDialog: add tags to one file by name (TagInput plus up to 20 group picks); server refusals stay inline with the typed names, a 409 closes and refetches"
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:rename:modal.open:0",
+      "fingerprint": "bc90d83cd8283c075333",
+      "category": "editor",
+      "purpose": "RenameTagDialog: rename one group tag; warns it changes the tag on every file in the group and names the count; duplicate-name refusal shown inline"
     }
   ],
   "lifecycle": [
@@ -847,6 +859,15 @@
       "permission": "live opening account before final send and publication (self-service; list scoped ?user=<me.id>)",
       "rationale": "Unlink the caller's own provider association; the server refuses the last login method (400) and the provider account stays intact.",
       "runtimeCase": "account-self-oauth-unlink"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "symbol": "FileTagModel.useDelete",
+      "expression": "FileTagModel.useDelete",
+      "fingerprint": "b83cbf41e70e1d4529d7",
+      "permission": "`sys.manage_files | sys.files`; server `DELETE_PERMS` manage_files/files in the tag's group",
+      "rationale": "Deletes one group tag and takes it off every file in that group; no file is deleted. Header menu to a danger confirmation naming tag, group and file count.",
+      "runtimeCase": "storage-file-tag-delete-confirm-cancel"
     }
   ]
 }

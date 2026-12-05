@@ -87,7 +87,13 @@ try {
     // and 59,881 bytes: 653 files / 6,721,606 bytes (npm pack --dry-run).
     // No generated/dependency payload. Preserve 0.574% headroom rounded upward
     // to 5 KB: 6.765 MB. Eager-runtime caps and all content checks stay fixed.
-    assert.ok(artifact.unpackedSize <= 6_765_000, `unpacked package exceeds 6.765 MB budget (${artifact.unpackedSize})`);
+    // Storage file tags #12705: main f04beb5 packs 654 files / 6,724,243
+    // bytes. The tag chips, editor, File tags page and navigation helper add
+    // 4 source files; models, Files list, file view, mock, styles and docs
+    // grow: 658 files / 6,773,981 bytes (npm pack --dry-run). No generated or
+    // dependency payload. Preserve 0.574% headroom rounded upward to 5 KB:
+    // 6.815 MB.
+    assert.ok(artifact.unpackedSize <= 6_815_000, `unpacked package exceeds 6.815 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).

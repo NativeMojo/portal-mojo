@@ -4184,6 +4184,10 @@ interface MockStorageFile {
     rendition_reads?: number;
 }
 
+// File tags (django-mojo #12676): a group's tags and per-file links.
+interface MockFileTag { id: number; group: number; name: string; key: string; created: number; modified: number }
+interface MockFileTagLink { file: number; tag: number; state: 'suggested' | 'kept' | 'removed' }
+
 interface MockStorageRendition {
     id: number; original_file: number; created: number; modified: number; filename: string; file_size: number | null;
     content_type: string; category: string; role: string; upload_status: string; width?: number; height?: number; url: string | null;
@@ -4316,6 +4320,26 @@ function buildStorageFiles(): MockStorageFile[] {
     ];
 }
 
+function buildFileTags(): MockFileTag[] {
+    const now = Math.floor(Date.now() / 1000);
+    return [
+        { id: 7101, group: 1, name: 'Invoice', key: 'invoice', created: now - 9000, modified: now - 9000 },
+        { id: 7102, group: 1, name: 'Launch', key: 'launch', created: now - 8800, modified: now - 8800 },
+        { id: 7103, group: 1, name: 'Q1', key: 'q1', created: now - 8600, modified: now - 8600 },
+        { id: 7201, group: 2, name: 'Field notes', key: 'field notes', created: now - 8400, modified: now - 8400 },
+    ];
+}
+
+function buildFileTagLinks(): MockFileTagLink[] {
+    return [
+        { file: 5101, tag: 7102, state: 'kept' },
+        { file: 5101, tag: 7103, state: 'suggested' },
+        { file: 5102, tag: 7102, state: 'kept' },
+        { file: 5103, tag: 7201, state: 'suggested' },
+        { file: 5106, tag: 7101, state: 'removed' },
+    ];
+}
+
 function buildStorageRenditions(): MockStorageRendition[] {
     const now = Math.floor(Date.now() / 1000);
     return [
@@ -4407,6 +4431,8 @@ const db = {
     fileManagers: buildFileManagers(),
     storageFiles: buildStorageFiles(),
     fileRenditions: buildStorageRenditions(),
+    fileTags: buildFileTags(),
+    fileTagLinks: buildFileTagLinks(),
     storageRenditionJobs: new Map<number, { roles: string[]; detailGets: number; finalStatus: 'completed' | 'failed' | 'expired' }>(),
     storageShares: buildShortlinks(),
     shortlinkClicks: buildShortlinkClicks(),
@@ -6846,6 +6872,9 @@ let mockRecordNoteFault: 'ambiguous' | null = null;
 export function setMockUploadMode(mode: MockUploadMode): void { mockUploadMode = mode; }
 /** Arms a one-shot upload fault without recording provider values. */
 export function armMockUploadFault(fault: MockUploadFault): void { mockUploadFault = fault; }
+let mockTagFault: 'tags-group-drift' | null = null;
+/** Arms a one-shot file-tag fault: the next edit_tags answers the server's 409 (the file moved group mid-edit). */
+export function armMockTagFault(fault: 'tags-group-drift'): void { mockTagFault = fault; }
 /** Drops one record-note response after the mock has committed it. */
 export function armMockRecordNoteFault(): void { mockRecordNoteFault = 'ambiguous'; }
 export function getMockUploadObservations(): MockUploadObservation[] {
@@ -7116,7 +7145,191 @@ function serializeStorageFile(row: MockStorageFile): Record<string, unknown> {
         metadata: { ...row.metadata }, url: row.url,
         thumbnail: (renditions.thumbnail as Record<string, unknown> | undefined)?.url ?? null,
         renditions,
+        tags: liveFileTags(row),
     };
+}
+
+// ── File tags: django-mojo fileman/tags.md, exact refusal texts ──────
+const FILE_TAG_MAX_NAME = 64;
+const FILE_TAG_MAX_PER_FILE = 32;
+const FILE_TAG_MAX_PER_GROUP = 1000;
+const FILE_TAG_MAX_EDIT_ITEMS = 64;
+const FILE_TAG_MAX_FILTER_IDS = 10;
+
+class MockTagRefusal extends Error {
+    constructor(message: string, readonly code = 400) { super(message); }
+}
+function tagRefusal(error: unknown): Record<string, unknown> {
+    if (!(error instanceof MockTagRefusal)) throw error;
+    return { status: false, code: error.code, error: error.message, error_code: error.code };
+}
+
+/** Suggested and kept links whose tag is in the file's group, by name (case ignored). */
+function liveFileTags(file: MockStorageFile): { id: number; name: string; state: string }[] {
+    const rows: { id: number; name: string; state: string }[] = [];
+    for (const link of db.fileTagLinks) {
+        if (link.file !== file.id || link.state === 'removed') continue;
+        const tag = db.fileTags.find((candidate) => candidate.id === link.tag);
+        if (tag && tag.group === file.group) rows.push({ id: tag.id, name: tag.name, state: link.state });
+    }
+    return rows.sort((a, b) => a.name.toLocaleLowerCase().localeCompare(b.name.toLocaleLowerCase()));
+}
+
+function cleanMockTagName(value: unknown): { name: string; key: string } {
+    if (typeof value !== 'string') throw new MockTagRefusal('A tag name must be text');
+    let name = value.normalize('NFC').trim();
+    if (!name) throw new MockTagRefusal('A tag name cannot be empty');
+    if (name.includes(',')) throw new MockTagRefusal('A tag name cannot contain a comma');
+    // eslint-disable-next-line no-control-regex
+    if (/[\u0000-\u0008\u000a-\u001f\u007f-\u009f\u2028\u2029]/.test(name)) throw new MockTagRefusal('A tag name cannot contain a line break or a control character');
+    name = name.replace(/\s+/g, ' ');
+    if (name.length > FILE_TAG_MAX_NAME) throw new MockTagRefusal(`A tag name can be at most ${FILE_TAG_MAX_NAME} characters`);
+    return { name, key: name.toLocaleLowerCase() };
+}
+
+function refuseDuplicateMockTag(group: number, key: string, id: number | null): void {
+    const other = db.fileTags.find((tag) => tag.group === group && tag.key === key && tag.id !== id);
+    if (other) throw new MockTagRefusal(`This group already has the tag "${other.name}" (id ${other.id})`);
+}
+
+function mockTagFileCount(tag: MockFileTag): number {
+    return db.fileTagLinks.filter((link) => link.tag === tag.id && link.state !== 'removed'
+        && db.storageFiles.some((file) => file.id === link.file && file.group === tag.group)).length;
+}
+
+function serializeFileTag(tag: MockFileTag, graph = 'default'): Record<string, unknown> {
+    if (graph === 'basic') return { id: tag.id, name: tag.name };
+    return { id: tag.id, name: tag.name, created: tag.created, modified: tag.modified, file_count: mockTagFileCount(tag) };
+}
+
+function mockTagFilterIds(value: unknown, key: string): number[] {
+    const ids: number[] = [];
+    for (const part of String(value).split(',').map((piece) => piece.trim())) {
+        if (!/^\d+$/.test(part) || Number(part) <= 0) throw new MockTagRefusal(`${key} takes tag ids, for example ${key}=3,5`);
+        if (!ids.includes(Number(part))) ids.push(Number(part));
+    }
+    if (ids.length === 0) throw new MockTagRefusal(`${key} needs at least one tag id`);
+    if (ids.length > FILE_TAG_MAX_FILTER_IDS) throw new MockTagRefusal(`${key} takes at most ${FILE_TAG_MAX_FILTER_IDS} tag ids`);
+    return ids;
+}
+
+function mockEditIdList(value: unknown, key: string): number[] {
+    if (value == null) return [];
+    if (!Array.isArray(value) || value.some((id) => typeof id !== 'number' || !Number.isInteger(id))) throw new MockTagRefusal(`edit_tags.${key} must be a list of tag ids`);
+    if (value.length > FILE_TAG_MAX_EDIT_ITEMS) throw new MockTagRefusal(`edit_tags.${key} takes at most ${FILE_TAG_MAX_EDIT_ITEMS} entries`);
+    return [...new Set(value as number[])];
+}
+
+/** A person's `edit_tags` on one file, all or nothing, with the server's refusals. */
+function applyMockTagEdit(file: MockStorageFile, value: unknown, caller: MockUser): void {
+    if (!isPlainObject(value)) throw new MockTagRefusal('edit_tags must be an object, for example {"add": ["Invoice"], "remove": [9]}');
+    const unknown = Object.keys(value).filter((key) => !['add', 'add_ids', 'keep', 'remove'].includes(key)).sort();
+    if (unknown.length) throw new MockTagRefusal(`edit_tags does not take: ${unknown.join(', ')}`);
+    if (value.add != null && (!Array.isArray(value.add) || value.add.some((name) => typeof name !== 'string'))) throw new MockTagRefusal('edit_tags.add must be a list of tag names');
+    const addNames = (value.add as string[] | undefined) ?? [];
+    if (addNames.length > FILE_TAG_MAX_EDIT_ITEMS) throw new MockTagRefusal(`edit_tags.add takes at most ${FILE_TAG_MAX_EDIT_ITEMS} entries`);
+    const names = addNames.map(cleanMockTagName);
+    const addIds = mockEditIdList(value.add_ids, 'add_ids');
+    const keep = mockEditIdList(value.keep, 'keep');
+    const remove = mockEditIdList(value.remove, 'remove');
+    const seen = new Set<number>();
+    for (const id of [...remove, ...keep, ...addIds]) {
+        if (seen.has(id)) throw new MockTagRefusal(`Tag ${id} is named in more than one list`);
+        seen.add(id);
+    }
+    if (file.group == null) throw new MockTagRefusal('This file has no group, so it cannot be tagged');
+    if (!hasGlobalPermission(caller, STORAGE_VIEW_GRANTS)) throw new MockTagRefusal("You do not have permission to change this file's tags", 403);
+    const canCreate = hasGlobalPermission(caller, STORAGE_MANAGE_GRANTS);
+    if (mockTagFault === 'tags-group-drift') {
+        mockTagFault = null;
+        throw new MockTagRefusal('This file moved to another group while you were editing its tags. Reload it and try again.', 409);
+    }
+    const group = file.group;
+    const links = db.fileTagLinks.filter((link) => link.file === file.id && db.fileTags.some((tag) => tag.id === link.tag && tag.group === group));
+    const linkOf = (id: number) => links.find((link) => link.tag === id);
+    if (addIds.some((id) => !db.fileTags.some((tag) => tag.id === id && tag.group === group))) throw new MockTagRefusal('Unknown tag');
+    const wanted = [...addIds];
+    const created: { name: string; key: string }[] = [];
+    for (const { name, key } of names) {
+        const existing = db.fileTags.find((tag) => tag.group === group && tag.key === key);
+        if (!existing) { if (!created.some((item) => item.key === key)) created.push({ name, key }); continue; }
+        if (remove.includes(existing.id) || keep.includes(existing.id)) throw new MockTagRefusal(`Tag "${name}" (id ${existing.id}) is named in more than one list`);
+        if (!wanted.includes(existing.id)) wanted.push(existing.id);
+    }
+    const live = links.filter((link) => link.state !== 'removed').length - remove.filter((id) => linkOf(id) && linkOf(id)!.state !== 'removed').length;
+    const adding = wanted.filter((id) => !linkOf(id) || linkOf(id)!.state === 'removed').length + created.length;
+    if (live + adding > FILE_TAG_MAX_PER_FILE) throw new MockTagRefusal(`A file can have at most ${FILE_TAG_MAX_PER_FILE} tags`);
+    if (created.length) {
+        if (!canCreate) throw new MockTagRefusal("You can add this group's existing tags, but not make new ones", 403);
+        const count = db.fileTags.filter((tag) => tag.group === group).length;
+        if (count + created.length > FILE_TAG_MAX_PER_GROUP) throw new MockTagRefusal(`This group already has ${count} tags; it can have at most ${FILE_TAG_MAX_PER_GROUP}`);
+    }
+    // Every check passed: write.
+    for (const id of remove) { const link = linkOf(id); if (link && link.state !== 'removed') link.state = 'removed'; }
+    for (const id of keep) { const link = linkOf(id); if (link && link.state === 'suggested') link.state = 'kept'; }
+    const now = Math.floor(Date.now() / 1000);
+    for (const { name, key } of created) {
+        const id = Math.max(7000, ...db.fileTags.map((tag) => tag.id)) + 1;
+        db.fileTags.push({ id, group, name, key, created: now, modified: now });
+        wanted.push(id);
+    }
+    for (const id of wanted) {
+        const link = linkOf(id) ?? db.fileTagLinks.find((candidate) => candidate.file === file.id && candidate.tag === id);
+        if (link) link.state = 'kept';
+        else db.fileTagLinks.push({ file: file.id, tag: id, state: 'kept' });
+    }
+    file.modified = now;
+}
+
+function fileTagFetch(path: string, method: string, opts: MockFetchOpts, caller: MockUser): Record<string, unknown> {
+    const match = path.match(/^\/api\/fileman\/tag(?:\/(\d+))?$/);
+    if (!match) return { status: false, error: 'Not found', error_code: 404 };
+    if (!hasGlobalPermission(caller, method === 'GET' ? STORAGE_VIEW_GRANTS : STORAGE_MANAGE_GRANTS)) return permissionDenied();
+    const id = match[1] == null ? null : Number(match[1]);
+    const tag = id == null ? null : db.fileTags.find((candidate) => candidate.id === id);
+    if (id != null && !tag) return { status: false, error: 'Tag not found', error_code: 404 };
+    const params = opts.params ?? {};
+    try {
+        if (method === 'GET' && tag) return { status: true, data: serializeFileTag(tag, String(params.graph ?? 'default')), graph: params.graph ?? 'default' };
+        if (method === 'GET') {
+            let rows = db.fileTags;
+            if (params.group != null && params.group !== '') rows = rows.filter((row) => String(row.group) === String(params.group));
+            if (params.id__in != null && params.id__in !== '') { const ids = String(params.id__in).split(',').map(Number); rows = rows.filter((row) => ids.includes(row.id)); }
+            const graph = String(params.graph ?? 'list');
+            const serialized = rows.map((row) => serializeFileTag(row, graph));
+            // No sort: by name, case ignored (the server's default; localeCompare ignores case at the primary level).
+            const listed = listRows(serialized, { start: params.start, size: params.size, search: params.search, sort: params.sort }, (row) => String(row.name), 'name');
+            return { ...listed, graph };
+        }
+        const body = opts.body ?? {};
+        if (method === 'DELETE' && tag) {
+            db.fileTags = db.fileTags.filter((candidate) => candidate.id !== tag.id);
+            db.fileTagLinks = db.fileTagLinks.filter((link) => link.tag !== tag.id);
+            return { status: true };
+        }
+        if ((method === 'POST' || method === 'PUT') && tag) {
+            if ('group' in body && Number(body.group) !== tag.group) throw new MockTagRefusal("A tag's group cannot be changed");
+            if ('name' in body) {
+                const { name, key } = cleanMockTagName(body.name);
+                refuseDuplicateMockTag(tag.group, key, tag.id);
+                tag.name = name; tag.key = key; tag.modified = Math.floor(Date.now() / 1000);
+            }
+            return { status: true, data: serializeFileTag(tag), graph: 'default' };
+        }
+        if (method === 'POST') {
+            const group = Number(body.group);
+            if (!Number.isInteger(group) || group <= 0) throw new MockTagRefusal('group is required');
+            const { name, key } = cleanMockTagName(body.name);
+            refuseDuplicateMockTag(group, key, null);
+            const count = db.fileTags.filter((row) => row.group === group).length;
+            if (count >= FILE_TAG_MAX_PER_GROUP) throw new MockTagRefusal(`This group already has ${count} tags; it can have at most ${FILE_TAG_MAX_PER_GROUP}`);
+            const now = Math.floor(Date.now() / 1000);
+            const row: MockFileTag = { id: Math.max(7000, ...db.fileTags.map((candidate) => candidate.id)) + 1, group, name, key, created: now, modified: now };
+            db.fileTags.push(row);
+            return { status: true, data: serializeFileTag(row), graph: 'default' };
+        }
+        return { status: false, error: 'Method not allowed', error_code: 405 };
+    } catch (error) { return tagRefusal(error); }
 }
 
 function serializeStorageShare(row: MockStorageShare, graph = 'default'): Record<string, unknown> {
@@ -7198,6 +7411,7 @@ function storageFetch(path: string, opts: MockFetchOpts): Record<string, unknown
     if (!path.startsWith('/api/aws/s3/bucket')
         && !path.startsWith('/api/fileman/manager')
         && !path.startsWith('/api/fileman/file')
+        && !path.startsWith('/api/fileman/tag')
         && path !== '/api/fileman/upload/initiate'
         && path !== '/api/fileman/renditions/options'
         && !path.startsWith('/api/shortlink/link')
@@ -7425,6 +7639,8 @@ function storageFetch(path: string, opts: MockFetchOpts): Record<string, unknown
         return { status: true, data: serializeStorageManager(target), graph: 'default' };
     }
 
+    if (path.startsWith('/api/fileman/tag')) return fileTagFetch(path, method, opts, caller);
+
     const fileMatch = path.match(/^\/api\/fileman\/file(?:\/(\d+))?$/);
     if (fileMatch) {
         const id = fileMatch[1] == null ? null : Number(fileMatch[1]);
@@ -7437,8 +7653,21 @@ function storageFetch(path: string, opts: MockFetchOpts): Record<string, unknown
             return { status: true, data: serializeStorageFile(file), graph: 'default' };
         }
         if (method === 'GET') {
-            const serialized = db.storageFiles.map(serializeStorageFile);
-            const result = listRows(serialized, opts.params ?? {}, (row) => `${row.filename} ${row.content_type}`, '-created');
+            const { tags: allTags, tags__in: anyTags, ...params } = opts.params ?? {};
+            let files = db.storageFiles;
+            try {
+                const sentAll = allTags != null && allTags !== '';
+                const sentAny = anyTags != null && anyTags !== '';
+                if (sentAll && sentAny) throw new MockTagRefusal('Use tags (files with every tag) or tags__in (files with any), not both');
+                const all = sentAll ? mockTagFilterIds(allTags, 'tags') : null;
+                const any = sentAny ? mockTagFilterIds(anyTags, 'tags__in') : null;
+                const carried = (file: MockStorageFile) => new Set(liveFileTags(file).map((tag) => tag.id));
+                if (all) files = files.filter((file) => { const ids = carried(file); return all.every((id) => ids.has(id)); });
+                if (any) files = files.filter((file) => { const ids = carried(file); return any.some((id) => ids.has(id)); });
+            } catch (error) { return tagRefusal(error); }
+            const serialized = files.map(serializeStorageFile);
+            // search= also matches a tag's name, as on the server.
+            const result = listRows(serialized, params, (row) => `${row.filename} ${row.content_type} ${((row.tags as { name: string }[] | undefined) ?? []).map((tag) => tag.name).join(' ')}`, '-created');
             return { ...result, graph: 'list' };
         }
         const completionOnly = method === 'POST' && ownsFile && opts.body?.action === 'mark_as_completed';
@@ -7488,9 +7717,19 @@ function storageFetch(path: string, opts: MockFetchOpts): Record<string, unknown
             db.storageShares.push(share);
             return { status: true, data: { url: `/s/${code}`, shortlink_code: code, expires_at: share.expires_at == null ? null : new Date(share.expires_at * 1000).toISOString(), track_clicks: share.track_clicks } };
         }
+        // edit_tags runs before plain fields; sent alone (as the portal does) a refusal changes nothing.
+        if ('edit_tags' in body) {
+            try { applyMockTagEdit(file, body.edit_tags, caller); } catch (error) { return tagRefusal(error); }
+            if (Object.keys(body).length === 1) return { status: true, data: serializeStorageFile(file), graph: 'default' };
+        }
         if ('filename' in body) file.filename = String(body.filename);
         if ('is_public' in body) file.is_public = Boolean(body.is_public);
-        if ('group' in body && hasGlobalPermission(caller, STORAGE_GROUP_DIRECTORY_GRANTS)) file.group = body.group == null ? null : Number(body.group);
+        if ('group' in body && hasGlobalPermission(caller, STORAGE_GROUP_DIRECTORY_GRANTS)) {
+            const next = body.group == null ? null : Number(body.group);
+            // Tags belong to a group: a move drops every tag on the file.
+            if (next !== file.group) db.fileTagLinks = db.fileTagLinks.filter((link) => link.file !== file.id);
+            file.group = next;
+        }
         file.modified = Math.floor(Date.now() / 1000);
         return { status: true, data: serializeStorageFile(file), graph: 'default' };
     }

@@ -31,9 +31,9 @@ try {
     const section = admin.STORAGE_ADMIN_SECTION;
     assert.equal(section.id, 'storage');
     assert.equal(section.navigationGroup, 'storage');
-    assert.deepEqual(section.routes.map((route) => route.path), ['buckets', 'backends', 'files', 'rendering']);
+    assert.deepEqual(section.routes.map((route) => route.path), ['buckets', 'backends', 'files', 'tags', 'rendering']);
     // #7729: Media rendering edits Setting rows, so it carries the Settings page's gate and widens the section audience.
-    assert.deepEqual(section.routes.map((route) => route.permissions), [models.BUCKET_MANAGE_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, ['sys.manage_settings', 'sys.groups']]);
+    assert.deepEqual(section.routes.map((route) => route.permissions), [models.BUCKET_MANAGE_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, ['sys.manage_settings', 'sys.groups']]);
     assert.deepEqual(section.permissions, ['sys.view_fileman', 'sys.manage_files', 'sys.manage_aws', 'sys.files', 'sys.manage_settings', 'sys.groups']);
     assert(admin.ADMIN_SECTIONS.includes(section));
     assert(!section.routes.some((route) => route.path.includes(':id')));
@@ -42,8 +42,9 @@ try {
     const visible = (permissions) => section.routes.filter((route) => me.hasPermission({ id: 1, permissions }, section.permissions, null)
         && me.hasPermission({ id: 1, permissions }, route.permissions, null)).map((route) => route.path);
     assert.deepEqual(visible({ manage_aws: true }), ['buckets']);
-    assert.deepEqual(visible({ manage_files: true }), ['backends', 'files']);
-    assert.deepEqual(visible({ files: true }), ['buckets', 'backends', 'files']);
+    assert.deepEqual(visible({ manage_files: true }), ['backends', 'files', 'tags']);
+    assert.deepEqual(visible({ files: true }), ['buckets', 'backends', 'files', 'tags']);
+    assert.deepEqual(visible({ view_fileman: true }), ['backends', 'files', 'tags']);
     assert.deepEqual(visible({ manage_settings: true }), ['rendering']);
     assert.deepEqual(visible({ groups: true }), ['rendering']);
     assert.equal(me.hasPermission({ id: 1, permissions: {} }, section.permissions, { permissions: { files: true, manage_aws: true } }), false);
@@ -217,6 +218,145 @@ try {
     await mock.mockFetch('/api/fileman/file/5108', { method: 'POST', headers: manager, body: { regenerate_renditions: ['preview'] } });
     await mock.mockFetch('/api/fileman/file/5108', { headers: manager });
     assert.equal((await mock.mockFetch('/api/fileman/file/5108', { headers: manager })).data.upload_status, 'expired');
+
+    // ── File tags (django-mojo #12676) ─────────────────────────────────
+    // Sanitizer: absent tags = no server support; bad entries dropped; unknown state warns once.
+    const fileBase = { id: 1, created: 1, modified: 1, filename: 'a', content_type: 'text/plain', upload_status: 'completed' };
+    assert.equal(models.sanitizeFileRow(fileBase).tags, null, 'no tags key means the server has no tags');
+    assert.deepEqual(models.sanitizeFileRow({ ...fileBase, tags: [] }).tags, []);
+    const warnings = []; const realWarn = console.warn; console.warn = (...args) => warnings.push(args.join(' '));
+    try {
+        const tagged = models.sanitizeFileRow({ ...fileBase, tags: [
+            { id: 12, name: 'Invoice', state: 'kept', secret: canary }, { id: 0, name: 'bad id', state: 'kept' }, { id: '7', name: 'string id', state: 'kept' },
+            { id: 13, name: 'x'.repeat(80), state: 'suggested' }, { id: 14, name: 'Odd', state: 'archived' }, { id: 15, name: 'Odd2', state: 'removed' }, null, 'nope',
+        ] }).tags;
+        assert.deepEqual(tagged.map((tag) => [tag.id, tag.state]), [[12, 'kept'], [13, 'suggested'], [14, 'suggested'], [15, 'suggested']], 'bad entries are dropped, unknown states become suggested');
+        assert.equal(tagged[1].name.length, 64, 'names are cut to 64');
+        assert(!JSON.stringify(tagged).includes(canary), 'only id, name and state reach the row');
+        assert.equal(warnings.filter((line) => line.includes('unknown tag state')).length, 1, 'an unknown state warns once');
+    } finally { console.warn = realWarn; }
+    assert.deepEqual(models.sanitizeFileTagRow({ id: 3, name: 'Q1', created: 1, modified: 2, file_count: 4, group: 9 }), { id: 3, name: 'Q1', created: models.sanitizeFileTagRow({ created: 1 }).created, modified: models.sanitizeFileTagRow({ modified: 2 }).modified, file_count: 4 });
+
+    // List params: portal keys to the server's; raw tags dropped; ten ids at most; group__exact to group.
+    const listOf = (params) => models.FileModel.normalizeListParams(params);
+    assert.equal(listOf({ tags_all: '12' }).tags, '12');
+    assert.equal(listOf({ tags_all__in: '12,31' }).tags, '12,31');
+    assert.equal(listOf({ tags_any: '12' }).tags__in, '12');
+    assert.equal(listOf({ tags_any__in: '12,31' }).tags__in, '12,31');
+    assert.equal(listOf({ tags_any__in: '12,31' }).tags, undefined);
+    assert.deepEqual(Object.keys(listOf({ tags: '5', tags__in: '6' })).filter((key) => key.startsWith('tags')), [], 'raw server tag keys in a URL are dropped');
+    assert(!Object.keys(listOf({ tags_all: '1' })).some((key) => key.startsWith('tags_')), 'portal-only keys never reach the wire');
+    const both = listOf({ tags_all: '1', tags_any__in: '2,3' });
+    assert.deepEqual([both.tags, both.tags__in], ['1', '2,3'], 'both filters are both sent: the server refuses, nothing merges silently');
+    const capWarnings = []; console.warn = (...args) => capWarnings.push(args.join(' '));
+    try { assert.equal(listOf({ tags_any__in: '1,2,3,4,5,6,7,8,9,10,11,12' }).tags__in, '1,2,3,4,5,6,7,8,9,10'); }
+    finally { console.warn = realWarn; }
+    assert.equal(capWarnings.length, 1, 'cutting ids to ten warns');
+    assert.deepEqual([listOf({ group__exact: '4' }).group, listOf({ group__exact: '4' }).group__exact], ['4', undefined]);
+    assert.deepEqual(models.FileTagModel.normalizeListParams({ group: 4, size: 1000, sort: 'file_count', evil: 1 }), { graph: 'list', group: 4, size: 1000 }, 'no unsupported sort; server default is by name');
+    assert.equal(models.FileTagModel.normalizeListParams({ sort: '-created' }).sort, '-created');
+
+    // Mock contract: payload, edit_tags, refusals with tags.md's texts, filters, search, tag routes.
+    const tagFile = async (id, headers = manager) => (await mock.mockFetch(`/api/fileman/file/${id}`, { headers })).data;
+    const editTags = (id, edit, headers = manager) => mock.mockFetch(`/api/fileman/file/${id}`, { method: 'POST', headers, body: { edit_tags: edit } });
+    assert.deepEqual((await tagFile(5102)).tags, [{ id: 7102, name: 'Launch', state: 'kept' }]);
+    assert.deepEqual((await tagFile(5104)).tags, [], 'a file without links carries an empty list');
+    const added = await editTags(5102, { add: ['  invoice ', 'Brand   new'] });
+    assert.deepEqual(added.data.tags.map((tag) => [tag.name, tag.state]), [['Brand new', 'kept'], ['Invoice', 'kept'], ['Launch', 'kept']], 'existing name reused case-blind; new name cleaned and made; ordered by name');
+    const brandNew = added.data.tags.find((tag) => tag.name === 'Brand new').id;
+    assert.deepEqual((await editTags(5102, { remove: [brandNew] })).data.tags.map((tag) => tag.name), ['Invoice', 'Launch']);
+    assert.deepEqual((await editTags(5102, { add: ['BRAND NEW'] })).data.tags.map((tag) => tag.name), ['Brand new', 'Invoice', 'Launch'], 're-adding a removed tag restores it');
+    const sugg = await tagFile(5103);
+    assert.deepEqual(sugg.tags, [{ id: 7201, name: 'Field notes', state: 'suggested' }]);
+    assert.equal((await editTags(5103, { keep: [7201] })).data.tags[0].state, 'kept');
+    assert.equal((await editTags(5103, { keep: [999999], remove: [888888] })).status, true, 'keep/remove of a tag not carried is ignored');
+    const refusals = [
+        [{ tags: ['x'] }, 400, 'edit_tags does not take: tags'],
+        [{ remove: ['9'] }, 400, 'edit_tags.remove must be a list of tag ids'],
+        [{ add: [5] }, 400, 'edit_tags.add must be a list of tag names'],
+        [['x'], 400, 'edit_tags must be an object, for example {"add": ["Invoice"], "remove": [9]}'],
+        [{ keep: [7102], remove: [7102] }, 400, 'Tag 7102 is named in more than one list'],
+        [{ add: ['Launch'], remove: [7102] }, 400, 'Tag "Launch" (id 7102) is named in more than one list'],
+        [{ add_ids: [7201] }, 400, 'Unknown tag'],
+        [{ add: ['a,b'] }, 400, 'A tag name cannot contain a comma'],
+        [{ add: ['x'.repeat(65)] }, 400, 'A tag name can be at most 64 characters'],
+        [{ add: ['   '] }, 400, 'A tag name cannot be empty'],
+        [{ add: ['line\nbreak'] }, 400, 'A tag name cannot contain a line break or a control character'],
+        [{ add: Array.from({ length: 31 }, (_, index) => `cap-${index}`) }, 400, 'A file can have at most 32 tags'],
+    ];
+    for (const [edit, code, error] of refusals) {
+        const before = JSON.stringify((await tagFile(5102)).tags);
+        const refused = await editTags(5102, edit);
+        assert.deepEqual([refused.status, refused.code, refused.error], [false, code, error], JSON.stringify(edit));
+        assert.equal(JSON.stringify((await tagFile(5102)).tags), before, `nothing changes on refusal: ${JSON.stringify(edit)}`);
+    }
+    assert.equal((await editTags(5104, { add: ['x'] })).error, 'This file has no group, so it cannot be tagged');
+    const viewerEdit = await editTags(5102, { remove: [7102] }, viewer);
+    assert.equal(viewerEdit.error_code, 403, 'a view-only operator cannot change tags');
+    mock.armMockTagFault('tags-group-drift');
+    const drift = await editTags(5102, { remove: [7102] });
+    assert.deepEqual([drift.code, drift.error], [409, 'This file moved to another group while you were editing its tags. Reload it and try again.']);
+    assert((await tagFile(5102)).tags.some((tag) => tag.id === 7102), 'the 409 changes nothing');
+    assert.equal((await editTags(5102, { remove: [7102] })).status, true, 'the fault is one-shot');
+    await editTags(5102, { add: ['Launch'] });
+
+    const listFiles = async (params) => mock.mockFetch('/api/fileman/file', { headers: manager, params: { size: 100, ...params } });
+    const ids = (result) => result.data.map((row) => row.id).sort();
+    assert.deepEqual(ids(await listFiles({ tags: '7102,7101' })), [5102], 'tags= needs every tag');
+    assert.deepEqual(ids(await listFiles({ tags__in: '7102,7201' })), [5102, 5103], 'tags__in= needs any');
+    assert.equal((await listFiles({ tags: '7102', tags__in: '7101' })).error, 'Use tags (files with every tag) or tags__in (files with any), not both');
+    assert.equal((await listFiles({ tags__in: '1,2,3,4,5,6,7,8,9,10,11' })).error, 'tags__in takes at most 10 tag ids');
+    assert.equal((await listFiles({ tags: 'abc' })).error, 'tags takes tag ids, for example tags=3,5');
+    assert(ids(await listFiles({ search: 'field notes' })).includes(5103), 'search matches a tag name');
+
+    const tagList = await mock.mockFetch('/api/fileman/tag', { headers: viewer, params: { group: 1, graph: 'list', size: 1000 } });
+    assert.deepEqual(tagList.data.map((tag) => tag.name), ['Brand new', 'Invoice', 'Launch', 'Q1'], 'no sort lists by name');
+    assert.deepEqual(Object.keys(tagList.data[0]).sort(), ['created', 'file_count', 'id', 'modified', 'name']);
+    assert.equal(tagList.data.find((tag) => tag.name === 'Launch').file_count, 1, 'counts live links on the group\'s files only (5101 moved to group 2 above)');
+    assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: viewer, body: { group: 1, name: 'Nope' } })).error_code, 403);
+    assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'DELETE', headers: viewer })).error_code, 403);
+    assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'POST', headers: manager, body: { name: 'launch' } })).error, 'This group already has the tag "Launch" (id 7102)');
+    assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'POST', headers: manager, body: { name: 'q1' } })).data.name, 'q1', 'a case-only rename is allowed');
+    assert.equal((await mock.mockFetch('/api/fileman/tag', { method: 'POST', headers: manager, body: { group: 1, name: 'INVOICE' } })).error, 'This group already has the tag "Invoice" (id 7101)');
+    assert.deepEqual((await editTags(5105, { add_ids: [7103] })).data.tags.map((tag) => tag.id), [7103], 'add_ids attaches an existing group tag');
+    assert.equal((await mock.mockFetch('/api/fileman/tag/7103', { method: 'DELETE', headers: manager })).status, true);
+    assert.deepEqual((await tagFile(5105)).tags, [], 'deleting a tag takes it off every file');
+    await mock.mockFetch('/api/fileman/file/5103', { method: 'POST', headers: manager, body: { group: 1 } });
+    assert.deepEqual((await tagFile(5103)).tags, [], 'moving a file to another group drops its tags');
+
+    // editFileTags through the real client and mock transport: refetch on success and on refusal;
+    // a failed refetch keeps the primary error with the refresh failure attached.
+    {
+        const client = await server.ssrLoadModule('/packages/portal-mojo/src/client/client.ts');
+        let requests = 0; let failAfter = Infinity;
+        client.installAuthHooks({ async preRequest() { requests += 1; }, authHeader: () => requests > failAfter ? 'Bearer expired' : manager.Authorization });
+        try {
+            const qc = new QueryClient();
+            const row = await models.editFileTags(qc, 5105, { add: ['Q1'], keep: [], remove: [] });
+            assert.deepEqual(row.tags.map((tag) => [tag.name, tag.state]), [['Q1', 'kept']], 'the edit answers with the refetched file');
+            assert.deepEqual(qc.getQueryData(models.FileModel.keys.one(5105)).tags, row.tags, 'the refetched file replaces the cache entry');
+            mock.armMockTagFault('tags-group-drift');
+            qc.setQueryData(models.FileModel.keys.one(5105), { ...row, tags: [] });
+            await assert.rejects(models.editFileTags(qc, 5105, { remove: [7102] }), (error) => error.status === 409 && /moved to another group/.test(error.message));
+            assert.deepEqual(qc.getQueryData(models.FileModel.keys.one(5105)).tags, row.tags, 'a refusal still refetches the file');
+            requests = 0; failAfter = 1;
+            await assert.rejects(models.editFileTags(qc, 5105, { keep: [7102], remove: [7102] }), (error) => error.message === 'Tag 7102 is named in more than one list' && models.storageRefreshFailure(error) !== undefined, 'the primary refusal wins; the refresh failure rides along');
+            failAfter = Infinity;
+            await assert.rejects(models.editFileTags(qc, 5105, { add: [], keep: [] }), /Nothing to change/);
+        } finally { client.installAuthHooks(null); }
+        const source = stripComments(await read('packages/portal-mojo/src/admin/storage/models.ts'));
+        assert.match(source, /body: \{ edit_tags: body \}/, 'edit_tags travels alone in its body');
+    }
+
+    // Mock refusal texts equal django-mojo's tags.md (#12676), so the two cannot drift silently.
+    const tagsDoc = await read('packages/portal-mojo/docs/admin-storage.md');
+    for (const text of ['This file has no group, so it cannot be tagged', 'This file moved to another group while you were editing its tags. Reload it and try again.', 'A file can have at most 32 tags', "You can add this group's existing tags, but not make new ones", "You do not have permission to change this file's tags", 'Unknown tag']) {
+        assert(tagsDoc.includes(text), `docs/admin-storage.md quotes the server's text: ${text}`);
+    }
+    const tagSources = stripComments(await Promise.all(['FileTagEditor.tsx', 'FileTagsPage.tsx', 'FilesPage.tsx', 'FileView.tsx'].map((name) => read(`packages/portal-mojo/src/admin/storage/${name}`))).then((parts) => parts.join('\n')));
+    assert.match(tagSources, /file\.tags != null/, 'no tag section or menu without server tag support');
+    assert.match(tagSources, /This server does not support file tags/);
+    assert.match(tagSources, /danger: true, title: `Delete tag/);
 
     // Source-level upload gates and the imperative secret/capability boundary.
     const storageSources = stripComments(await Promise.all([

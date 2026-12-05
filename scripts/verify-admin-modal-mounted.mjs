@@ -23,8 +23,9 @@ const runtime = `export * from '/packages/portal-mojo/src/client/runtime.ts'; ex
 const model = `export * from '/packages/portal-mojo/src/admin/identity/users/models.ts'; const model={useList:()=>({data:{rows:[{id:3,provider:'GitHub',friendly_name:'Laptop',rp_id:'example.test',is_enabled:true,created:1,sign_count:0,transports:['usb']}]}}),useDelete:()=>({isPending:false,mutateAsync:target=>globalThis.__modal4156.remove(target)}),useSave:()=>({isPending:false,mutateAsync:async()=>{}})}; export const OAuthConnectionModel=model; export const PasskeyModel=model;`;
 const ruleModels = `export * from '/packages/portal-mojo/src/admin/rules/models.ts'; export const RuleSetModel={useOne:()=>globalThis.__modal4156.parentQuery,useSave:()=>({})}; export const RuleModel={useList:()=>globalThis.__modal4156.rulesQuery,useDelete:()=>({mutateAsync:target=>globalThis.__modal4156.removeRule(target)})};`;
 const ruleUI = `export * from '/packages/portal-mojo/src/ui/index.ts'; import React from 'react'; export const DetailView=props=>React.createElement(React.Fragment,null,props.sections.filter(s=>s.key==='conditions').map(s=>React.createElement(React.Fragment,{key:s.key},s.render()))); export const ModelTable=props=>{globalThis.__modal4156.ruleActions=props.batchActions;globalThis.__modal4156.ruleScope=props.fixedParams;return null;};`;
-const virtual = { '/__4156_rules.ts': ruleModels, '/__4156_rule_ui.ts': ruleUI, '/__4156_runtime.ts': runtime, '/__4156_models.ts': model, '/__4156_control.ts': `export * from '/packages/portal-mojo/src/admin/jobs/control.ts'; export const purgeJobs = params => globalThis.__modal4156.purge(params);` };
-const targets = ['jobs/sections/JobOperationsSection.tsx','identity/users/sections/OAuthSection.tsx','identity/users/sections/actions.tsx','rules/RuleSetDetailPage.tsx'];
+const storageModels = `export * from '/packages/portal-mojo/src/admin/storage/models.ts'; export const FileTagModel={useList:()=>({data:{rows:[]}}),useOne:()=>({isLoading:false,data:{id:7101,name:'Invoice',created:1,modified:1,file_count:3},refetch:async()=>{}}),useSave:()=>({isPending:false,mutateAsync:async()=>{}}),useDelete:()=>({isPending:false,mutateAsync:async target=>{globalThis.__modal4156.deleted.push(target);}}),invalidate:async()=>{}};`;
+const virtual = { '/__12705_storage_models.ts': storageModels, '/__4156_rules.ts': ruleModels, '/__4156_rule_ui.ts': ruleUI, '/__4156_runtime.ts': runtime, '/__4156_models.ts': model, '/__4156_control.ts': `export * from '/packages/portal-mojo/src/admin/jobs/control.ts'; export const purgeJobs = params => globalThis.__modal4156.purge(params);` };
+const targets = ['jobs/sections/JobOperationsSection.tsx','identity/users/sections/OAuthSection.tsx','identity/users/sections/actions.tsx','rules/RuleSetDetailPage.tsx','storage/FileTagEditor.tsx','storage/FileTagsPage.tsx'];
 const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true }, plugins: [{ name: 'modal-boundary-fixtures', enforce: 'pre', resolveId: id => id in virtual ? id : null, load: id => virtual[id], transform(source,id) {
     if (id.endsWith('/ui/DetailView.tsx')) return source.replace("from '../client/me'", "from '/__4156_runtime.ts'");
     if (id.endsWith('/ui/Popover.tsx') && process.env.POPOVER_REGRESSION_REF) return execFileSync('git', ['show', `${process.env.POPOVER_REGRESSION_REF}:packages/portal-mojo/src/ui/Popover.tsx`], { encoding: 'utf8' });
@@ -38,6 +39,7 @@ const server = await createServer({ root: process.cwd(), appType: 'custom', logL
     source = source.replace(/from ['"](?:\.\.\/)+client\/runtime['"]/g, `from '/__4156_runtime.ts'`);
     if (id.includes('/jobs/')) source = source.replace("from '../control'", "from '/__4156_control.ts'");
     if (id.includes('/identity/')) source = source.replace(/from '\.\.\/models'/g, `from '/__4156_models.ts'`);
+    if (id.includes('/storage/FileTag')) source = source.replace("from './models'", "from '/__12705_storage_models.ts'");
     if (id.endsWith('/rules/RuleSetDetailPage.tsx')) source = source.replace("from './models'", "from '/__4156_rules.ts'").replace("from '../../ui'", "from '/__4156_rule_ui.ts'");
     return source;
 } }] });
@@ -112,6 +114,46 @@ try {
     await act(async()=>{secondSection.focus();secondSection.click();});
     assert(document.activeElement===document.querySelector('.detail-section-toggle'),'Compact selection must restore focus before hiding the focused rail');
     await unmount(); console.log('Mounted compact navigation: section selection returns focus to the visible toggle.');
+    // #12705 file tags: a view-only operator sees chips and Show files, never Add, Keep, Dismiss, Remove, Rename or Delete.
+    {
+        const { MemoryRouter } = await import('react-router-dom');
+        const routed = (Component) => (props) => React.createElement(MemoryRouter, { initialEntries: ['/storage/files'] }, React.createElement(Component, props));
+        const { FileTagsSection } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FileTagEditor.tsx');
+        const { FileTagView } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FileTagsPage.tsx');
+        const file = { id: 5101, created: 1, modified: 1, filename: 'a.jpg', file_size: 1, content_type: 'image/jpeg', category: 'image', upload_status: 'completed', is_active: true, is_public: false, group: { id: 1, name: 'Acme' }, tags: [{ id: 7101, name: 'Invoice', state: 'kept' }, { id: 7103, name: 'Q1', state: 'suggested' }] };
+        const labels = () => [...document.querySelectorAll('button')].map((node) => node.getAttribute('aria-label') || node.textContent.trim());
+        const menu = async () => { await click('More actions'); return [...document.querySelectorAll('[role="menuitem"]')].map((node) => node.textContent.trim()); };
+        fixture.can = false;
+        await mount(routed(FileTagsSection), { file, onRefresh() {}, onNavigate() {} });
+        assert(labels().includes('Show files with Invoice'), 'view-only operators can still jump to files with a tag');
+        assert(!labels().some((label) => /^(Keep|Dismiss|Remove) /.test(label)), `view-only operators get no tag controls: ${labels()}`);
+        assert(document.body.textContent.includes('Invoice') && document.body.textContent.includes('Q1'), 'the chips render');
+        await unmount();
+        fixture.can = true;
+        await mount(routed(FileTagsSection), { file, onRefresh() {}, onNavigate() {} });
+        assert.deepEqual(labels().filter((label) => /^(Keep|Dismiss|Remove) /.test(label)), ['Remove Invoice', 'Keep Q1', 'Dismiss Q1'], 'managers get Remove on kept, Keep and Dismiss on suggested');
+        await unmount();
+        await mount(routed(FileTagsSection), { file: { ...file, group: null }, onRefresh() {}, onNavigate() {} });
+        assert(document.body.textContent.includes('Files with no group cannot be tagged') && !labels().some((label) => /^(Keep|Dismiss|Remove) /.test(label)), 'a file with no group gets no controls');
+        await unmount();
+        const scope = { group: 1, groupName: 'Acme' };
+        fixture.can = false;
+        await mount(routed(FileTagView), { id: 7101, scope, onClose() {} });
+        assert.deepEqual(await menu(), ['Show files with this tag'], 'view-only tag detail offers only Show files');
+        await unmount();
+        fixture.can = true; deleted.length = 0;
+        await mount(routed(FileTagView), { id: 7101, scope, onClose() {} });
+        assert.deepEqual(await menu(), ['Show files with this tag', 'Rename…', 'Delete…']);
+        let asked;
+        fixture.confirm = (opts) => { asked = opts; return Promise.resolve(false); };
+        ui.modal.confirm = fixture.confirm;
+        await act(async () => { [...document.querySelectorAll('[role="menuitem"]')].find((node) => node.textContent.trim() === 'Delete…').click(); });
+        await act(async () => { await Promise.resolve(); });
+        assert(asked?.danger && asked.message.includes('all 3 files in Acme') && asked.message.includes('cannot be undone'), `delete warns about the whole group and names the count: ${JSON.stringify(asked)}`);
+        assert.equal(deleted.length, 0, 'cancelling the confirmation deletes nothing');
+        await unmount();
+        console.log('Mounted file tags (#12705): view-only operators see chips and Show files only; managers get Keep/Dismiss/Remove and Rename/Delete; delete confirms with group and file count; cancel deletes nothing.');
+    }
     const { CertificateLifecyclePoller } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/CertificateLifecyclePoller.tsx');
     const { CertificateModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/models.ts');
     const certKey=CertificateModel.keys.one(999);

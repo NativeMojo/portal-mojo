@@ -120,6 +120,7 @@ the inventory using `node scripts/verify-admin-modals.mjs --write-inventory`.
 | DNS credential | Retire/reactivate and rotate with `sys.manage_dns OR sys.security` |
 | FileManager | Existing active state and provider/owner operations via atomic imperative save |
 | File | No File, filename-confirmation or batch Delete; no active toggle. Delivery URLs and file-backed shortlinks do not consistently enforce File active state |
+| File tag | Rename and delete from the group's File tags page (header menu of the tag's detail). Removing a tag from one file is reversible by adding it again |
 | Shortlink / File share | Deactivate/reactivate using existing reconciler; preserve click history. Previously issued destinations cannot be recalled |
 | Email domain / template | Retain rows; no delete or invented archive flag |
 | Mailbox | Independent inbound/outbound flags; no delete or synthetic combined active flag |
@@ -152,6 +153,7 @@ conversation archival require backend work before new lifecycle UI is added.
 | Edge vhost deletion | `sys.manage_dns OR sys.security`; house vhosts are platform administrators only. Header menu to a focused confirmation naming the address. Stops serving the name and deletes its routes with it; the confirmation points at Disable as the reversible choice |
 | Edge route removal | Same grant, inside the vhost's Routes content with an armed control naming the prefix. Requests under the prefix stop being proxied. A quiet path left without a covering route makes the vhost's next save fail, and the server's message is shown |
 | Edge blocklist entry removal | `sys.manage_security OR sys.security`; armed control in the entry's editor. The entry leaves every node within about ten minutes. `off` is the reversible choice |
+| File tag deletion | `sys.manage_files OR sys.files`; header menu to a danger confirmation naming tag, group and file count. Removes the tag from every file in the group; no file is deleted. Rename gives the same warning |
 | Queue/consumer cleanup | Jobs manage grant, exact channel/scope and armed confirmation; queue clear sends `confirm:yes` only after consent and may cancel pending database jobs. Report partial outcomes |
 
 Other non-row removals retain their scoped editor semantics: rate-limit override

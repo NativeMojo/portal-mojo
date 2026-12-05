@@ -7849,6 +7849,22 @@
       ]
     },
     {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagEditor.tsx:openAddFileTags:modal.open:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagEditor.tsx",
+      "owner": "openAddFileTags",
+      "launcher": "modal.open",
+      "body": [
+        "AddTagsDialog"
+      ],
+      "category": "editor",
+      "parent": "openAddFileTags",
+      "target": null,
+      "fingerprint": "39a70a24b0f57c6732db",
+      "categories": [
+        "editor"
+      ]
+    },
+    {
       "id": "packages/portal-mojo/src/admin/storage/FileView.tsx:updatePublic:modal.confirm:0",
       "file": "packages/portal-mojo/src/admin/storage/FileView.tsx",
       "owner": "updatePublic",
@@ -7924,6 +7940,7 @@
         "FlatRow",
         "Badge",
         "FilePreview",
+        "FileTagsSection",
         "h3",
         "RenditionRows",
         "i",
@@ -7936,9 +7953,23 @@
       "category": "record",
       "parent": "FileView",
       "target": null,
-      "fingerprint": "d5f65b31468097351e33",
+      "fingerprint": "a7575783b7248e7e1f4b",
       "categories": [
         "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileView.tsx:FileView:openAddFileTags:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileView.tsx",
+      "owner": "FileView",
+      "launcher": "openAddFileTags",
+      "body": [],
+      "category": "editor",
+      "parent": "FileView",
+      "target": "packages/portal-mojo/src/admin/storage/FileTagEditor.tsx:openAddFileTags",
+      "fingerprint": "ad896d2fe38404b8ecd0",
+      "categories": [
+        "editor"
       ]
     },
     {
@@ -8537,6 +8568,98 @@
       "parent": "FilesPage",
       "target": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:table",
       "fingerprint": "cec0c7380bfab1455707",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:rename:modal.open:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "rename",
+      "launcher": "modal.open",
+      "body": [
+        "RenameTagDialog"
+      ],
+      "category": "editor",
+      "parent": "rename",
+      "target": null,
+      "fingerprint": "bc90d83cd8283c075333",
+      "categories": [
+        "editor"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:destroy:modal.confirm:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "destroy",
+      "launcher": "modal.confirm",
+      "body": [],
+      "category": "confirmation",
+      "parent": "destroy",
+      "target": null,
+      "fingerprint": "2326f25e2be5edf89f5a",
+      "categories": [
+        "confirmation"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:FileTagView:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "FileTagView",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "FlatRow"
+      ],
+      "category": "record",
+      "parent": "FileTagView",
+      "target": null,
+      "fingerprint": "0e5344dcb63846b09e03",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:FileTagView:rename:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "FileTagView",
+      "launcher": "rename",
+      "body": [],
+      "category": "editor",
+      "parent": "FileTagView",
+      "target": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:rename",
+      "fingerprint": "e7fbd91753d697d02aba",
+      "categories": [
+        "editor"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:FileTagView:destroy:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "FileTagView",
+      "launcher": "destroy",
+      "body": [],
+      "category": "confirmation",
+      "parent": "FileTagView",
+      "target": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:destroy",
+      "fingerprint": "aeeb78f99f4dd5ccc5b8",
+      "categories": [
+        "confirmation"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:GroupTagsTable:modal.detail:0",
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "GroupTagsTable",
+      "launcher": "modal.detail",
+      "body": [
+        "FileTagView"
+      ],
+      "category": "record",
+      "parent": "GroupTagsTable",
+      "target": null,
+      "fingerprint": "a99b2b2598b310a4e377",
       "categories": [
         "record"
       ]
@@ -9397,7 +9520,7 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "18176e3da37f795622fb",
+      "fingerprint": "950321e5e1519ddccde5",
       "categories": [
         "dependency"
       ]
@@ -9411,7 +9534,7 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "b6d289528dd071c2fe91",
+      "fingerprint": "18176e3da37f795622fb",
       "categories": [
         "dependency"
       ]
@@ -9425,13 +9548,27 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "15683da8a430ec05f1ba",
+      "fingerprint": "b6d289528dd071c2fe91",
       "categories": [
         "dependency"
       ]
     },
     {
       "id": "packages/portal-mojo/src/admin/domains/infrastructure.ts:<module>:import:12",
+      "file": "packages/portal-mojo/src/admin/domains/infrastructure.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "15683da8a430ec05f1ba",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/infrastructure.ts:<module>:import:13",
       "file": "packages/portal-mojo/src/admin/domains/infrastructure.ts",
       "owner": "<module>",
       "launcher": "import",
@@ -12193,6 +12330,13 @@
     {
       "file": "packages/portal-mojo/src/admin/storage/FileView.tsx",
       "owner": "FileView",
+      "key": "'tags'",
+      "label": "Tags",
+      "fingerprint": "96b814d6f0ca1f2e4ad1"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/storage/FileView.tsx",
+      "owner": "FileView",
       "key": "'renditions'",
       "label": "Renditions",
       "fingerprint": "045c5bd8b182ee8c2532"
@@ -12224,6 +12368,13 @@
       "key": "'files'",
       "label": "Files",
       "fingerprint": "94976f11921ef583e1b7"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
+      "owner": "FileTagView",
+      "key": "'overview'",
+      "label": "Overview",
+      "fingerprint": "a536beeefd692b329a22"
     },
     {
       "file": "packages/portal-mojo/src/admin/shortlinks/ShortlinkDetail.tsx",

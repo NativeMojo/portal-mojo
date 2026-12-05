@@ -97,7 +97,19 @@ export interface FileRow {
     url?: string | null;
     thumbnail?: string | null;
     renditions?: Record<string, FileRenditionRow>;
+    /** Live tags (django-mojo #12676). `null`: the server sent no `tags` key (no tag support). */
+    tags?: FileTagRef[] | null;
 }
+
+export type FileTagState = 'kept' | 'suggested';
+export interface FileTagRef { id: number; name: string; state: FileTagState }
+export interface FileTagRow { id: number; name: string; created: TemporalValue; modified: TemporalValue; file_count: number | null }
+export interface FileTagEdit { add?: string[]; keep?: number[]; remove?: number[] }
+
+/** Server limits (django-mojo fileman/tags.md). */
+export const FILE_TAG_MAX_NAME = 64;
+export const FILE_TAG_MAX_PER_FILE = 32;
+export const FILE_TAG_MAX_FILTER_IDS = 10;
 
 export interface ShortLinkShareRow {
     id: number;
@@ -153,7 +165,8 @@ export interface BucketEmptyResult {
 
 const COMMON_LIST = new Set(['start', 'size', 'sort', 'search', 'dr_field', 'dr_start', 'dr_end']);
 const MANAGER_FILTERS = new Set(['id', 'id__in', 'backend_type', 'backend_type__in', 'is_active', 'is_default', 'is_public', 'group', 'group__isnull', 'user', 'user__isnull']);
-const FILE_FILTERS = new Set(['id', 'id__in', 'file_manager', 'group', 'group__isnull', 'user', 'category', 'category__in', 'content_type', 'content_type__icontains', 'upload_status', 'upload_status__in', 'is_active', 'is_public', 'created__gte', 'created__lte']);
+// tags_all / tags_any are portal-only keys, translated to the server's tags / tags__in below.
+const FILE_FILTERS = new Set(['id', 'id__in', 'file_manager', 'group', 'group__exact', 'group__isnull', 'tags_all', 'tags_all__in', 'tags_any', 'tags_any__in', 'user', 'category', 'category__in', 'content_type', 'content_type__icontains', 'upload_status', 'upload_status__in', 'is_active', 'is_public', 'created__gte', 'created__lte']);
 
 function allowListParams(params: Params, filters: Set<string>, graph: string): Params {
     const out: Params = { graph };
@@ -254,6 +267,62 @@ export function sanitizeFileManagerUploadPolicyRow(input: FileManagerUploadPolic
     };
 }
 
+function positiveId(value: unknown): number | null {
+    const id = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : NaN;
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+let warnedTagState = false;
+function projectTag(value: unknown): FileTagRef[] {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
+    const raw = value as Record<string, unknown>;
+    const id = typeof raw.id === 'number' ? positiveId(raw.id) : null;
+    if (id == null || typeof raw.name !== 'string') return [];
+    let state: FileTagState = 'suggested';
+    if (raw.state === 'kept' || raw.state === 'suggested') state = raw.state;
+    else if (!warnedTagState) {
+        warnedTagState = true;
+        console.warn(`sanitizeFileRow: unknown tag state ${JSON.stringify(raw.state)} — shown as suggested`);
+    }
+    return [{ id, name: raw.name.slice(0, FILE_TAG_MAX_NAME), state }];
+}
+
+export function sanitizeFileTagRow(input: FileTagRow): FileTagRow {
+    const raw = input as unknown as Record<string, unknown>;
+    const count = Number(raw.file_count);
+    return {
+        id: Number(raw.id), name: String(raw.name ?? '').slice(0, FILE_TAG_MAX_NAME),
+        created: temporal(raw.created), modified: temporal(raw.modified),
+        file_count: raw.file_count == null || !Number.isFinite(count) || count < 0 ? null : count,
+    };
+}
+
+/** CSV of positive tag ids out of a filter value, at most the server's limit. */
+function tagIds(value: unknown, key: string): string | null {
+    const ids = [...new Set(String(value ?? '').split(',').map((part) => positiveId(part.trim())).filter((id): id is number => id != null))];
+    if (ids.length === 0) return null;
+    if (ids.length > FILE_TAG_MAX_FILTER_IDS) {
+        console.warn(`FileModel: ${key} has ${ids.length} tag ids; the server takes at most ${FILE_TAG_MAX_FILTER_IDS}, so the rest are dropped`);
+    }
+    return ids.slice(0, FILE_TAG_MAX_FILTER_IDS).join(',');
+}
+
+/** File list params: allowlist, then the portal's group and tag keys to the server's. */
+function normalizeFileListParams(params: Params): Params {
+    const out = allowListParams(params, FILE_FILTERS, 'list');
+    if (out.group__exact != null) {
+        if (out.group == null) out.group = out.group__exact;
+        delete out.group__exact;
+    }
+    const all = tagIds(out.tags_all__in ?? out.tags_all, 'tags');
+    const any = tagIds(out.tags_any__in ?? out.tags_any, 'tags__in');
+    for (const key of ['tags_all', 'tags_all__in', 'tags_any', 'tags_any__in']) delete out[key];
+    // Both set: send both and let the server's 400 say so — never merge silently.
+    if (all) out.tags = all;
+    if (any) out.tags__in = any;
+    return out;
+}
+
 export function sanitizeFileRow(input: FileRow): FileRow {
     const raw = input as unknown as Record<string, unknown>;
     const renditions: Record<string, FileRenditionRow> = {};
@@ -279,6 +348,7 @@ export function sanitizeFileRow(input: FileRow): FileRow {
         group: relation(raw.group), user: relation(raw.user), file_manager: relation(raw.file_manager),
         metadata: raw.metadata && typeof raw.metadata === 'object' && !Array.isArray(raw.metadata) ? raw.metadata as Record<string, unknown> : {},
         url: raw.url == null ? null : String(raw.url), thumbnail: raw.thumbnail == null ? null : String(raw.thumbnail), renditions,
+        tags: Array.isArray(raw.tags) ? raw.tags.flatMap(projectTag) : null,
     };
 }
 
@@ -312,8 +382,24 @@ export const FileModel = defineModel<FileRow>({
     name: 'file', endpoint: '/api/fileman/file',
     permissions: { view: STORAGE_VIEW_PERMS, manage: STORAGE_MANAGE_PERMS, delete: STORAGE_MANAGE_PERMS },
     actions: { regenerate_renditions: { permissions: STORAGE_MANAGE_PERMS, response: 'payload' } },
-    normalizeListParams: (params) => allowListParams(params, FILE_FILTERS, 'list'),
+    normalizeListParams: normalizeFileListParams,
     sanitizeRow: sanitizeFileRow,
+});
+
+const FILE_TAG_SORTS = new Set(['name', '-name', 'created', '-created']);
+export const FileTagModel = defineModel<FileTagRow>({
+    name: 'file-tag', endpoint: '/api/fileman/tag',
+    permissions: { view: STORAGE_VIEW_PERMS, manage: STORAGE_MANAGE_PERMS, delete: STORAGE_MANAGE_PERMS },
+    normalizeListParams: (params) => {
+        const out: Params = { graph: 'list' };
+        for (const key of ['start', 'size', 'search', 'group', 'id__in']) {
+            if (params[key] != null && params[key] !== '') out[key] = params[key];
+        }
+        // No sort: the server lists by name, case ignored.
+        if (params.sort != null && FILE_TAG_SORTS.has(String(params.sort))) out.sort = String(params.sort);
+        return out;
+    },
+    sanitizeRow: sanitizeFileTagRow,
 });
 
 export const ShortLinkShareModel = defineModel<ShortLinkShareRow>({
@@ -441,6 +527,47 @@ export async function saveFileAndReconcileGroup(queryClient: QueryClient, id: nu
     return row;
 }
 
+/**
+ * One file's tag edit. `edit_tags` always travels alone, so a refusal can
+ * never leave other fields saved and the tags not (tags.md). The file and
+ * tag lists are refetched whether the edit succeeds or is refused.
+ */
+export async function editFileTags(queryClient: QueryClient, id: number, edit: FileTagEdit): Promise<FileRow> {
+    const body: FileTagEdit = {};
+    if (edit.add?.length) body.add = edit.add;
+    if (edit.keep?.length) body.keep = edit.keep;
+    if (edit.remove?.length) body.remove = edit.remove;
+    if (Object.keys(body).length === 0) throw new MojoError('Nothing to change on this file\'s tags.', 400, 'invalid_request');
+    let mutationError: unknown;
+    let refreshError: unknown;
+    let authoritative: FileRow | null = null;
+    try {
+        await mojoCall(`${FileModel.endpoint}/${id}`, { method: 'POST', body: { edit_tags: body } });
+    } catch (error) {
+        mutationError = error;
+    } finally {
+        try {
+            await FileModel.invalidate(queryClient);
+            await FileTagModel.invalidate(queryClient);
+        } catch (error) { refreshError ??= error; }
+        queryClient.removeQueries({ queryKey: FileModel.keys.one(id), exact: true });
+        try {
+            authoritative = sanitizeFileRow(await mojoGet<FileRow>(FileModel.endpoint, id));
+            queryClient.setQueryData(FileModel.keys.one(id), authoritative);
+        } catch (error) { refreshError ??= error; }
+    }
+    if (mutationError !== undefined) {
+        if (refreshError !== undefined) attachStorageRefreshFailure(mutationError, refreshError);
+        throw mutationError;
+    }
+    if (refreshError !== undefined || !authoritative) {
+        const error = new MojoError('The tags may have changed, but the file could not be reloaded. Refresh before another action.', 0, 'storage_refresh_failed');
+        attachStorageRefreshFailure(error, refreshError ?? new Error('The file was not returned'));
+        throw error;
+    }
+    return authoritative;
+}
+
 export interface ShareOptions { expire_days?: number; track_clicks?: boolean; note?: string }
 export interface ShareCreateResult { url: string; code: string; expires_at: string | null; track_clicks: boolean }
 // Deliberately NOT `mojoAction`: the reply is a one-shot capability URL with
@@ -510,6 +637,7 @@ export const exportFiles = createSafeExporter<FileRow>({
         { key: 'is_public' }, { key: 'created' },
         { key: 'group_id', value: (row) => storageRelationId(row.group) },
         { key: 'file_manager_id', value: (row) => storageRelationId(row.file_manager) },
+        { key: 'tags', value: (row) => (row.tags ?? []).map((tag) => tag.name).join('; ') },
     ],
 });
 
