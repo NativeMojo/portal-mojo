@@ -1,7 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useTableParams } from '../../client/params';
 import { useCan } from '../../client/runtime';
 import { Badge, CollectionSelect, ModelTable, fmt, modal, type BatchAction, type Column, type FilterDef } from '../../ui';
 import { FileUploadSurface } from './FileUploadSurface';
@@ -71,50 +70,18 @@ function canonicalGroupParams(params: URLSearchParams, previous?: GroupScope): U
     return next.toString() === params.toString() ? null : next;
 }
 
-/** The only keys {@link canonicalGroupParams} changes. */
-const GROUP_SCOPE_KEYS = ['group__exact', 'group', ...TAG_FILTER_KEYS];
-
-/**
- * The first single-key params-store write that moves `current` toward `goal`
- * on the group and tag keys: sets before removals, so the group is never
- * absent in between. Null when those keys already match.
- */
-function nextGroupWrite(current: URLSearchParams, goal: URLSearchParams): [string, string | null] | null {
-    for (const key of GROUP_SCOPE_KEYS) {
-        const value = goal.get(key);
-        if (value != null && current.get(key) !== value) return [key, value];
-    }
-    for (const key of GROUP_SCOPE_KEYS) if (current.has(key) && !goal.has(key)) return [key, null];
-    return null;
-}
-
-/**
- * Keeps the route's URL on {@link canonicalGroupParams}, writing only through
- * the params store (the same URL-mode store the table reads), one key per
- * write. Returns the current params.
- */
+/** Keeps the route's URL on {@link canonicalGroupParams}; returns the current params. */
 function useCanonicalGroupUrl(): URLSearchParams {
-    const [searchParams] = useSearchParams();
-    const store = useTableParams({ sort: '-created' });
-    const setFilter = useRef(store.setFilter);
-    setFilter.current = store.setFilter;
+    const [searchParams, setSearchParams] = useSearchParams();
     const seen = useRef<GroupScope | undefined>(undefined);
-    const goal = useRef<{ params: URLSearchParams; steps: number } | null>(null);
     useEffect(() => {
-        if (!goal.current) {
-            const canonical = canonicalGroupParams(searchParams, seen.current);
-            if (canonical) goal.current = { params: canonical, steps: 0 };
-        }
-        const step = goal.current && nextGroupWrite(searchParams, goal.current.params);
-        // Done, or a step that made no progress (never loop on a write the store refuses).
-        if (!goal.current || !step || goal.current.steps >= 8) {
-            goal.current = null;
-            seen.current = groupScopeOf(searchParams);
-            return;
-        }
-        goal.current.steps += 1;
-        setFilter.current(step[0], step[1]);
-    }, [searchParams]);
+        const canonical = canonicalGroupParams(searchParams, seen.current);
+        seen.current = groupScopeOf(canonical ?? searchParams);
+        // Direct URL write: ModelTable owns the params store and gives this page no
+        // handle on it. canonicalGroupParams only renames a bare `group=` and
+        // deletes keys; every other param is left as it is.
+        if (canonical) setSearchParams(canonical, { replace: true });
+    }, [searchParams, setSearchParams]);
     return searchParams;
 }
 
