@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { useTableParams } from '../../client/params';
 import { useCan } from '../../client/runtime';
 import { Badge, CollectionSelect, ModelTable, fmt, modal, type BatchAction, type Column, type FilterDef } from '../../ui';
 import { FileUploadSurface } from './FileUploadSurface';
@@ -39,34 +40,81 @@ function fileListGroupScope(params: URLSearchParams): number | null {
 
 const TAG_FILTER_KEYS = ['tags_all', 'tags_all__in', 'tags_any', 'tags_any__in'];
 
+/** What the stale-tag rule compares between two URLs: the group in scope and the tag filters as written. */
+interface GroupScope { group: number | null; tags: string }
+
+function groupScopeOf(params: URLSearchParams): GroupScope {
+    return { group: fileListGroupScope(params), tags: TAG_FILTER_KEYS.map((key) => `${key}=${params.get(key) ?? ''}`).join('&') };
+}
+
 /**
  * The URL carries the group under one key, the Group ID filter's. A bare
  * `group=` (an old bookmark) becomes `group__exact` when that key is absent
- * and is dropped when it is present. Tags never match across groups, so tag
- * filters go when no group is in scope or the group changed from `previous`
- * (undefined on first render). Returns the rewritten params, or null.
+ * and is dropped when it is present; every other param is kept. Tags never
+ * match across groups, so tag filters go when no group is in scope, or when
+ * the group changed from `previous` while the tag filters did not: that is
+ * an edit or removal of the Group ID filter, and the tags left are the old
+ * group's. Anything that sets the group and its tags together (a tag link,
+ * a restored view, a pasted URL) keeps both. `previous` is undefined on the
+ * first render. Returns the params to write, or null.
  */
-function canonicalGroupParams(params: URLSearchParams, previous?: number | null): URLSearchParams | null {
+function canonicalGroupParams(params: URLSearchParams, previous?: GroupScope): URLSearchParams | null {
     const next = new URLSearchParams(params);
     const bare = next.get('group');
     if (bare != null) {
         next.delete('group');
         if (!next.has('group__exact')) next.set('group__exact', bare);
     }
-    const group = fileListGroupScope(next);
-    if (group == null || (previous !== undefined && previous !== group)) for (const key of TAG_FILTER_KEYS) next.delete(key);
+    const scope = groupScopeOf(next);
+    const groupEdited = previous !== undefined && previous.group !== scope.group && previous.tags === scope.tags;
+    if (scope.group == null || groupEdited) for (const key of TAG_FILTER_KEYS) next.delete(key);
     return next.toString() === params.toString() ? null : next;
 }
 
-/** Keeps the route's URL on {@link canonicalGroupParams}; returns the current params. */
+/** The only keys {@link canonicalGroupParams} changes. */
+const GROUP_SCOPE_KEYS = ['group__exact', 'group', ...TAG_FILTER_KEYS];
+
+/**
+ * The first single-key params-store write that moves `current` toward `goal`
+ * on the group and tag keys: sets before removals, so the group is never
+ * absent in between. Null when those keys already match.
+ */
+function nextGroupWrite(current: URLSearchParams, goal: URLSearchParams): [string, string | null] | null {
+    for (const key of GROUP_SCOPE_KEYS) {
+        const value = goal.get(key);
+        if (value != null && current.get(key) !== value) return [key, value];
+    }
+    for (const key of GROUP_SCOPE_KEYS) if (current.has(key) && !goal.has(key)) return [key, null];
+    return null;
+}
+
+/**
+ * Keeps the route's URL on {@link canonicalGroupParams}, writing only through
+ * the params store (the same URL-mode store the table reads), one key per
+ * write. Returns the current params.
+ */
 function useCanonicalGroupUrl(): URLSearchParams {
-    const [searchParams, setSearchParams] = useSearchParams();
-    const previousGroup = useRef<number | null | undefined>(undefined);
+    const [searchParams] = useSearchParams();
+    const store = useTableParams({ sort: '-created' });
+    const setFilter = useRef(store.setFilter);
+    setFilter.current = store.setFilter;
+    const seen = useRef<GroupScope | undefined>(undefined);
+    const goal = useRef<{ params: URLSearchParams; steps: number } | null>(null);
     useEffect(() => {
-        const canonical = canonicalGroupParams(searchParams, previousGroup.current);
-        previousGroup.current = fileListGroupScope(canonical ?? searchParams);
-        if (canonical) setSearchParams(canonical, { replace: true });
-    }, [searchParams, setSearchParams]);
+        if (!goal.current) {
+            const canonical = canonicalGroupParams(searchParams, seen.current);
+            if (canonical) goal.current = { params: canonical, steps: 0 };
+        }
+        const step = goal.current && nextGroupWrite(searchParams, goal.current.params);
+        // Done, or a step that made no progress (never loop on a write the store refuses).
+        if (!goal.current || !step || goal.current.steps >= 8) {
+            goal.current = null;
+            seen.current = groupScopeOf(searchParams);
+            return;
+        }
+        goal.current.steps += 1;
+        setFilter.current(step[0], step[1]);
+    }, [searchParams]);
     return searchParams;
 }
 

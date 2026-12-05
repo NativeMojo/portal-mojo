@@ -35,7 +35,7 @@ const server = await createServer({ root: process.cwd(), appType: 'custom', logL
         return source.replace("from '../client/runtime'", "from '/__4156_runtime.ts'").replace("from './models'", "from '/__4156_models.ts'").replace("from './credential-models'", "from '/__4156_models.ts'");
     }
     // #12705: reach FilesPage's private group-scope reader without widening its exports.
-    if (id.endsWith('/admin/storage/FilesPage.tsx?12705-scope')) return source + '\nexport { fileListGroupScope as __fileListGroupScope, canonicalGroupParams as __canonicalGroupParams, useCanonicalGroupUrl as __useCanonicalGroupUrl };\n';
+    if (id.endsWith('/admin/storage/FilesPage.tsx?12705-scope')) return source + '\nexport { fileListGroupScope as __fileListGroupScope, groupScopeOf as __groupScopeOf, canonicalGroupParams as __canonicalGroupParams, useCanonicalGroupUrl as __useCanonicalGroupUrl };\n';
     if (!targets.some(path => id.endsWith('/admin/' + path))) return;
     if (process.env.MODAL_REGRESSION_REF) source = execFileSync('git', ['show', `${process.env.MODAL_REGRESSION_REF}:${id.replace(process.cwd() + '/', '')}`], { encoding: 'utf8' });
     source = source.replace(/from ['"](?:\.\.\/)+client\/runtime['"]/g, `from '/__4156_runtime.ts'`);
@@ -201,13 +201,17 @@ try {
         const { paramKeyFor } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/FilterBar.tsx');
         const { storageFilesWithTagHref } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/storage-navigation.ts');
         const { FileModel: RealFileModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/models.ts');
-        const { __fileListGroupScope: fileListGroupScope, __canonicalGroupParams: canonicalGroupParams, __useCanonicalGroupUrl: useCanonicalGroupUrl } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FilesPage.tsx?12705-scope');
+        const { __fileListGroupScope: fileListGroupScope, __groupScopeOf: groupScopeOf, __canonicalGroupParams: canonicalGroupParams, __useCanonicalGroupUrl: useCanonicalGroupUrl } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/storage/FilesPage.tsx?12705-scope');
         assert.equal(String(canonicalGroupParams(new URLSearchParams('group=1&tags_any=7101'))), 'tags_any=7101&group__exact=1', 'an old group= bookmark becomes the Group ID filter');
         assert.equal(String(canonicalGroupParams(new URLSearchParams('group=1&group__exact=2'))), 'group__exact=2', 'a bare group= beside the filter is dropped, never kept as a second key');
         assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101')), null, 'a URL already on the filter key is left alone');
         assert.equal(String(canonicalGroupParams(new URLSearchParams('tags_any=7101&tags_all__in=1,2&sort=-created'))), 'sort=-created', 'tag filters go when no group is in scope');
-        assert.equal(String(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), 1)), 'group__exact=2', 'tag filters go when the group changed');
-        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), 2), null, 'and stay while it did not');
+        const scopeOf = (query) => groupScopeOf(new URLSearchParams(query));
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), scopeOf('group__exact=1&tags_any=7101'))), 'group__exact=2', 'tag filters go when the Group ID filter alone changed');
+        assert.equal(String(canonicalGroupParams(new URLSearchParams('tags_any=7101'), scopeOf('group__exact=1&tags_any=7101'))), '', 'and when it was removed');
+        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7101'), scopeOf('group__exact=2&tags_any=7101')), null, 'they stay while the group did not change');
+        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7103'), scopeOf('')), null, 'a group and its tags set together from no group are kept');
+        assert.equal(canonicalGroupParams(new URLSearchParams('group__exact=2&tags_any=7103'), scopeOf('group__exact=1&tags_any=7101')), null, 'a group and its tags set together from another group are kept');
         const groupKey = paramKeyFor({ key: 'group', label: 'Group ID', type: 'number', lookup: 'exact' });
         let table, search;
         const Probe = () => { table = useTableParams({ sort: '-created' }); search = new URLSearchParams(router.useLocation().search); return null; };
@@ -245,6 +249,31 @@ try {
             await unmount();
         }
         console.log('Mounted file tags (#12705): legacy group= and mixed-key URLs become the Group ID filter; edit and remove never fall back to the old group.');
+
+        // Group and tag set together keep both (Rick 242432): the real file-view tag button while the
+        // Files page's URL hook is mounted, from no group (a) and from another group's tag (b), and a
+        // restored saved view (c). Only an edit or removal of Group ID clears tags (the loop above).
+        const taggedFile = { id: 5102, created: 1, modified: 1, filename: 'b.pdf', file_size: 1, content_type: 'application/pdf', category: 'document', upload_status: 'completed', is_active: true, is_public: false, group: { id: 2, name: 'Beta' }, tags: [{ id: 7103, name: 'Launch', state: 'kept' }] };
+        const pageWithTagLink = (path) => () => React.createElement(router.MemoryRouter, { initialEntries: [path] }, React.createElement(PageProbe), React.createElement(FileTagsSection, { file: taggedFile, onRefresh() {}, onNavigate() {} }));
+        for (const [label, path] of [['(a) from the ungrouped list', '/storage/files'], ['(b) from group 1 and tag 7101', '/storage/files?group__exact=1&tags_any=7101']]) {
+            await mount(pageWithTagLink(path), {});
+            await click('Show files with Launch');
+            assert.equal(search.get('group__exact'), '2', `${label}: the link's group is in scope: ${search}`);
+            assert.equal(search.get('tags_any'), '7103', `${label}: the link's tag is kept: ${search}`);
+            const wire = RealFileModel.normalizeListParams(table.wire);
+            assert.equal(wire.group, '2', `${label}: the request is scoped to group 2`);
+            assert.equal(wire.tags__in, '7103', `${label}: the request sends tags__in=7103: ${JSON.stringify(wire)}`);
+            await unmount();
+        }
+        await mount(at('/storage/files'), {});
+        await act(async () => { table.applySaved({ filters: { group__exact: '1', tags_any: '7101' } }); });
+        {
+            const wire = RealFileModel.normalizeListParams(table.wire);
+            assert.equal(wire.group, '1', `(c) a restored view keeps its group: ${search}`);
+            assert.equal(wire.tags__in, '7101', `(c) and its tag: ${JSON.stringify(wire)}`);
+        }
+        await unmount();
+        console.log('Mounted file tags (#12705): a tag link from no group or another group, and a restored view, keep the group and its tag.');
     }
     const { CertificateLifecyclePoller } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/CertificateLifecyclePoller.tsx');
     const { CertificateModel } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/dns/models.ts');
