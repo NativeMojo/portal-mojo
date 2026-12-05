@@ -250,6 +250,19 @@ try {
         }
         console.log('Mounted file tags (#12705): legacy group= and mixed-key URLs become the Group ID filter; edit and remove never fall back to the old group.');
 
+        // The URL hook's own write (Rick 242499): it only renames group= and deletes tag keys. Every
+        // other key keeps its value and order, and nothing (sort, page, size) is added.
+        const HookOnly = () => { useCanonicalGroupUrl(); search = new URLSearchParams(router.useLocation().search); return null; };
+        for (const [label, path, expected] of [
+            ['legacy group=', '/storage/files?search=inv&group=1&page=3&tags_any=7101&size=25&upload_status=completed', 'search=inv&page=3&tags_any=7101&size=25&upload_status=completed&group__exact=1'],
+            ['no group', '/storage/files?search=inv&tags_all=7101&page=3&tags_any__in=7101%2C7102&is_public=true', 'search=inv&page=3&is_public=true'],
+        ]) {
+            await mount(() => React.createElement(router.MemoryRouter, { initialEntries: [path] }, React.createElement(HookOnly)), {});
+            assert.equal(String(search), expected, `${label}: the hook only renames group= and deletes tag keys: ${search}`);
+            await unmount();
+        }
+        console.log('Mounted file tags (#12705): the URL hook only renames group= and deletes tag keys; no other key is added, changed or moved.');
+
         // Group and tag set together keep both (Rick 242432): the real file-view tag button while the
         // Files page's URL hook is mounted, from no group (a) and from another group's tag (b), and a
         // restored saved view (c). Only an edit or removal of Group ID clears tags (the loop above).

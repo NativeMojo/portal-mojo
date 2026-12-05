@@ -78,8 +78,9 @@ function useCanonicalGroupUrl(): URLSearchParams {
         const canonical = canonicalGroupParams(searchParams, seen.current);
         seen.current = groupScopeOf(canonical ?? searchParams);
         // Direct URL write: ModelTable owns the params store and gives this page no
-        // handle on it. canonicalGroupParams only renames a bare `group=` and
-        // deletes keys; every other param is left as it is.
+        // handle on it, and a second useTableParams here rewrites the whole URL
+        // (adds sort, drops page). canonicalGroupParams only renames a bare
+        // `group=` and deletes keys; every other param is left as it is.
         if (canonical) setSearchParams(canonical, { replace: true });
     }, [searchParams, setSearchParams]);
     return searchParams;
