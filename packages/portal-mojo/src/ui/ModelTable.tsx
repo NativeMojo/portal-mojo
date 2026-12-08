@@ -18,6 +18,8 @@ import { ComboBox } from './ComboBox';
 //   · groupBy — synthetic header rows interleaved on key change; falsy key
 //     = ungrouped tail (see ui/grouping.ts helpers)
 //   · exportFormats — server-side export via download_format (csv/json)
+//   · fullscreen — toolbar toggle; the panel fills the window as a fixed
+//     overlay (not the Fullscreen API), Escape leaves
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type ComponentType, type Dispatch, type SetStateAction } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { PAGE_SIZES, useTableParams, readTableState, writeTableState, clearTableState, type PersistedTableState, type TableParamsMode } from '../client/params';
@@ -308,6 +310,19 @@ export interface ModelTableProps<T extends { id: RowId }> {
     exporter?: (format: 'csv' | 'json', normalizedParams: Params) => Promise<void>;
     /** Semantic queue emphasis without coupling callers to table CSS. */
     rowTone?: (row: T) => RowTone | null;
+    /** Full-screen toggle after Refresh: the panel fills the window; Escape leaves. */
+    fullscreen?: boolean;
+    /** Fires once on every full-screen enter (true) and exit (false). */
+    onFullscreenChange?: (active: boolean) => void;
+}
+
+/** `:popover-open` throws in engines without the Popover API (and jsdom). */
+function hasOpenPopover(): boolean {
+    try {
+        return document.querySelector(':popover-open') != null;
+    } catch {
+        return false;
+    }
 }
 
 export function ModelTable<T extends { id: RowId }>(props: ModelTableProps<T>) {
@@ -416,6 +431,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
         rowExpand, rowExpandMultiple = false,
         groupBy, groupHeaderLabel, groupHeaderStyle: requestedGroupHeaderStyle = 'banner',
         exportFormats = [], exporter, rowTone,
+        fullscreen = false, onFullscreenChange,
     } = props;
     const { query, context: { p, hydrated, hiddenCols, setHiddenCols, storageKey, listParams, fixedSignature, resolvedEndpoint, enabled } } = props;
     const qc = useQueryClient();
@@ -632,6 +648,42 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
         }
     }, [resolvedEndpoint, listParams, exporter]);
 
+    // ── Full screen: a fixed in-page panel, not the Fullscreen API ──────
+    // Dialogs, toasts and popovers live in the browser's top layer, so they
+    // already paint above it, and Escape stays ours: an open dialog, menu or
+    // popover, or the search box, keeps its own Escape first.
+    const [fullscreenOn, setFullscreenOn] = useState(false);
+    const fullscreenActive = fullscreen && fullscreenOn;
+    const panelRef = useRef<HTMLDivElement>(null);
+    const fullscreenToggleRef = useRef<HTMLButtonElement>(null);
+    const onFullscreenChangeRef = useRef(onFullscreenChange);
+    onFullscreenChangeRef.current = onFullscreenChange;
+    const reportedFullscreen = useRef(false);
+    useEffect(() => {
+        if (reportedFullscreen.current === fullscreenActive) return;
+        reportedFullscreen.current = fullscreenActive;
+        onFullscreenChangeRef.current?.(fullscreenActive);
+    }, [fullscreenActive]);
+    useEffect(() => {
+        if (!fullscreenActive) return;
+        const body = document.body;
+        const previousOverflow = body.style.overflow;
+        body.style.overflow = 'hidden';
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== 'Escape' || e.defaultPrevented) return;
+            if (document.querySelector('dialog[open]') || hasOpenPopover()) return;
+            if (panelRef.current?.querySelector('[role="menu"]')) return;
+            if (e.target instanceof Element && e.target.closest('.fsearch')) return;
+            setFullscreenOn(false);
+            fullscreenToggleRef.current?.focus();
+        };
+        document.addEventListener('keydown', onKey);
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            body.style.overflow = previousOverflow;
+        };
+    }, [fullscreenActive]);
+
     const leadCols = (expandEnabled ? 1 : 0) + (selectable ? 1 : 0);
     const totalCols = leadCols + visibleColumns.length;
 
@@ -742,7 +794,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
     };
 
     return (
-        <div className="panel">
+        <div className={fullscreenActive ? 'panel panel-fullscreen' : 'panel'} ref={panelRef}>
             <div className="toolbar">
                 <div className="toolbar-heading">
                     {eyebrow && <div className="eyebrow">{eyebrow}</div>}
@@ -811,6 +863,17 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                         >
                             <i className={`bi bi-arrow-repeat${query.isFetching ? ' spin' : ''}`} />
                         </button>
+                        {fullscreen && (
+                            <button
+                                ref={fullscreenToggleRef}
+                                className="btn-icon"
+                                title={fullscreenActive ? 'Exit full screen' : 'Enter full screen'}
+                                aria-pressed={fullscreenActive}
+                                onClick={() => setFullscreenOn((on) => !on)}
+                            >
+                                <i className={`bi ${fullscreenActive ? 'bi-fullscreen-exit' : 'bi-fullscreen'}`} />
+                            </button>
+                        )}
                     </div>
                     {onAdd && (
                         <button className="btn btn-primary btn-compact" onClick={onAdd}>

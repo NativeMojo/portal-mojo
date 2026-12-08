@@ -273,6 +273,24 @@ filtered set via `download_format` + `filename` (paging stripped).
 model-normalized params as the visible query, allowing sensitive domains to use
 bounded, immediately sanitized, allowlisted client exports.
 
+## Full screen
+
+`fullscreen` (boolean, default off) adds a toggle after Refresh
+(`bi-fullscreen` / `bi-fullscreen-exit`, `aria-pressed`). While on, the
+panel fills the window: toolbar and pager stay pinned, only the rows scroll,
+and the page behind stops scrolling. `onFullscreenChange(active)` fires once
+on every enter and exit. The state is not saved and not in the URL.
+
+It is a fixed in-page panel, not the browser Fullscreen API. Dialogs,
+toasts and popovers sit in the browser's top layer, so a confirm opened from
+a row action still shows above the table.
+
+Escape leaves full screen and focuses the toggle — but an open dialog, an
+open toolbar menu or popover, and the focused search box each keep their own
+Escape first. Unmounting (a route change) while on restores the page.
+
+Don't turn it on for a table inside a dialog.
+
 ## Loading states
 
 Uncached loads (cold, page/sort/filter changes — `isPlaceholderData`)
