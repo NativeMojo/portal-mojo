@@ -9999,20 +9999,34 @@ function appRouteFailure(path: string, error: unknown): Record<string, unknown> 
     return { status: false, error: error instanceof Error ? error.message : String(error), error_code: 500 };
 }
 
-/** The body guard: a JSON-round-trippable plain object with a valid status, if any. */
+const APP_ROUTE_STATUSES: readonly unknown[] = [true, false, 'deleted'];
+
+function isPlainBody(value: unknown): value is Record<string, unknown> {
+    if (value == null || typeof value !== 'object' || Array.isArray(value)) return false;
+    const proto = Object.getPrototypeOf(value);
+    return proto === Object.prototype || proto === null;
+}
+
+/**
+ * The body guard: a plain object, with a valid status if one is present,
+ * that is still a plain object with a valid status after a JSON round trip
+ * (a toJSON can turn it into anything). Nested values only need to survive
+ * the round trip — a Date in data arrives as a string.
+ */
 function guardAppBody(path: string, result: unknown): unknown {
-    const proto = result != null && typeof result === 'object' ? Object.getPrototypeOf(result) : undefined;
-    if (proto !== Object.prototype && proto !== null) return appRouteFailure(path, new Error(`Mock route for ${path} returned a non-object body`));
-    let body: Record<string, unknown>;
+    if (!isPlainBody(result)) return appRouteFailure(path, new Error(`Mock route for ${path} returned a non-object body`));
+    const hasStatus = Object.hasOwn(result, 'status');
+    const invalidStatus = new Error(`Mock route for ${path} returned an invalid status`);
+    if (hasStatus && !APP_ROUTE_STATUSES.includes(result.status)) return appRouteFailure(path, invalidStatus);
+    let body: unknown;
     try {
-        body = JSON.parse(JSON.stringify(result)) as Record<string, unknown>;
+        body = JSON.parse(JSON.stringify(result) ?? 'undefined');
     } catch (error) {
         return appRouteFailure(path, error);
     }
-    if ('status' in body) {
-        if (body.status !== true && body.status !== false && body.status !== 'deleted') {
-            return appRouteFailure(path, new Error(`Mock route for ${path} returned an invalid status`));
-        }
+    if (!isPlainBody(body)) return appRouteFailure(path, new Error(`Mock route for ${path} does not serialize to a plain object`));
+    if (hasStatus !== Object.hasOwn(body, 'status') || (hasStatus && body.status !== result.status)) return appRouteFailure(path, invalidStatus);
+    if (hasStatus) {
         if (body.status === false && typeof body.error !== 'string') body.error = 'Request failed';
     } else if (mockRouteNoticeOnce(`status:${path}`)) {
         console.warn(`[mock] app route for ${path} answered without a status — fine for a bare wire body, otherwise return {status: true, …}`);
@@ -10062,7 +10076,8 @@ function runAppModel(entry: Extract<MockRouteEntry, { kind: 'model' }>, method: 
         ? (row: Record<string, unknown>) => fields(row as unknown as Row)
         : fields ? (row: Record<string, unknown>) => fields.map((f) => String(row[f] ?? '')).join(' ') : stringFields;
     const defaultSort = spec.defaultSort ?? '-created';
-    const body = { ...(opts.body ?? {}) };
+    // Deep copies: onSave edits a draft, so a refusal or a throw leaves stored rows untouched.
+    const body = structuredClone(opts.body ?? {});
     const now = Math.floor(Date.now() / 1000);
     const notAllowed = (verb: string) => ({ status: false, error: `${verb} not allowed: ${name}`, error_code: 403 });
 
@@ -10085,7 +10100,7 @@ function runAppModel(entry: Extract<MockRouteEntry, { kind: 'model' }>, method: 
             newId = Math.max(0, ...rows.map((row) => row.id as number)) + 1;
         }
         if (rows.some((row) => String(row.id) === String(newId))) return { status: false, error: `${name} ${newId} already exists`, error_code: 400 };
-        const row: Record<string, unknown> = { ...body, id: newId, created: now, modified: now };
+        const row: Record<string, unknown> = { ...structuredClone(body), id: newId, created: now, modified: now };
         const refused = spec.onSave?.(row as unknown as Row, body, { created: true });
         if (typeof refused === 'string') return { status: false, error: refused, error_code: 400 };
         rows.push(row);
@@ -10103,7 +10118,7 @@ function runAppModel(entry: Extract<MockRouteEntry, { kind: 'model' }>, method: 
     }
     if (method !== 'POST') return { status: false, error: 'Method not allowed', error_code: 405 };
     if (spec.allow?.update === false) return notAllowed('UPDATE');
-    const draft: Record<string, unknown> = { ...rows[at], ...body, id: rows[at]!.id, modified: now };
+    const draft: Record<string, unknown> = { ...structuredClone(rows[at]), ...structuredClone(body), id: rows[at]!.id, modified: now };
     const refused = spec.onSave?.(draft as unknown as Row, body, { created: false });
     if (typeof refused === 'string') return { status: false, error: refused, error_code: 400 };
     rows[at] = draft;

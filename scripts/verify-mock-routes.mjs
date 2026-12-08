@@ -64,7 +64,7 @@ try {
     const runtime = await server.ssrLoadModule('/packages/portal-mojo/src/client/runtime.ts');
     eq(runtime.registerMockModel, client.registerMockModel, 'client/runtime exports the same registerMockModel');
 
-    // Registered before any request: the lazy mock load must still see it.
+    // Registered before the first request (the true lazy-load proof is below).
     client.registerMockModel({
         endpoint: '/api/test/wallet',
         name: 'Wallet',
@@ -142,6 +142,26 @@ try {
     eq((await client.mojoGet('/api/test/locked', 'a1')).name, 'Locked', 'string ids match');
     eq(await client.mojoCall('/api/test/locked/a1/deeper').catch((e) => e.status), 404, 'a deeper subpath falls through to the built-in 404');
 
+    // A refused or throwing onSave must not leak edits into stored rows (review 262817).
+    client.registerMockModel({
+        endpoint: '/api/test/nested',
+        rows: [{ id: 1, meta: { value: 'stored' }, tags: ['a'] }],
+        auth: false,
+        onSave: (row, body) => {
+            row.meta.value = 'mutated';
+            row.tags.push('mutated');
+            if (body.mode === 'throw') throw new Error('onSave exploded');
+            return body.mode === 'refuse' ? 'refused' : undefined;
+        },
+    });
+    await rejects(client.mojoSave('/api/test/nested', 1, { mode: 'refuse' }), 400, 'a refused update rejects 400');
+    eq((await client.mojoGet('/api/test/nested', 1)).meta, { value: 'stored' }, 'a refused update leaves nested stored data untouched');
+    await rejects(client.mojoSave('/api/test/nested', 1, { mode: 'throw' }), 500, 'a throwing onSave rejects 500');
+    eq((await client.mojoGet('/api/test/nested', 1)).tags, ['a'], 'a throwing onSave leaves nested stored data untouched');
+    eq((await client.mojoSave('/api/test/nested', 1, { mode: 'accept' })).meta, { value: 'mutated' }, 'an accepted update stores the onSave edit');
+    await rejects(client.mojoSave('/api/test/nested', null, { id: 2, meta: { value: 'new' }, tags: [], mode: 'refuse' }), 400, 'a refused create rejects 400');
+    await rejects(client.mojoGet('/api/test/nested', 2), 404, 'a refused create stores nothing');
+
     // ── Precedence ──
     const memberHandler = (method, path) => (path === '/api/group/member' ? { status: true, data: [{ id: 1, app: true }], count: 1, start: 0, size: 1 } : undefined);
     client.registerMockRoutes(memberHandler, { key: 'members' });
@@ -187,6 +207,11 @@ try {
         if (path === '/api/test/date') return { status: true, data: { when: new Date(Date.UTC(2026, 0, 2)) } };
         if (path === '/api/test/false') return { status: false };
         if (path === '/api/test/array') return [1, 2];
+        if (path === '/api/test/tojson-array') return { status: true, toJSON: () => [] };
+        if (path === '/api/test/tojson-null') return { status: true, toJSON: () => null };
+        if (path === '/api/test/tojson-number') return { status: true, toJSON: () => 7 };
+        if (path === '/api/test/tojson-status') return { status: true, toJSON: () => ({ status: 'ok' }) };
+        if (path === '/api/test/undefined-status') return { status: undefined, data: 1 };
         return undefined;
     }, { key: 'guards' });
     await rejects(client.mojoCall('/api/test/bad-status'), 500, 'an invalid status is a 500');
@@ -198,6 +223,10 @@ try {
     eq((await client.mojoCall('/api/test/date')).data.when, '2026-01-02T00:00:00.000Z', 'a Date arrives as a string');
     eq((await rejects(client.mojoCall('/api/test/false'), 0, 'status:false without error rejects')).message, 'Request failed', 'status:false gets a default error');
     await rejects(client.mojoCall('/api/test/array'), 500, 'a non-object body is a 500');
+    for (const variant of ['array', 'null', 'number', 'status']) {
+        await rejects(client.mojoCall(`/api/test/tojson-${variant}`), 500, `a toJSON that serializes to ${variant} is a 500 envelope`);
+    }
+    await rejects(client.mojoCall('/api/test/undefined-status'), 500, 'a present but undefined status is a 500');
 
     // ── Keys, replacement, unregister, reset ──
     let hits = 0;
@@ -220,6 +249,23 @@ try {
     eq((await client.mojoList('/api/group/member', { size: 1 })).rows[0]?.app, undefined, 'after reset the built-in answers again');
 } finally {
     await server.close();
+}
+
+// ── Lazy load: registration through client/runtime before the mock is loaded ──
+// A fresh module graph that only ever imports the runtime entry: the mock
+// must not be loaded by registration, and the first request must see it.
+const lazy = await createServer(serverOptions);
+try {
+    const mockFile = `${root}packages/portal-mojo/src/client/mock.ts`;
+    const mockLoaded = () => [...(lazy.moduleGraph.getModulesByFile(mockFile) ?? [])].some((mod) => mod.ssrModule);
+    const lazyRuntime = await lazy.ssrLoadModule('/packages/portal-mojo/src/client/runtime.ts');
+    eq(mockLoaded(), false, 'loading client/runtime does not load the mock');
+    lazyRuntime.registerMockModel({ endpoint: '/api/test/lazy', rows: [{ id: 1, name: 'lazy' }], auth: false });
+    eq(mockLoaded(), false, 'registration does not load the mock');
+    eq((await lazyRuntime.mojoList('/api/test/lazy')).rows, [{ id: 1, name: 'lazy' }], 'the first request after the lazy load sees the earlier registration');
+    eq(mockLoaded(), true, 'the first request loaded the mock');
+} finally {
+    await lazy.close();
 }
 
 // ── Outside the mock transport: a silent no-op that stores nothing ──
