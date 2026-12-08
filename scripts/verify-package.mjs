@@ -54,6 +54,12 @@ try {
     const client = await server.ssrLoadModule('/packages/portal-mojo/src/client/index.ts');
     const ui = await server.ssrLoadModule('/packages/portal-mojo/src/ui/index.ts');
     for (const name of ['safeFileReference', 'safeRecordFeedRow']) assert(client[name] !== undefined, `portal-mojo/client must export ${name}`);
+    const runtime = await server.ssrLoadModule('/packages/portal-mojo/src/client/runtime.ts');
+    for (const name of ['registerMockRoutes', 'registerMockModel', 'resetMockRoutes']) {
+        assert.equal(typeof client[name], 'function', `portal-mojo/client must export ${name}`);
+        assert.equal(runtime[name], client[name], `portal-mojo/client/runtime must export the same ${name}`);
+    }
+    assert.equal(client.mockRouteEntries, undefined, 'mockRouteEntries is internal to the mock and must not be exported');
     for (const name of ['AttachmentQueue', 'RecordFeed', 'showSecretDialog', 'SecretBox']) assert(ui[name] !== undefined, `portal-mojo/ui must export ${name}`);
     const customer = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/index.ts');
     const customerLauncher = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/launcher.ts');

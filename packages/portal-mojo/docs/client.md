@@ -298,6 +298,102 @@ No path rule can tell the two apart, so the tripwire does not try. A
 collection create (`POST <endpoint>`) is not a record route: the group on
 the request decides where the new row lands, so pass it in the body.
 
+## App mock routes
+
+The built-in mock answers only the package's own endpoints. A portal adds its
+own endpoints with `registerMockRoutes` (hand-written handlers) or
+`registerMockModel` (a whole REST model). Both come from `portal-mojo/client`
+and `portal-mojo/client/runtime`. Register at boot, before or after the first
+request: the mock reads the registry on every request. Outside the mock
+transport (`VITE_MOJO_API` set, or packaged Admin) every call is a silent
+no-op that stores nothing and never loads the mock.
+
+### `registerMockRoutes(handler | handler[], {key?, override?})`
+
+```ts
+import { registerMockRoutes } from 'portal-mojo/client/runtime';
+
+registerMockRoutes((method, path, opts, ctx) => {
+    if (path === '/api/example/quote' && method === 'POST') {
+        return ctx.ok({ total: Number(opts.body?.qty ?? 1) * 5 });
+    }
+    return undefined; // not mine: fall through
+}, { key: 'example-quote' });
+```
+
+- A handler returns a body, `undefined` to fall through, or a Promise of
+  either. `opts` is `{method, params, body, headers}` (copies; mutating them
+  changes nothing).
+- `ctx.user` is the bearer's user (`default` graph) or `null`.
+  `ctx.list(rows, params?, {search?, defaultSort?})` runs rows through the
+  built-in list pipeline. `ctx.ok(data, extra?)`, `ctx.fail(error, code = 400)`
+  and `ctx.denied(code = 403)` build envelopes.
+- The call returns an unregister function. `resetMockRoutes()` removes
+  everything.
+
+### `registerMockModel({endpoint, rows, …})`
+
+```ts
+import { registerMockModel } from 'portal-mojo/client/runtime';
+
+registerMockModel({
+    endpoint: '/api/example/order',
+    name: 'Order',
+    rows: () => seedOrders(),        // or an array; cloned on first use
+    search: ['number', 'customer'],  // default: every string field
+    defaultSort: '-created',
+    onSave: (row) => (row.qty < 1 ? 'qty must be at least 1' : undefined),
+    allow: { delete: false },
+    // auth: false,                  // default true: a signed-in caller is required
+});
+```
+
+| Request | Answer |
+|---|---|
+| `GET endpoint` | A list through the built-in pipeline: `start`/`size`, `'-field'` sort, Django lookups (FK `group=3` included), `search`, the `dr_*` triple. With `download_format=csv\|json`, the whole filtered set as an export. |
+| `POST endpoint` | Create. Numeric ids get max+1; string ids need `id` in the body. Stamps `created`/`modified` (epoch seconds). |
+| `GET endpoint/<id>` | `{status: true, data, graph: 'default'}`, or `<Name> not found` (404). |
+| `POST endpoint/<id>` | Update: merges the body, stamps `modified`. |
+| `DELETE endpoint/<id>` | `{status: 'deleted'}`. |
+
+`onSave(row, body, {created})` runs before a create or update is stored; a
+returned string is a 400 and nothing is stored. `allow.{create,update,delete}:
+false` answers 403 (`DELETE not allowed: Order`). `serialize(row, graph)`
+shapes the wire row. With `auth` left on, an anonymous call is a 401. Only
+`endpoint` and `endpoint/<id>` match; deeper paths fall through.
+Re-registering an endpoint replaces the model and re-seeds its rows.
+
+### Precedence
+
+- App routes run before the built-ins, in registration order, and may
+  override a built-in path. `undefined` falls through to the next app route,
+  then the built-ins, then the `No mock for` 404.
+- The built-in sign-in paths are protected: `/api/login`,
+  `/api/token/refresh`, `/api/user/me` and the built-in `/api/auth/*` cases
+  (config, TOTP, SMS, password reset, magic link, exchange, passkey login). A
+  registration is not consulted for them unless it passes
+  `{override: true}`; each skip is logged once with `console.info`. Other
+  `/api/auth/*` paths reach app routes normally.
+- `armMockReauth(method, path)` covers app routes: the armed call answers 440.
+
+### Keys and HMR
+
+Always pass `key`. Re-registering a key replaces the entry in place and keeps
+its position; an array under one key is one entry, replaced as a group. A
+single named function defaults to its name. An anonymous handler or an array
+without `key` warns and cannot be replaced, so a hot reload would leave the
+stale copy answering first.
+
+### What a body may be
+
+- A plain object that survives `JSON.stringify` (a `Date` arrives as a
+  string). Anything else is a 500 failure envelope.
+- A present `status` must be `true`, `false` or `'deleted'`; anything else is
+  a 500. `status: false` without `error` gets `'Request failed'`.
+- A body without `status` passes through, because the wire has bare bodies
+  too, and warns once per path.
+- A handler that throws is a 500 carrying its message.
+
 ## Mock admin contracts
 
 The mock carries measured GroupView/admin transports, not UI-shaped

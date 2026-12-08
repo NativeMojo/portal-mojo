@@ -22,6 +22,7 @@ import { describeRenditions, validateRenditionSetting } from './renditions-mock'
 import { getDnsAdminIntegration, type ManagedDnsRecordInput } from '../admin/dns/dns-integration';
 import { markdownToHtml } from './markdown-parse';
 import type { Params, User } from './types';
+import { mockRouteEntries, mockRouteNoticeOnce, type MockRouteContext, type MockRouteEntry, type MockRouteRequest } from './route-registry';
 
 // Deterministic dataset — same 57 users on every load so the demo is stable.
 function mulberry32(seed: number) {
@@ -9980,6 +9981,196 @@ async function messagingFetch(path:string,opts:MockFetchOpts):Promise<unknown|un
     return undefined;
 }
 
+// ══ App mock routes (route-registry.ts, #5924) ═════════════════════
+// A portal's own endpoints, consulted before the built-ins in registration
+// order. Models reuse listRows/exportRows in place, so app lists page, sort
+// and filter exactly like the built-ins.
+
+/** The built-in sign-in contract: app routes skip these unless registered with override. */
+const PROTECTED_AUTH_PATHS = new Set([
+    '/api/login', '/api/token/refresh', '/api/user/me',
+    '/api/auth/config', '/api/auth/totp/verify', '/api/auth/totp/recover', '/api/auth/sms/send', '/api/auth/sms/verify',
+    '/api/auth/forgot', '/api/auth/email/verify/send', '/api/auth/password/reset/code', '/api/auth/password/reset/token',
+    '/api/auth/magic/send', '/api/auth/magic/login', '/api/auth/exchange', '/api/auth/passkeys/login/begin', '/api/auth/passkeys/login/complete',
+]);
+
+function appRouteFailure(path: string, error: unknown): Record<string, unknown> {
+    console.error(`[mock] app route for ${path} failed`, error);
+    return { status: false, error: error instanceof Error ? error.message : String(error), error_code: 500 };
+}
+
+/** The body guard: a JSON-round-trippable plain object with a valid status, if any. */
+function guardAppBody(path: string, result: unknown): unknown {
+    const proto = result != null && typeof result === 'object' ? Object.getPrototypeOf(result) : undefined;
+    if (proto !== Object.prototype && proto !== null) return appRouteFailure(path, new Error(`Mock route for ${path} returned a non-object body`));
+    let body: Record<string, unknown>;
+    try {
+        body = JSON.parse(JSON.stringify(result)) as Record<string, unknown>;
+    } catch (error) {
+        return appRouteFailure(path, error);
+    }
+    if ('status' in body) {
+        if (body.status !== true && body.status !== false && body.status !== 'deleted') {
+            return appRouteFailure(path, new Error(`Mock route for ${path} returned an invalid status`));
+        }
+        if (body.status === false && typeof body.error !== 'string') body.error = 'Request failed';
+    } else if (mockRouteNoticeOnce(`status:${path}`)) {
+        console.warn(`[mock] app route for ${path} answered without a status — fine for a bare wire body, otherwise return {status: true, …}`);
+    }
+    return body;
+}
+
+function stringFields(row: Record<string, unknown>): string {
+    return Object.values(row).filter((v) => typeof v === 'string').join(' ');
+}
+
+function appRouteContext(opts: MockFetchOpts): MockRouteContext {
+    const user = userFromBearer(opts.headers);
+    return {
+        user: user ? serializeUser(user, 'default') : null,
+        list: (rows, params = opts.params ?? {}, listOpts = {}) => listRows(rows, params, listOpts.search ?? stringFields, listOpts.defaultSort),
+        ok: (data, extra = {}) => ({ status: true, data, ...extra }),
+        fail: (error, code = 400) => ({ status: false, error, error_code: code }),
+        denied: (code = 403) => permissionDenied(code),
+    };
+}
+
+function runAppModel(entry: Extract<MockRouteEntry, { kind: 'model' }>, method: string, path: string, opts: MockFetchOpts): unknown {
+    const spec = entry.spec;
+    const base = spec.endpoint.replace(/\/$/, '');
+    let id: string | null = null;
+    if (path !== base) {
+        if (!path.startsWith(`${base}/`)) return undefined;
+        const rest = path.slice(base.length + 1);
+        // Exact `endpoint` or `endpoint/<id>` only; deeper subpaths fall through.
+        if (!rest || rest.includes('/')) return undefined;
+        id = decodeURIComponent(rest);
+    }
+    if (spec.auth !== false && !userFromBearer(opts.headers)) return permissionDenied(401);
+    const name = spec.name ?? base.split('/').pop() ?? 'Record';
+    let rows: Record<string, unknown>[];
+    try {
+        rows = entry.state.rows ??= structuredClone(typeof spec.rows === 'function' ? spec.rows() : spec.rows) as unknown as Record<string, unknown>[];
+    } catch (error) {
+        return appRouteFailure(path, error);
+    }
+    type Row = { id: number | string };
+    const params = opts.params ?? {};
+    const wire = (row: Record<string, unknown>, graph: string) => (spec.serialize ? spec.serialize(row as unknown as Row, graph) : row);
+    const fields = spec.search;
+    const search = typeof fields === 'function'
+        ? (row: Record<string, unknown>) => fields(row as unknown as Row)
+        : fields ? (row: Record<string, unknown>) => fields.map((f) => String(row[f] ?? '')).join(' ') : stringFields;
+    const defaultSort = spec.defaultSort ?? '-created';
+    const body = { ...(opts.body ?? {}) };
+    const now = Math.floor(Date.now() / 1000);
+    const notAllowed = (verb: string) => ({ status: false, error: `${verb} not allowed: ${name}`, error_code: 403 });
+
+    if (id === null) {
+        if (method === 'GET') {
+            if (params.download_format) {
+                const all = listRows(rows, { ...params, start: 0, size: rows.length }, search, defaultSort);
+                return exportRows((all.data as Record<string, unknown>[]).map((row) => wire(row, String(params.graph ?? 'list')) as Record<string, unknown>), params, name);
+            }
+            const graph = String(params.graph ?? 'list');
+            const result = listRows(rows, params, search, defaultSort);
+            return { ...result, graph, data: (result.data as Record<string, unknown>[]).map((row) => wire(row, graph)) };
+        }
+        if (method !== 'POST') return { status: false, error: 'Method not allowed', error_code: 405 };
+        if (spec.allow?.create === false) return notAllowed('CREATE');
+        const numeric = rows.every((row) => typeof row.id === 'number');
+        let newId = body.id as number | string | undefined;
+        if (newId == null || newId === '') {
+            if (!numeric) return { status: false, error: `id is required: ${name}`, error_code: 400 };
+            newId = Math.max(0, ...rows.map((row) => row.id as number)) + 1;
+        }
+        if (rows.some((row) => String(row.id) === String(newId))) return { status: false, error: `${name} ${newId} already exists`, error_code: 400 };
+        const row: Record<string, unknown> = { ...body, id: newId, created: now, modified: now };
+        const refused = spec.onSave?.(row as unknown as Row, body, { created: true });
+        if (typeof refused === 'string') return { status: false, error: refused, error_code: 400 };
+        rows.push(row);
+        return { status: true, data: wire(row, 'default'), graph: 'default' };
+    }
+
+    const at = rows.findIndex((row) => String(row.id) === id);
+    if (at < 0) return { status: false, error: `${name} not found`, error_code: 404 };
+    const graph = String(params.graph ?? 'default');
+    if (method === 'GET') return { status: true, data: wire(rows[at]!, graph), graph };
+    if (method === 'DELETE') {
+        if (spec.allow?.delete === false) return notAllowed('DELETE');
+        rows.splice(at, 1);
+        return { status: 'deleted' };
+    }
+    if (method !== 'POST') return { status: false, error: 'Method not allowed', error_code: 405 };
+    if (spec.allow?.update === false) return notAllowed('UPDATE');
+    const draft: Record<string, unknown> = { ...rows[at], ...body, id: rows[at]!.id, modified: now };
+    const refused = spec.onSave?.(draft as unknown as Row, body, { created: false });
+    if (typeof refused === 'string') return { status: false, error: refused, error_code: 400 };
+    rows[at] = draft;
+    return { status: true, data: wire(draft, graph), graph };
+}
+
+/** The app-route pass: a body, or undefined to fall through to the built-ins. */
+async function runAppRoutes(method: string, path: string, opts: MockFetchOpts): Promise<unknown> {
+    // Snapshot: a reset during this request does not change what it resolves.
+    const entries = [...mockRouteEntries()];
+    if (entries.length === 0) return undefined;
+    const isProtected = PROTECTED_AUTH_PATHS.has(path);
+    let ctx: MockRouteContext | undefined;
+    for (const entry of entries) {
+        if (entry.kind === 'model') {
+            const base = entry.spec.endpoint.replace(/\/$/, '');
+            if (path !== base && !path.startsWith(`${base}/`)) continue;
+        }
+        if (isProtected && !entry.override) {
+            if (mockRouteNoticeOnce(`protected:${entry.key}:${path}`)) {
+                console.info(`[mock] app route '${entry.key}' is not consulted for the built-in ${path}; register it with {override: true} to replace that path`);
+            }
+            continue;
+        }
+        if (entry.kind === 'model') {
+            let result: unknown;
+            try {
+                result = runAppModel(entry, method, path, opts);
+            } catch (error) {
+                return appRouteFailure(path, error);
+            }
+            if (result !== undefined) return guardAppBody(path, result);
+            continue;
+        }
+        for (const handler of entry.handlers) {
+            const request: MockRouteRequest = {
+                method,
+                params: { ...(opts.params ?? {}) },
+                body: opts.body ? { ...opts.body } : undefined,
+                headers: { ...(opts.headers ?? {}) },
+            };
+            let result: unknown;
+            try {
+                result = await handler(method, path, request, ctx ??= appRouteContext(opts));
+            } catch (error) {
+                return appRouteFailure(path, error);
+            }
+            if (result !== undefined) return guardAppBody(path, result);
+        }
+    }
+    return undefined;
+}
+
+/**
+ * Mock-only one-shot fresh-auth challenge (armMockReauth). Checked before app
+ * routes and the built-ins, so any path can be armed.
+ */
+function consumeArmedReauth(method: string, path: string, opts: MockFetchOpts): unknown {
+    if (armedReauth?.method !== method || armedReauth.path !== path) return undefined;
+    // The real @requires_fresh_auth runs after authentication. An armed
+    // endpoint must still answer 401 to an anonymous caller, and that
+    // failed auth must not consume the one-shot challenge.
+    if (!userFromBearer(opts.headers)) return { status: false, error: 'permission denied', error_code: 401 };
+    armedReauth = null;
+    return { status: false, error: 'reauth_required', error_code: 440 };
+}
+
 /** Mock transport. Same signature the real fetch path resolves through. */
 const customerAssistantMock = createCustomerAssistantMock();
 export function setMockCustomerAssistantScenario(scenario: MockCustomerAssistantScenario) { customerAssistantMock.setScenario(scenario); }
@@ -10032,6 +10223,11 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         ...(locationObservables ? { observables: locationObservables } : {}),
     });
     await mockDelay(LATENCY_MS, opts.signal);
+
+    const reauth = consumeArmedReauth(method, path, opts);
+    if (reauth !== undefined) return reauth;
+    const app = await runAppRoutes(method, path, opts);
+    if (app !== undefined) return app;
 
     if (path.startsWith('/api/assistant/customer')) {
         const caller = userFromBearer(opts.headers);
@@ -10204,14 +10400,6 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         if (method !== 'GET') return { status: false, error: 'Method not allowed', error_code: 405 };
         if (opts.params?.lat == null || opts.params?.lng == null) return { success: false, status: false, error: 'Invalid lat/lng coordinates' };
         return { success: true, timezone_id: 'America/Los_Angeles', timezone_name: 'Pacific Daylight Time', raw_offset: -28800, dst_offset: 3600, total_offset: -25200 };
-    }
-    if (armedReauth?.method === method && armedReauth.path === path) {
-        // The real @requires_fresh_auth runs after authentication. An armed
-        // endpoint must still answer 401 to an anonymous caller, and that
-        // failed auth must not consume the one-shot challenge.
-        if (!userFromBearer(opts.headers)) return { status: false, error: 'permission denied', error_code: 401 };
-        armedReauth = null;
-        return { status: false, error: 'reauth_required', error_code: 440 };
     }
     if (path === '/api/account/admin/bootstrap' || path === '/api/account/admin/settings' || path === '/api/account/admin/advanced/settings' && Object.hasOwn(opts.body ?? {}, 'framework_pin')
         || path === '/api/account/admin/dashboard' || path.startsWith('/api/aws/capacity')

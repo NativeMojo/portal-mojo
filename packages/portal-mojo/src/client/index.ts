@@ -12,6 +12,10 @@ export * from './action-result';
 export * from './active-group';
 export * from './endpoint-scope';
 export * from './scoped';
+export {
+    registerMockRoutes, registerMockModel, resetMockRoutes,
+    type MockBody, type MockRouteRequest, type MockRouteContext, type MockRouteHandler, type MockRouteOptions, type MockModelSpec,
+} from './route-registry';
 export * from './auth';
 export * from './jwt';
 export * from './duid';
