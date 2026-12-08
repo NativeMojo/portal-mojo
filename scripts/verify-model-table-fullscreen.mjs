@@ -100,6 +100,14 @@ try {
     assert(!isOn(), 'the next Escape exits');
     await click(toggle());
 
+    // Escape with the page-size dropdown (the shared Popover) open closes only it.
+    const size = document.querySelector('.pager [role="combobox"]');
+    await click(size);
+    assert(document.getElementById(size.getAttribute('aria-controls')), 'page-size listbox opened');
+    await escape(size);
+    assert.equal(document.getElementById(size.getAttribute('aria-controls')), null, 'Escape closes the listbox');
+    assert(isOn(), 'Escape with a popover open does not exit');
+
     // Escape in the search box keeps its own behavior (blur) and does not exit.
     const search = document.querySelector('input[type="search"]');
     search.focus();

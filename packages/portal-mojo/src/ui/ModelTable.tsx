@@ -316,15 +316,6 @@ export interface ModelTableProps<T extends { id: RowId }> {
     onFullscreenChange?: (active: boolean) => void;
 }
 
-/** `:popover-open` throws in engines without the Popover API (and jsdom). */
-function hasOpenPopover(): boolean {
-    try {
-        return document.querySelector(':popover-open') != null;
-    } catch {
-        return false;
-    }
-}
-
 export function ModelTable<T extends { id: RowId }>(props: ModelTableProps<T>) {
     const { model, endpoint, columns, defaultSort, defaultParams, fixedParams, searchable = true, persistState = false, persistKey, queryAdapter: Adapter, paramsMode = 'url' } = props;
     const resolvedEndpoint = model?.endpoint ?? endpoint;
@@ -651,7 +642,10 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
     // ── Full screen: a fixed in-page panel, not the Fullscreen API ──────
     // Dialogs, toasts and popovers live in the browser's top layer, so they
     // already paint above it, and Escape stays ours: an open dialog, menu or
-    // popover, or the search box, keeps its own Escape first.
+    // popover, or the search box, keeps its own Escape first. Popover.tsx
+    // claims its Escape in the capture phase (preventDefault + stop), so it
+    // never reaches this listener; `:popover-open` is NOT a signal — the
+    // toast host is a popover that stays open while a toast shows.
     const [fullscreenOn, setFullscreenOn] = useState(false);
     const fullscreenActive = fullscreen && fullscreenOn;
     const panelRef = useRef<HTMLDivElement>(null);
@@ -671,7 +665,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
         body.style.overflow = 'hidden';
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== 'Escape' || e.defaultPrevented) return;
-            if (document.querySelector('dialog[open]') || hasOpenPopover()) return;
+            if (document.querySelector('dialog[open]')) return;
             if (panelRef.current?.querySelector('[role="menu"]')) return;
             if (e.target instanceof Element && e.target.closest('.fsearch')) return;
             setFullscreenOn(false);
