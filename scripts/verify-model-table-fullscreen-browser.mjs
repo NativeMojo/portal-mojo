@@ -2,7 +2,11 @@
 // portable release checks:
 // CHROME_BIN=/path/to/chrome npm run verify:model-table-fullscreen-browser
 // Screenshots (light/dark at 1280/390) go to SCREENSHOT_DIR, or a temp dir
-// whose path is printed.
+// whose path is printed. Every DevTools request is bounded (CDP_TIMEOUT_MS,
+// default 30s); a stall fails naming the step, with Chrome's stderr tail, any
+// renderer crash and an HTTP probe of the fixture page. CHROME_FLAGS adds
+// host-specific launch flags (e.g. "--no-sandbox" where the host has no usable
+// Chrome sandbox) without changing any assertion.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
@@ -38,17 +42,37 @@ const server = await createServer({ root: portal, configFile: join(portal, 'vite
     // transformIndexHtml injects @vitejs/plugin-react's refresh preamble.
     configureServer(vite) { vite.middlewares.use(async (req, res, next) => { if (req.url !== '/fullscreen.html') return next(); res.setHeader('Content-Type', 'text/html'); res.end(await vite.transformIndexHtml(req.url, '<!doctype html><html><body><div id="root"></div><script type="module" src="/__fullscreen.tsx"></script></body></html>')); }); },
 }] });
-let processHandle, socket;
+const STEP_MS = Number(process.env.CDP_TIMEOUT_MS) || 30000;
+const extraFlags = (process.env.CHROME_FLAGS ?? '').split(/\s+/).filter(Boolean);
+const withDeadline = (promise, label, detail = () => '') => {
+    let timer;
+    const deadline = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out after ${STEP_MS}ms${detail()}`)), STEP_MS); });
+    return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
+};
+let processHandle, socket, chromeLog = '';
+const crashes = [];
+const chromeTail = () => `\nChrome stderr tail:\n${chromeLog.slice(-1500) || '(empty)'}${crashes.length ? `\nRenderer: ${crashes.join('; ')}` : ''}`;
 try {
     await server.listen(); const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
-    processHandle = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-port=0', `--user-data-dir=${join(directory, 'profile')}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
-    const browserWs = await new Promise((resolve, reject) => { let output = ''; const timer = setTimeout(() => reject(new Error('Chrome debugger did not start')), 15000); processHandle.once('error', reject); processHandle.stderr.on('data', (chunk) => { output += String(chunk); const match = output.match(/DevTools listening on (ws:\/\/\S+)/); if (match) { clearTimeout(timer); resolve(match[1]); } }); });
+    // Preflight: the fixture page must answer before Chrome is involved, so a
+    // stuck dev server (first-run dependency scan, CSS source scan) fails here
+    // by name instead of as a Page.navigate stall.
+    const preflight = await fetch(`${origin}/fullscreen.html`, { signal: AbortSignal.timeout(STEP_MS) }).then((r) => r.status, (err) => `no answer within ${STEP_MS}ms (${err.message})`);
+    assert.equal(preflight, 200, `Fixture server preflight ${origin}/fullscreen.html: ${preflight}`);
+    processHandle = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--remote-debugging-port=0', `--user-data-dir=${join(directory, 'profile')}`, ...extraFlags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    processHandle.stderr.on('data', (chunk) => { chromeLog = (chromeLog + String(chunk)).slice(-20000); });
+    const browserWs = await new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(`Chrome debugger did not start${chromeTail()}`)), 15000); processHandle.once('error', reject); processHandle.stderr.on('data', () => { const match = chromeLog.match(/DevTools listening on (ws:\/\/\S+)/); if (match) { clearTimeout(timer); resolve(match[1]); } }); });
     const debugOrigin = browserWs.replace(/^ws:/, 'http:').replace(/\/devtools\/browser\/.*$/, '');
-    const target = await (await fetch(`${debugOrigin}/json/new?about:blank`, { method: 'PUT' })).json();
-    socket = new WebSocket(target.webSocketDebuggerUrl); await new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); });
+    const target = await (await fetch(`${debugOrigin}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(STEP_MS) })).json();
+    socket = new WebSocket(target.webSocketDebuggerUrl); await withDeadline(new Promise((resolve, reject) => { socket.addEventListener('open', resolve, { once: true }); socket.addEventListener('error', reject, { once: true }); }), 'DevTools socket open', chromeTail);
     let serial = 0; const pending = new Map(); const errors = [];
-    socket.addEventListener('message', (event) => { const message = JSON.parse(event.data); if (message.id) { const call = pending.get(message.id); if (call) { pending.delete(message.id); message.error ? call.reject(new Error(message.error.message)) : call.resolve(message.result); } } else if (message.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(message.params.exceptionDetails)); });
-    const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++serial; pending.set(id, { resolve, reject }); socket.send(JSON.stringify({ id, method, params })); });
+    // A closed socket or a dead browser fails every waiting request at once,
+    // so `finally` always runs and closes the browser and server.
+    const failPending = (reason) => { for (const [id, waiter] of pending) { pending.delete(id); waiter.reject(new Error(`${waiter.method}: ${reason}${chromeTail()}`)); } };
+    socket.addEventListener('close', () => failPending('DevTools socket closed'));
+    processHandle.once('exit', (code, signal) => failPending(`Chrome exited (code ${code}, signal ${signal})`));
+    socket.addEventListener('message', (event) => { const message = JSON.parse(event.data); if (message.id) { const call = pending.get(message.id); if (call) { pending.delete(message.id); message.error ? call.reject(new Error(message.error.message)) : call.resolve(message.result); } } else if (message.method === 'Runtime.exceptionThrown') errors.push(JSON.stringify(message.params.exceptionDetails)); else if (message.method === 'Inspector.targetCrashed') { crashes.push('target crashed'); failPending('renderer crashed'); } });
+    const call = (method, params = {}) => withDeadline(new Promise((resolve, reject) => { const id = ++serial; pending.set(id, { resolve, reject, method }); socket.send(JSON.stringify({ id, method, params })); }), `DevTools ${method}`, chromeTail);
     const evaluate = async (expression) => { const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); assert(!result.exceptionDetails, `Browser fixture raised: ${JSON.stringify(result.exceptionDetails)}`); return result.result.value; };
     const pause = (ms = 150) => new Promise((resolve) => setTimeout(resolve, ms));
     const escape = async () => { for (const type of ['keyDown', 'keyUp']) await call('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); await pause(); };
@@ -56,12 +80,15 @@ try {
     const shot = async (name) => { const { data } = await call('Page.captureScreenshot', { format: 'png' }); const file = join(shots, `${name}.png`); await writeFile(file, Buffer.from(data, 'base64')); return file; };
     // Is the element at a box's centre inside `owner`? Proves paint order, not DOM order.
     const onTop = (box, owner) => `(()=>{const b=document.querySelector(${JSON.stringify(box)});if(!b)return 'missing';const r=b.getBoundingClientRect();const hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!hit&&!!hit.closest(${JSON.stringify(owner)})})()`;
-    await call('Runtime.enable'); await call('Page.enable');
+    // On a navigation stall, say whether the fixture page itself answers.
+    const probe = async (url) => { try { const response = await fetch(url, { signal: AbortSignal.timeout(5000) }); return `HTTP ${response.status}, ${(await response.text()).length} bytes`; } catch (err) { return `fetch failed: ${err.message}`; } };
+    const navigate = async (url) => { try { await call('Page.navigate', { url }); } catch (err) { throw new Error(`${err.message}\nFixture probe ${url}: ${await probe(url)}`); } };
+    await call('Inspector.enable'); await call('Runtime.enable'); await call('Page.enable');
     const files = [];
     for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
         const height = 900;
         await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-        await call('Page.navigate', { url: `${origin}/fullscreen.html` });
+        await navigate(`${origin}/fullscreen.html`);
         for (let attempts = 0; !await evaluate('Boolean(window.__ready && document.querySelector(".tbl tbody tr"))'); attempts++) { assert(attempts < 200, `Full-screen fixture did not mount: ${errors.join(' | ').slice(0, 2000)}`); await pause(50); }
         await evaluate(`document.documentElement.dataset.theme=${JSON.stringify(theme)};document.fonts.ready.then(()=>true)`);
         const label = `${theme}/${width}`;
@@ -102,6 +129,11 @@ try {
     console.log(`Real Chromium ModelTable full screen: light/dark at 1280/390, fills viewport, pinned toolbar + pager, rows scroll, page locked, toast + confirm + menu above, Escape precedence and restore verified. Screenshots:\n${files.join('\n')}`);
 } finally {
     socket?.close();
-    if (processHandle && processHandle.exitCode === null) { const stopped = new Promise((resolve) => processHandle.once('exit', resolve)); processHandle.kill(); await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 2000))]); }
+    if (processHandle && processHandle.exitCode === null) {
+        const stopped = new Promise((resolve) => processHandle.once('exit', resolve));
+        processHandle.kill();
+        await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 2000))]);
+        if (processHandle.exitCode === null && processHandle.signalCode === null) processHandle.kill('SIGKILL');
+    }
     await server.close(); await rm(directory, { recursive: true, force: true });
 }
