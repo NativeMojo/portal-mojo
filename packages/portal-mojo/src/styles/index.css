@@ -14,6 +14,7 @@
 @import "./components/taginput.css" layer(portal-mojo);
 @import "./components/drawer.css" layer(portal-mojo);
 @import "./components/combobox.css" layer(portal-mojo);
+@import "./components/select.css" layer(portal-mojo);
 @import "./components/location-address.css" layer(portal-mojo);
 @import "./components/collection-multiselect.css" layer(portal-mojo);
 @import "./components/detail-primitives.css" layer(portal-mojo);

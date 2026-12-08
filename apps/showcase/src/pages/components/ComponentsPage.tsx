@@ -62,6 +62,7 @@ const DrawerDemo = lazyDemo(() => import('./demos-drawer'), 'DrawerDemo');
 const CustomerAssistantDemo = lazyDemo(() => import('./demos-customer-assistant'), 'CustomerAssistantDemo');
 const RightPanelDemo = lazyDemo(() => import('./demos-right-panel'), 'RightPanelDemo');
 const ComboBoxDemo = lazyDemo(() => import('./demos-combobox'), 'ComboBoxDemo');
+const SelectDemo = lazyDemo(() => import('./demos-select'), 'SelectDemo');
 const FormatDemo = lazyDemo(() => import('./demos-format'), 'FormatDemo');
 const CollectionMultiSelectDemo = lazyDemo(() => import('./demos-collection-multiselect'), 'CollectionMultiSelectDemo');
 const DetailPrimitivesDemo = lazyDemo(() => import('./demos-detail-primitives'), 'DetailPrimitivesDemo');
@@ -272,6 +273,11 @@ const GROUPS: DemoGroup[] = [
                 key: 'multiselect-dropdown', title: 'MultiSelectDropdown', icon: 'bi-check2-square',
                 blurb: 'Static-options checkbox dropdown — trigger summarizes picks, menu stays open while ticking, Done closes. Row/checkbox desync killed by construction.',
                 render: () => <MultiSelectDropdownDemo />,
+            },
+            {
+                key: 'select', title: 'Select', icon: 'bi-menu-button-wide',
+                blurb: 'Fixed choices in a styled dropdown. Button trigger, no editable input; keyboard and touch friendly.',
+                render: () => <SelectDemo />,
             },
             {
                 key: 'combobox', title: 'ComboBox', icon: 'bi-input-cursor-text',

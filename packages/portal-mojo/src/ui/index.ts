@@ -16,6 +16,7 @@ export * from './CollectionMultiSelect';
 export * from './CollectionSelect';
 export * from './AddressField';
 export * from './ComboBox';
+export * from './Select';
 export * from './date/Calendar';
 export * from './date/DatePicker';
 export * from './date/DateRangePicker';

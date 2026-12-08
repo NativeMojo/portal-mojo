@@ -48,6 +48,41 @@ try {
     assert.equal(document.querySelector('[role=listbox]'), null, 'permission loss closes an open menu');
     assert.equal(input.disabled, true);
     assert.equal(input.getAttribute('aria-label'), 'Speaker output');
+    const { Select } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/Select.tsx');
+    let value = 'usb'; disabled = false; changes.length = 0;
+    const renderSelect = () => root.render(React.createElement('dialog', { open: true },
+        React.createElement('form', { onSubmit: event => { event.preventDefault(); throw new Error('Select submitted the form'); } },
+            React.createElement(Select, { value, options: opts, disabled, 'aria-label': 'Kiosk section',
+                onChange: next => { value = next; changes.push(next); renderSelect(); } }))));
+    await act(async () => renderSelect());
+    const trigger = document.querySelector('[role=combobox]');
+    assert.equal(trigger.tagName, 'BUTTON', 'fixed selections must never render an editable input');
+    assert.equal(document.querySelector('input'), null);
+    assert.equal(trigger.type, 'button');
+    assert.equal(trigger.textContent.includes('USB'), true);
+    const selectKey = async key => act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
+    await act(async () => trigger.click());
+    assert.equal(trigger.getAttribute('aria-expanded'), 'true');
+    await act(async () => document.querySelector('[aria-disabled=true]').click());
+    assert.deepEqual(changes, []);
+    await selectKey('ArrowDown'); await selectKey('Enter');
+    assert.deepEqual(changes, [7], 'static selection skips disabled options and preserves numeric ids');
+    assert.equal(trigger.textContent.includes('Numeric'), true);
+    await act(async () => trigger.click());
+    await selectKey('Home'); await selectKey('Escape');
+    assert.equal(value, 7, 'Escape cancels navigation without selecting');
+    assert.equal(document.querySelector('[role=listbox]'), null);
+    await act(async () => {
+        flushSync(() => trigger.click());
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        trigger.dispatchEvent(escape);
+        assert.equal(escape.defaultPrevented, true, 'opening-frame Escape protects the parent dialog');
+    });
+    await act(async () => trigger.click());
+    disabled = true; await act(async () => renderSelect());
+    assert.equal(document.querySelector('[role=listbox]'), null);
+    assert.equal(trigger.disabled, true);
+    console.log('Static Select: no input, non-submitting trigger, keyboard, typed ids, disabled choices, Escape and authority loss passed.');
     console.log('Dropdowns: immediate Escape, parent dismissal, disabled options, numeric values, authority loss and accessible name passed.');
 } finally {
     await act(async () => root.unmount());
