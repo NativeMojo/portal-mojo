@@ -4,6 +4,10 @@
 export * from './client';
 export * from './errors';
 export * from './model';
+export {
+    registerMockRoutes, registerMockModel, resetMockRoutes,
+    type MockBody, type MockRouteRequest, type MockRouteContext, type MockRouteHandler, type MockRouteOptions, type MockModelSpec,
+} from './route-registry';
 export * from './auth';
 export * from './jwt';
 export * from './duid';

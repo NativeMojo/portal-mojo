@@ -32,6 +32,7 @@
         "verify:endpoint-scoping": "node scripts/verify-endpoint-scoping.mjs",
         "verify:group-scope": "node scripts/verify-group-scope.mjs",
         "verify:model-scope": "node scripts/verify-model-scope.mjs",
+        "verify:mock-routes": "node scripts/verify-mock-routes.mjs",
         "verify:history-state": "node scripts/verify-history-state.mjs",
         "verify:admin-entrypoints": "node scripts/verify-admin-entrypoints.mjs",
         "verify:admin-credentials": "node scripts/verify-admin-credentials.mjs",
