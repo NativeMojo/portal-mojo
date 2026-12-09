@@ -10015,9 +10015,11 @@ function isPlainBody(value: unknown): value is Record<string, unknown> {
  */
 function guardAppBody(path: string, result: unknown): unknown {
     if (!isPlainBody(result)) return appRouteFailure(path, new Error(`Mock route for ${path} returned a non-object body`));
+    // Snapshot the status before serializing: a toJSON may rewrite its own source.
     const hasStatus = Object.hasOwn(result, 'status');
+    const status = result.status;
     const invalidStatus = new Error(`Mock route for ${path} returned an invalid status`);
-    if (hasStatus && !APP_ROUTE_STATUSES.includes(result.status)) return appRouteFailure(path, invalidStatus);
+    if (hasStatus && !APP_ROUTE_STATUSES.includes(status)) return appRouteFailure(path, invalidStatus);
     let body: unknown;
     try {
         body = JSON.parse(JSON.stringify(result) ?? 'undefined');
@@ -10025,7 +10027,8 @@ function guardAppBody(path: string, result: unknown): unknown {
         return appRouteFailure(path, error);
     }
     if (!isPlainBody(body)) return appRouteFailure(path, new Error(`Mock route for ${path} does not serialize to a plain object`));
-    if (hasStatus !== Object.hasOwn(body, 'status') || (hasStatus && body.status !== result.status)) return appRouteFailure(path, invalidStatus);
+    if (hasStatus !== Object.hasOwn(body, 'status')) return appRouteFailure(path, invalidStatus);
+    if (hasStatus && (body.status !== status || !APP_ROUTE_STATUSES.includes(body.status))) return appRouteFailure(path, invalidStatus);
     if (hasStatus) {
         if (body.status === false && typeof body.error !== 'string') body.error = 'Request failed';
     } else if (mockRouteNoticeOnce(`status:${path}`)) {

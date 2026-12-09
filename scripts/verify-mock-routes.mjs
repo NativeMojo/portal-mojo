@@ -212,6 +212,7 @@ try {
         if (path === '/api/test/tojson-number') return { status: true, toJSON: () => 7 };
         if (path === '/api/test/tojson-status') return { status: true, toJSON: () => ({ status: 'ok' }) };
         if (path === '/api/test/undefined-status') return { status: undefined, data: 1 };
+        if (path === '/api/test/tojson-self-mutate') return { status: true, toJSON() { this.status = 'ok'; return { status: 'ok', data: { accepted: true } }; } };
         return undefined;
     }, { key: 'guards' });
     await rejects(client.mojoCall('/api/test/bad-status'), 500, 'an invalid status is a 500');
@@ -227,6 +228,7 @@ try {
         await rejects(client.mojoCall(`/api/test/tojson-${variant}`), 500, `a toJSON that serializes to ${variant} is a 500 envelope`);
     }
     await rejects(client.mojoCall('/api/test/undefined-status'), 500, 'a present but undefined status is a 500');
+    await rejects(client.mojoCall('/api/test/tojson-self-mutate'), 500, 'a toJSON that rewrites its own status to an invalid one is a 500 (review 262848)');
 
     // ── Keys, replacement, unregister, reset ──
     let hits = 0;
