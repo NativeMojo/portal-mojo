@@ -8531,13 +8531,13 @@
       ]
     },
     {
-      "id": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:table:showFileView:0",
+      "id": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:openFile:showFileView:0",
       "file": "packages/portal-mojo/src/admin/storage/FilesPage.tsx",
-      "owner": "table",
+      "owner": "openFile",
       "launcher": "showFileView",
       "body": [],
       "category": "record",
-      "parent": "table",
+      "parent": "openFile",
       "target": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:showFileView",
       "fingerprint": "ea80c9342c6b68245946",
       "categories": [
@@ -8545,31 +8545,35 @@
       ]
     },
     {
-      "id": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:FilesPage:table:0",
+      "id": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:table:handler:0",
       "file": "packages/portal-mojo/src/admin/storage/FilesPage.tsx",
-      "owner": "FilesPage",
-      "launcher": "table",
-      "body": [],
+      "owner": "table",
+      "launcher": "openFile",
+      "body": [
+        "openFile"
+      ],
       "category": "record",
-      "parent": "FilesPage",
-      "target": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:table",
-      "fingerprint": "d8e4c17deee18fa26c3e",
+      "parent": "onRowClick",
+      "target": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:openFile",
+      "fingerprint": "22d9976337df70edeab6",
       "categories": [
         "record"
       ]
     },
     {
-      "id": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:FilesPage:table:1",
-      "file": "packages/portal-mojo/src/admin/storage/FilesPage.tsx",
-      "owner": "FilesPage",
-      "launcher": "table",
-      "body": [],
-      "category": "record",
-      "parent": "FilesPage",
-      "target": "packages/portal-mojo/src/admin/storage/FilesPage.tsx:table",
-      "fingerprint": "cec0c7380bfab1455707",
+      "id": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx:pickWorkspaceFile:modal.open:0",
+      "file": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx",
+      "owner": "pickWorkspaceFile",
+      "launcher": "modal.open",
+      "body": [
+        "SourcePicker"
+      ],
+      "category": "action",
+      "parent": "pickWorkspaceFile",
+      "target": null,
+      "fingerprint": "ea3cf3aa8203bf305065",
       "categories": [
-        "record"
+        "action"
       ]
     },
     {
@@ -9520,7 +9524,7 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "950321e5e1519ddccde5",
+      "fingerprint": "2ff5c6550324473341dc",
       "categories": [
         "dependency"
       ]
@@ -9534,7 +9538,7 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "18176e3da37f795622fb",
+      "fingerprint": "950321e5e1519ddccde5",
       "categories": [
         "dependency"
       ]
@@ -9548,7 +9552,7 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "b6d289528dd071c2fe91",
+      "fingerprint": "18176e3da37f795622fb",
       "categories": [
         "dependency"
       ]
@@ -9562,13 +9566,27 @@
       "category": "dependency",
       "parent": "<module>",
       "target": null,
-      "fingerprint": "15683da8a430ec05f1ba",
+      "fingerprint": "b6d289528dd071c2fe91",
       "categories": [
         "dependency"
       ]
     },
     {
       "id": "packages/portal-mojo/src/admin/domains/infrastructure.ts:<module>:import:13",
+      "file": "packages/portal-mojo/src/admin/domains/infrastructure.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "15683da8a430ec05f1ba",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/infrastructure.ts:<module>:import:14",
       "file": "packages/portal-mojo/src/admin/domains/infrastructure.ts",
       "owner": "<module>",
       "launcher": "import",

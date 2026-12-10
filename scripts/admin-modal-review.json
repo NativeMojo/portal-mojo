@@ -749,6 +749,12 @@
       "fingerprint": "5b4fb176e1d71825bdd2",
       "category": "editor",
       "purpose": "RenameTagDialog: rename one group tag; warns it changes the tag on every file in the group and names the count; duplicate-name refusal shown inline; canDismiss locks Escape/backdrop while the rename is pending"
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx:pickWorkspaceFile:modal.open:0",
+      "fingerprint": "ea3cf3aa8203bf305065",
+      "category": "action",
+      "purpose": "Select one completed media file from the current workspace and attach a project-local snapshot after confirmation."
     }
   ],
   "lifecycle": [

@@ -52,8 +52,10 @@ function SourcePicker({ group, signal, close }: {
 
 async function pickWorkspaceFile(group: number, signal?: AbortSignal): Promise<MediaFileRef | null> {
     if (signal?.aborted) return null;
-    const picked = await modal.detail(close => <SourcePicker group={group} signal={signal} close={close} />);
-    return picked as MediaFileRef | null;
+    return modal.open<MediaFileRef | null>(
+        close => <SourcePicker group={group} signal={signal} close={close} />,
+        { size: 'lg', flush: true },
+    );
 }
 
 function positiveId(value: string | null): number | undefined {
