@@ -279,7 +279,8 @@ try {
         const stopped = new Promise(resolve => proc.once('exit', resolve));
         proc.kill();
         await Promise.race([stopped, new Promise(resolve => setTimeout(resolve, 2000))]);
+        if (proc.exitCode === null && proc.signalCode === null) { proc.kill("SIGKILL"); await stopped; }
     }
     await Promise.all([portal.close(), showcase.close(), new Promise(resolve => fixture.close(resolve))]);
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 });
 }
