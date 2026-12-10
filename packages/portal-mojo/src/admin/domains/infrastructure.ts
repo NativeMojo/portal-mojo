@@ -15,16 +15,21 @@ export const DNS_ADMIN_SECTION: AdminSection = {
         { path: 'credentials', label: 'Provider Credentials', searchOnly: true, loadComponent: () => import('../dns/ProviderCredentialsPage').then(namedPage('ProviderCredentialsPage')), permissions: DNS_VIEW_PERMISSIONS },
     ],
 };
+function storagePage(path: string, label: string, loadComponent: NonNullable<AdminSection['routes'][number]['loadComponent']>,
+    permissions: AdminSection['permissions'] = STORAGE_VIEW_PERMS) {
+    return { path, label, loadComponent, permissions };
+}
+
 export const STORAGE_ADMIN_SECTION: AdminSection = {
     id: 'storage', basePath: 'storage', title: 'Storage', icon: 'bi-hdd-stack', navigationGroup: 'storage', permissions: ['sys.view_fileman', 'sys.manage_files', 'sys.manage_aws', 'sys.files', ...SETTINGS_PERMISSIONS],
     routes: [
-        { path: 'buckets', label: 'Buckets', loadComponent: () => import('../storage/BucketsPage').then(namedPage('BucketsPage')), permissions: BUCKET_MANAGE_PERMS },
-        { path: 'backends', label: 'Backends', loadComponent: () => import('../storage/BackendsPage').then(namedPage('BackendsPage')), permissions: STORAGE_VIEW_PERMS },
-        { path: 'files', label: 'Files', loadComponent: () => import('../storage/FilesPage').then(namedPage('FilesPage')), permissions: STORAGE_VIEW_PERMS },
-        { path: 'projects', label: 'Media projects', loadComponent: () => import('../storage/MediaProjectsPage').then(namedPage('MediaProjectsPage')), permissions: STORAGE_VIEW_PERMS },
-        { path: 'tags', label: 'File tags', loadComponent: () => import('../storage/FileTagsPage').then(namedPage('FileTagsPage')), permissions: STORAGE_VIEW_PERMS },
+        storagePage('buckets', 'Buckets', () => import('../storage/BucketsPage').then(namedPage('BucketsPage')), BUCKET_MANAGE_PERMS),
+        storagePage('backends', 'Backends', () => import('../storage/BackendsPage').then(namedPage('BackendsPage'))),
+        storagePage('files', 'Files', () => import('../storage/FilesPage').then(namedPage('FilesPage'))),
+        storagePage('projects', 'Media projects', () => import('../storage/MediaProjectsPage').then(namedPage('MediaProjectsPage'))),
+        storagePage('tags', 'File tags', () => import('../storage/FileTagsPage').then(namedPage('FileTagsPage'))),
         // Media rendering edits three Setting rows, so it carries the Settings page's gate, not the storage one.
-        { path: 'rendering', label: 'Media rendering', loadComponent: () => import('../storage/MediaRenderingPage').then(namedPage('MediaRenderingPage')), permissions: SETTINGS_PERMISSIONS },
+        storagePage('rendering', 'Media rendering', () => import('../storage/MediaRenderingPage').then(namedPage('MediaRenderingPage')), SETTINGS_PERMISSIONS),
     ],
 };
 export const EDGE_ADMIN_SECTION: AdminSection = {
