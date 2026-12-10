@@ -88,7 +88,7 @@ export function mountProjectEditor(host, settings) {
     if(offset!=null)body.append(button("Load more projects",run(()=>list(false))));body.append(create);
   }
   async function open(id){const p=await api("/project/"+id);project=p;files=p.sources||[];base=p.head_revision_id||null;viewed=base;draft=clone(p.head_revision?.manifest||newMediaDraft(p.kind));dirty=false;paint();}
-  async function save(){if(!dirty&&viewed)return viewed;let rev;try{rev=await action("save_revision",{base_revision_id:base,manifest:draft});}catch(e){if(e.status===409)throw new Error("Someone saved a newer revision. Your draft is still here. Reload the latest version before saving again.");throw e;}base=rev.id;viewed=base;dirty=false;project.head_revision_id=base;notice("Revision saved.");return base;}
+  async function save(){if(!dirty&&viewed)return viewed;let rev;try{rev=await action("save_revision",{base_revision_id:base,manifest:draft});}catch(e){if(e.status===409 && [e.message,e.code,e.errorCode,e.detail?.error,e.data?.error].includes("revision_conflict"))throw new Error("Someone saved a newer revision. Your draft is still here. Reload the latest version before saving again.");throw e;}base=rev.id;viewed=base;dirty=false;project.head_revision_id=base;notice("Revision saved.");return base;}
   async function reopen(){await open(project.id);notice("Latest revision loaded.");}
   async function add(s){if(!files.some(f=>f.id===s.id))files.push(s);addMediaSource(draft,s);setDirty();paint();}
   function reorder(array,i,step){if(i+step>=0&&i+step<array.length){[array[i],array[i+step]]=[array[i+step],array[i]];setDirty();paint();}}
@@ -157,7 +157,7 @@ export function mountProjectEditor(host, settings) {
       label("Send this screenshot to the configured AI service for paid processing",agree),command,review);
   }
   function placeExport(r,p){
-    if(!saveExport||!groups.length)return null;
+    if(!saveExport||p.can_write===false||!groups.length)return null;
     const dest=select(groups.map(g=>[g.id,g.name]),p.group_id||groups[0].id);
     const folder=input("text","",{placeholder:"Workspace root"});
     return element("details",{},element("summary",{},"Save exported file to workspace"),label("Workspace",dest),label("Folder",folder),button("Save export to Files",run(async()=>{

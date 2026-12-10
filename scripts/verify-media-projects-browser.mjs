@@ -113,7 +113,7 @@ const fixture = createHTTP(async (req, res) => {
     if (data.add_source) return send(source(project));
     if (data.save_revision) {
         if (forceConflict) { forceConflict = false; revise(project, structuredClone(project.revisions.at(-1).manifest)); }
-        if (project.head_revision_id !== data.save_revision.base_revision_id) return send(null, 409, 'Revision changed');
+        if (project.head_revision_id !== data.save_revision.base_revision_id) return send(null, 409, 'revision_conflict');
         return send(revise(project, data.save_revision.manifest));
     }
     if (data.request_render) {
