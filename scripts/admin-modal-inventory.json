@@ -8577,6 +8577,20 @@
       ]
     },
     {
+      "id": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx:ProjectSession:pickWorkspaceFile:0",
+      "file": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx",
+      "owner": "ProjectSession",
+      "launcher": "pickWorkspaceFile",
+      "body": [],
+      "category": "action",
+      "parent": "ProjectSession",
+      "target": "packages/portal-mojo/src/admin/storage/MediaProjectsPage.tsx:pickWorkspaceFile",
+      "fingerprint": "dd45ad8b56c155b41792",
+      "categories": [
+        "action"
+      ]
+    },
+    {
       "id": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx:rename:modal.open:0",
       "file": "packages/portal-mojo/src/admin/storage/FileTagsPage.tsx",
       "owner": "rename",

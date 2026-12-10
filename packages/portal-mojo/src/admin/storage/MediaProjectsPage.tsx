@@ -91,7 +91,7 @@ function ProjectSession({ projectId, groupId, session, uid }: {
     const groups = directory.data;
     const options = useMemo(() => ({
         ...createMediaEditorTransport(isCurrent),
-        projectId, groupId, groups, isCurrent, pickSource: pickWorkspaceFile,
+        projectId, groupId, groups, isCurrent, pickSource: (group: number, signal?: AbortSignal) => pickWorkspaceFile(group, signal),
     }), [groupId, groups, isCurrent, projectId]);
     if (directory.isPending) return <p role="status">Loading media projects…</p>;
     return <>
