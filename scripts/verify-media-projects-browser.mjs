@@ -78,7 +78,11 @@ const fixture = createHTTP(async (req, res) => {
         if (!id) return send({ revisions: projects.get(Number(searchParams.get('project_id'))).revisions.slice().reverse() });
         return send([...projects.values()].flatMap(project => project.revisions).find(row => row.id === id));
     }
-    if (resource === 'render') return send([...projects.values()].flatMap(project => project.renders).find(row => row.id === id));
+    if (resource === 'render') {
+        const render = [...projects.values()].flatMap(project => project.renders).find(row => row.id === id);
+        if (render?.guideFixture && guideCalls) Object.assign(render, {status:'completed',content_url:media+'/render-content/'+id});
+        return send(render);
+    }
     if (req.method === 'GET') {
         if (id) {
             const project = projects.get(id);
@@ -237,7 +241,9 @@ try {
     await click('Export PNG'); await click('Open finished export'); await seen('Download export');
     assert.equal(workspaceProject.sources.length, 2, 'selecting workspace file must add a source in the copied project');
     const walkthrough = newProject('Screen tour', 'video', 12);
-    source(walkthrough);
+    const still = source(walkthrough);
+    const previous = revise(walkthrough,{version:1,kind:'video',width:320,height:240,layers:[],segments:[{type:'image',source_id:still.id,duration_ms:2000}]});
+    walkthrough.renders.push({id:++counter,revision_id:previous.id,project_id:walkthrough.id,status:'pending',guideFixture:true});
     await evaluate(`location.hash='/storage/projects?project=${walkthrough.id}'`);
     await seen('Screen tour');
     await evaluate("Array.from(document.querySelectorAll('summary')).find(e=>e.textContent==='Explain a screenshot with AI').click()");
@@ -245,13 +251,14 @@ try {
     assert.equal(guideCalls, 0, 'opening the project or omitting consent cannot trigger a paid request');
     await evaluate("Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('configured AI service')).querySelector('input').click()");
     await click('Draft walkthrough'); await seen('Review suggested captions'); await seen('Open the Files tab');
-    assert.equal(walkthrough.revisions.length, 0, 'drafting has no effect on saved revisions');
+    assert.equal(walkthrough.revisions.length, 1, 'drafting has no effect on saved revisions');
+    await seen('Open finished export'); await seen('Review suggested captions');
     await click('Apply to my draft'); await seen('Walkthrough applied');
     await seen('Scene captions and layers');
     assert.equal(await evaluate("[...document.querySelectorAll('summary')].filter(e=>e.textContent==='Open the Files tab').length"), 1);
-    assert.equal(walkthrough.revisions.length, 0, 'reviewing a proposal is separate from saving');
+    assert.equal(walkthrough.revisions.length, 1, 'reviewing a proposal is separate from saving');
     await click('Save revision'); await seen('Revision saved.');
-    assert.equal(walkthrough.revisions[0].manifest.segments[0].source_id, walkthrough.sources[0].id);
+    assert.equal(walkthrough.revisions.at(-1).manifest.segments[0].source_id, walkthrough.sources[0].id);
     await evaluate(`window.__mojo.setTokens(${quoted(seed(8))});location.hash='/storage/projects?project=${workspaceProject.id}'`);
     await seen('You can view and download this project.');
     assert(!await evaluate(`Boolean(${button('Save revision')})`), 'guest cannot save a revision');

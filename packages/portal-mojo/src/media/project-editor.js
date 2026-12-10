@@ -58,7 +58,7 @@ export function mountProjectEditor(host, settings) {
   const post=(path,data)=>api(path,{method:"POST",data});
   const action=(key,data)=>post("/project/"+project.id,{[key]:data});
   const notice=msg=>{if(active())status.textContent=msg;};
-  function run(fn){return async()=>{if(!active()||busy)return;busy=true;work.disabled=true;notice("");try{await fn();}catch(e){if(active())notice(e.status===409?"Someone saved a newer revision. Your draft is still here. Reload the latest version before saving again.":e.message||"Could not complete this action.");}finally{busy=false;if(active())work.disabled=false;}};}
+  function run(fn){return async()=>{if(!active()||busy)return;busy=true;work.disabled=true;notice("");try{await fn();}catch(e){if(active())notice(e.message||"Could not complete this action.");}finally{busy=false;if(active())work.disabled=false;}};}
   function clearPreview(){serial++;for(const url of objectURLs)URL.revokeObjectURL(url);objectURLs.clear();clearTimeout(timer);timer=null;}
   function resetView(){clearPreview();body.replaceChildren();}
   function setDirty(){dirty=true;notice("Unsaved changes");}
@@ -88,7 +88,7 @@ export function mountProjectEditor(host, settings) {
     if(offset!=null)body.append(button("Load more projects",run(()=>list(false))));body.append(create);
   }
   async function open(id){const p=await api("/project/"+id);project=p;files=p.sources||[];base=p.head_revision_id||null;viewed=base;draft=clone(p.head_revision?.manifest||newMediaDraft(p.kind));dirty=false;paint();}
-  async function save(){if(!dirty&&viewed)return viewed;const rev=await action("save_revision",{base_revision_id:base,manifest:draft});base=rev.id;viewed=base;dirty=false;project.head_revision_id=base;notice("Revision saved.");return base;}
+  async function save(){if(!dirty&&viewed)return viewed;let rev;try{rev=await action("save_revision",{base_revision_id:base,manifest:draft});}catch(e){if(e.status===409)throw new Error("Someone saved a newer revision. Your draft is still here. Reload the latest version before saving again.");throw e;}base=rev.id;viewed=base;dirty=false;project.head_revision_id=base;notice("Revision saved.");return base;}
   async function reopen(){await open(project.id);notice("Latest revision loaded.");}
   async function add(s){if(!files.some(f=>f.id===s.id))files.push(s);addMediaSource(draft,s);setDirty();paint();}
   function reorder(array,i,step){if(i+step>=0&&i+step<array.length){[array[i],array[i+step]]=[array[i+step],array[i]];setDirty();paint();}}
@@ -117,7 +117,7 @@ export function mountProjectEditor(host, settings) {
     const r=(project.renders||[]).find(r=>Number(r.revision_id)===Number(viewed));if(!r){out.textContent="Export this revision to preview the finished media.";return stage;}
     const done=!!r.content_url;
     out.append(done?button("Open finished export",run(()=>showOutput(r,out))):element("span",{},r.status==="failed"?"Export failed. Check the sources and try again.":"Rendering this revision…"));
-    if(!done&&r.status!=="failed"){const watch=async()=>{if(!active()||!project||!out.isConnected)return;try{const latest=await api("/render/"+r.id);if(!out.isConnected)return;Object.assign(r,latest);if(r.content_url||r.status==="failed"){paint();return;}timer=setTimeout(watch,2000);}catch(e){notice(e.message);}};timer=setTimeout(watch,1500);}
+    if(!done&&r.status!=="failed"){const watch=async()=>{if(!active()||!project||!out.isConnected)return;try{const latest=await api("/render/"+r.id);if(!out.isConnected)return;Object.assign(r,latest);if(r.content_url||r.status==="failed"){stage.replaceWith(exportView());return;}timer=setTimeout(watch,2000);}catch(e){notice(e.message);}};timer=setTimeout(watch,1500);}
     if(done)stage.append(...[placeExport(r,project)].filter(Boolean));return stage;}
   function generationTools(p){
     if(!generateSource||p.can_write===false)return null;
