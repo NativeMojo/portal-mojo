@@ -99,8 +99,8 @@ export function mountProjectEditor(host, settings) {
     if(node.type!=="image")props.push(fieldText("Color",node.color||"#ffffff",v=>node.color=v));
     if(draft.kind==="video")props.push(fieldNumber("Show from (ms)",node.start_ms||0,v=>node.start_ms=v,0,120000),fieldNumber("Hide at (ms)",node.end_ms??"",v=>node.end_ms=v,1,120000));
     return element("details",{},element("summary",{},node.type==="text"?node.text:node.type==="rect"?"Highlight":"Image layer"),element("div",{className:"mp-fields"},props),node.type==="image"?cropBox(node):null,button("Move up",()=>reorder(layers,i,-1)),button("Move down",()=>reorder(layers,i,1)),button("Remove layer",()=>remove(layers,i)));}
-  function overlays(layers){const next=(type)=>{layers.push(type==="text"?{type,text:"Your headline",x:8,y:8,font_size:32,color:"#ffffff"}:{type:"rect",x:0,y:0,width:Math.min(160,draft.width),height:Math.min(80,draft.height),color:"#ffbc34",stroke_width:3});setDirty();paint();};
-    return element("section",{},element("h3",{},"Captions and layers"),layers.map((n,i)=>overlayControls(layers,n,i)),button("Add caption",()=>next("text")),button("Highlight a feature",()=>next("rect")));}
+  function overlays(layers,heading="Captions and layers"){const next=(type)=>{layers.push(type==="text"?{type,text:"Your headline",x:8,y:8,font_size:32,color:"#ffffff"}:{type:"rect",x:0,y:0,width:Math.min(160,draft.width),height:Math.min(80,draft.height),color:"#ffbc34",stroke_width:3});setDirty();paint();};
+    return element("section",{},element("h3",{},heading),layers.map((n,i)=>overlayControls(layers,n,i)),button("Add caption",()=>next("text")),button("Highlight a feature",()=>next("rect")));}
   function cropBox(n){
     const b=element("details",{},element("summary",{},"Crop source"));
     let c=n.crop||{x:0,y:0,width:Math.min(320,draft.width),height:Math.min(200,draft.height)};
@@ -111,7 +111,7 @@ export function mountProjectEditor(host, settings) {
     const fit=select([["contain","Fit entire frame"],["cover","Fill frame"]],s.fit||"contain");fit.onchange=()=>{s.fit=fit.value;setDirty();};
     return element("details",{open:"open"},element("summary",{},`${i+1}. ${files.find(f=>f.id===s.source_id)?.name||s.type}`),
       element("div",{className:"mp-fields"},fieldNumber("Duration (s)",s.duration_ms/1000,v=>s.duration_ms=Math.round(v*1000),0.1,120,0.1),s.type==="video"?fieldNumber("Start in clip (s)",(s.start_ms||0)/1000,v=>s.start_ms=Math.round(v*1000),0,600,0.1):null,label("Framing",fit),s.type==="video"?flag("Mute original audio",s.mute,v=>s.mute=v):null),
-      cropBox(s),button("Move earlier",()=>reorder(seq,i,-1)),button("Move later",()=>reorder(seq,i,1)),button("Remove scene",()=>remove(seq,i)));}));}
+      cropBox(s),overlays(s.layers||(s.layers=[]),"Scene captions and layers"),button("Move earlier",()=>reorder(seq,i,-1)),button("Move later",()=>reorder(seq,i,1)),button("Remove scene",()=>remove(seq,i)));}));}
   async function showOutput(r, node){const tick=serial;if(!r.content_url||!readContent)return;const blob=await readContent(r.content_url,signal);check();if(tick!==serial)return;const url=URL.createObjectURL(blob);objectURLs.add(url);const media=project.kind==="video"?element("video",{controls:true,src:url,preload:"metadata"}):element("img",{alt:project.name,src:url});node.replaceChildren(media,element("a",{href:url,download:project.name+(project.kind==="video"?".mp4":".png")},"Download export"));}
   function exportView(){const out=element("div",{className:"mp-preview"}), stage=element("section",{},element("h3",{},"Export preview"),out);
     const r=(project.renders||[]).find(r=>Number(r.revision_id)===Number(viewed));if(!r){out.textContent="Export this revision to preview the finished media.";return stage;}
@@ -134,6 +134,28 @@ export function mountProjectEditor(host, settings) {
         await add(result);notice("Generated media added to your draft.");
       })));
   }
+  function walkthroughTools(p){
+    if(!p.can_draft_walkthrough||p.kind!=="video"||p.can_write===false)return null;
+    const sources=files.filter(f=>["image/png","image/jpeg","image/webp"].includes(f.content_type));
+    if(!sources.length)return element("p",{},"Add a screenshot to draft an editable walkthrough.");
+    const source=select(sources.map(f=>[f.id,titleOf(f)]),sources[0].id),agree=input("checkbox","");
+    const review=element("div",{className:"mp-guide-review","aria-live":"polite"});
+    const command=button("Draft walkthrough",run(async()=>{
+      if(!agree.checked)throw new Error("Choose to send the selected screenshot to the configured AI service first.");
+      review.replaceChildren();
+      const id=Number(source.value);
+      const result=await post("/walkthrough/"+p.id,{source_id:id,request_id:crypto.randomUUID(),consent:"screenshot-walkthrough-v1"});
+      if(result.project_id!==p.id||result.source_id!==id||result.manifest?.kind!=="video"||!result.manifest.segments?.length)throw new Error("The walkthrough draft could not be opened.");
+      const proposal=result.manifest;
+      const lines=[...proposal.segments.flatMap(scene=>scene.layers||[]),...(proposal.layers||[])].filter(l=>l.type==="text").map(l=>element("li",{},l.text));
+      review.append(element("h4",{},"Review suggested captions"),element("ol",{},lines),
+        element("p",{},"Applying replaces the scenes and layers in your current draft. Your saved revisions are kept."),
+        button("Apply to my draft",()=>{draft=clone(proposal);setDirty();paint();notice("Walkthrough applied to your draft. Review the scenes, then save a revision.");}),
+        button("Discard suggestion",()=>{review.replaceChildren();notice("Suggestion discarded.");}));
+    }));
+    return element("details",{},element("summary",{},"Explain a screenshot with AI"),label("Original screenshot",source),
+      label("Send this screenshot to the configured AI service for paid processing",agree),command,review);
+  }
   function placeExport(r,p){
     if(!saveExport||!groups.length)return null;
     const dest=select(groups.map(g=>[g.id,g.name]),p.group_id||groups[0].id);
@@ -145,7 +167,7 @@ export function mountProjectEditor(host, settings) {
   function paint(){
     resetView();const p=project,group=p.group_id,heading=element("h2",{},p.name);const tools=element("div",{className:"mp-actions"});
     tools.append(button("All projects",run(async()=>{if(dirty&&!confirm("Discard unsaved changes?"))return;scope=group;search="";await list();})),button("Save revision",run(async()=>{await save();paint();})),button("Export "+(p.kind==="image"?"PNG":"MP4"),run(async()=>{const rid=await save();const r=await action("request_render",{revision_id:rid,preset:p.kind==="image"?"image_png_v1":"video_mp4_v1"});p.renders=[r,...(p.renders||[]).filter(o=>o.id!==r.id)];paint();})));
-    const picker=input("file","",{accept:p.kind==="image"?"image/png,image/jpeg,image/webp":"image/png,image/jpeg,image/webp,video/mp4,audio/*"});
+    const picker=input("file","",{accept:p.kind==="image"?"image/png,image/jpeg,image/webp":"image/png,image/jpeg,image/webp,video/mp4,video/webm,video/quicktime,audio/wav,audio/mpeg,audio/mp4,audio/aac,audio/flac,audio/ogg,audio/webm"});
     picker.onchange=run(async()=>{if(picker.files[0])await add(await uploadSource(p.id,picker.files[0],signal));});
     const sourceList=element("div",{className:"mp-sources"},element("h3",{},"Sources"),element("p",{},group?"Selected files are available to members of this workspace.":"Sources stay in your private project."),uploadSource?label("Add a local file",picker):null);
     if(workflow!=="image" && p.kind==="video")sourceList.append(element("p",{},{
@@ -165,6 +187,7 @@ export function mountProjectEditor(host, settings) {
     if(p.can_delete)details.append(button("Delete project…",run(async()=>{if(!confirm("Delete this project, all of its revisions, and its saved sources and exports? Other workspace copies are kept."))return;await action("delete",true);await list();notice("Project deleted.");})));
     if(groups.length){const dest=select(groups.map(g=>[g.id,g.name]),groups[0].id);details.append(label("Destination workspace",dest),element("p",{},"The copy includes this revision’s sources and edits. Your private chat stays private."),button("Save a workspace copy",run(async()=>{const rid=await save();const cp=await action("copy_revision",{revision_id:rid,group_id:Number(dest.value),name:p.name});scope=cp.group_id;await open(cp.id);notice("Workspace copy saved.");})));}
     body.append(heading,element("p",{className:"mp-byline"},group?"Workspace project":"Private project"," · ",p.kind==="image"?"Image":"Video"),tools,exportView(),sourceList,p.kind==="video"?timeline():element("span",{}),overlays(draft.layers||(draft.layers=[])),details);
+    const guide=walkthroughTools(p);if(guide)body.append(guide);
     const gen=generationTools(p);if(gen)body.append(gen);
     if(draft.narration){body.append(element("p",{},"Narration from "+(files.find(f=>f.id===draft.narration.source_id)?.name||"audio"),p.can_write===false?null:button("Remove narration",()=>{delete draft.narration;setDirty();paint();})));}
     if(p.can_write===false){
@@ -174,7 +197,7 @@ export function mountProjectEditor(host, settings) {
     }
   }
   async function start(){if(settings.projectId)return open(settings.projectId);
-    if(settings.initialFile){const f=settings.initialFile;const p=await post("/project",{name:titleOf(f),kind:(f.content_type||"").startsWith("video/")?"video":"image",group_id:scope});await open(p.id);await add(await action("add_source",{file_id:f.id}));await save();return reopen();}
+    if(settings.initialFile){const f=settings.initialFile;const p=await post("/project",{name:titleOf(f),kind:(f.content_type||"").startsWith("video/")?"video":"image",group_id:scope});await open(p.id);try{await add(await action("add_source",{file_id:f.id}));}catch(e){if(active()&&[400,404,413,415,422].includes(e.status)){await action("delete",true);await list();}throw e;}await save();return reopen();}
     return list();}
   const ready=run(start)();
   return {ready,destroy(){closed=true;controller.abort();clearPreview();root.remove();},hasChanges:()=>dirty};

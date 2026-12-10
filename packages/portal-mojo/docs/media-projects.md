@@ -62,3 +62,5 @@ The Showcase demo uses in-memory project records and a fixture PNG, with a
 visible label explaining the difference. Its video workflows exercise draft
 editing and version history. A connected django-mojo render worker is required
 to make a real MP4.
+
+For a writable video project, **Explain a screenshot with AI** appears when the server advertises `can_draft_walkthrough`. The user chooses an existing screenshot and explicitly consents to paid processing. The editor shows suggested captions before applying anything. Applying replaces the local draft scenes and layers. Saving a revision and exporting the video are separate actions. Manual captions and highlights work without a provider.

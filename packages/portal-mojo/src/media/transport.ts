@@ -3,7 +3,7 @@ import { mojoCall, mojoReadBlob } from '../client/client';
 import type { MediaEditorTransport, MediaSource } from './types';
 
 const BASE = '/api/fileman/media';
-const ACTION_PATH = /^\/api\/fileman\/media\/(?:project(?:\/[1-9]\d*)?|revision(?:\/[1-9]\d*)?|render\/[1-9]\d*)$/;
+const ACTION_PATH = /^\/api\/fileman\/media\/(?:project(?:\/[1-9]\d*)?|revision(?:\/[1-9]\d*)?|(?:render|walkthrough)\/[1-9]\d*)$/;
 const CONTENT_PATH = /^\/api\/fileman\/media\/(?:source|render)-content\/[1-9]\d*(?:\?download=1)?$/;
 
 /** Captures the current signed-in session. Recreate when your host changes actor. */

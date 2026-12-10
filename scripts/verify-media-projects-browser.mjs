@@ -21,6 +21,7 @@ const projects = new Map();
 let counter = 50;
 let forceConflict = false;
 let uploads = 0;
+let guideCalls = 0;
 let binaryReads = 0;
 
 const newProject = (name, kind, group_id = null) => {
@@ -30,7 +31,7 @@ const newProject = (name, kind, group_id = null) => {
     return item;
 };
 const summary = (project, uid) => ({
-    ...project, can_write: uid === 7, head_revision: project.revisions.at(-1) ?? null,
+    ...project, can_draft_walkthrough: uid === 7 && project.kind === "video", can_write: uid === 7, head_revision: project.revisions.at(-1) ?? null,
 });
 function revise(project, manifest) {
     const revision = { id: ++counter, project_id: project.id, number: project.revisions.length + 1, manifest };
@@ -97,6 +98,14 @@ const fixture = createHTTP(async (req, res) => {
     }
     const data = JSON.parse(body);
     if (!id) return send(summary(newProject(data.name, data.kind, data.group_id), uid));
+    if (resource === 'walkthrough') {
+        assert.equal(data.consent, 'screenshot-walkthrough-v1');
+        assert(project.sources.some(row => row.id === data.source_id));
+        guideCalls++;
+        return send({project_id: id, source_id: data.source_id, manifest: {version: 1, kind: 'video',
+            width: 320, height: 240, segments: [{type: 'image', source_id: data.source_id, duration_ms: 3000,
+            layers: [{type: 'text', x: 8, y: 8, text: 'Open the Files tab'}]}]}});
+    }
     if (data.add_source) return send(source(project));
     if (data.save_revision) {
         if (forceConflict) { forceConflict = false; revise(project, structuredClone(project.revisions.at(-1).manifest)); }
@@ -227,6 +236,22 @@ try {
     await eventually("!document.querySelector('dialog[open]')", 'Picking a valid workspace file should close its dialog');
     await click('Export PNG'); await click('Open finished export'); await seen('Download export');
     assert.equal(workspaceProject.sources.length, 2, 'selecting workspace file must add a source in the copied project');
+    const walkthrough = newProject('Screen tour', 'video', 12);
+    source(walkthrough);
+    await evaluate(`location.hash='/storage/projects?project=${walkthrough.id}'`);
+    await seen('Screen tour');
+    await evaluate("Array.from(document.querySelectorAll('summary')).find(e=>e.textContent==='Explain a screenshot with AI').click()");
+    await click('Draft walkthrough'); await seen('Choose to send');
+    assert.equal(guideCalls, 0, 'opening the project or omitting consent cannot trigger a paid request');
+    await evaluate("Array.from(document.querySelectorAll('label')).find(e=>e.textContent.includes('configured AI service')).querySelector('input').click()");
+    await click('Draft walkthrough'); await seen('Review suggested captions'); await seen('Open the Files tab');
+    assert.equal(walkthrough.revisions.length, 0, 'drafting has no effect on saved revisions');
+    await click('Apply to my draft'); await seen('Walkthrough applied');
+    await seen('Scene captions and layers');
+    assert.equal(await evaluate("[...document.querySelectorAll('summary')].filter(e=>e.textContent==='Open the Files tab').length"), 1);
+    assert.equal(walkthrough.revisions.length, 0, 'reviewing a proposal is separate from saving');
+    await click('Save revision'); await seen('Revision saved.');
+    assert.equal(walkthrough.revisions[0].manifest.segments[0].source_id, walkthrough.sources[0].id);
     await evaluate(`window.__mojo.setTokens(${quoted(seed(8))});location.hash='/storage/projects?project=${workspaceProject.id}'`);
     await seen('You can view and download this project.');
     assert(!await evaluate(`Boolean(${button('Save revision')})`), 'guest cannot save a revision');

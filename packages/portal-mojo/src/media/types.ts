@@ -32,6 +32,7 @@ export interface MediaProject {
     head_revision_id: number | null;
     can_write: boolean;
     can_delete?: boolean;
+    can_draft_walkthrough?: boolean;
 }
 
 export interface MediaRender {
