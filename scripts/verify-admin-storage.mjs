@@ -31,9 +31,9 @@ try {
     const section = admin.STORAGE_ADMIN_SECTION;
     assert.equal(section.id, 'storage');
     assert.equal(section.navigationGroup, 'storage');
-    assert.deepEqual(section.routes.map((route) => route.path), ['buckets', 'backends', 'files', 'tags', 'rendering']);
+    assert.deepEqual(section.routes.map((route) => route.path), ['buckets', 'backends', 'files', 'projects', 'tags', 'rendering']);
     // #7729: Media rendering edits Setting rows, so it carries the Settings page's gate and widens the section audience.
-    assert.deepEqual(section.routes.map((route) => route.permissions), [models.BUCKET_MANAGE_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, ['sys.manage_settings', 'sys.groups']]);
+    assert.deepEqual(section.routes.map((route) => route.permissions), [models.BUCKET_MANAGE_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, models.STORAGE_VIEW_PERMS, ['sys.manage_settings', 'sys.groups']]);
     assert.deepEqual(section.permissions, ['sys.view_fileman', 'sys.manage_files', 'sys.manage_aws', 'sys.files', 'sys.manage_settings', 'sys.groups']);
     assert(admin.ADMIN_SECTIONS.includes(section));
     assert(!section.routes.some((route) => route.path.includes(':id')));
@@ -42,9 +42,9 @@ try {
     const visible = (permissions) => section.routes.filter((route) => me.hasPermission({ id: 1, permissions }, section.permissions, null)
         && me.hasPermission({ id: 1, permissions }, route.permissions, null)).map((route) => route.path);
     assert.deepEqual(visible({ manage_aws: true }), ['buckets']);
-    assert.deepEqual(visible({ manage_files: true }), ['backends', 'files', 'tags']);
-    assert.deepEqual(visible({ files: true }), ['buckets', 'backends', 'files', 'tags']);
-    assert.deepEqual(visible({ view_fileman: true }), ['backends', 'files', 'tags']);
+    assert.deepEqual(visible({ manage_files: true }), ['backends', 'files', 'projects', 'tags']);
+    assert.deepEqual(visible({ files: true }), ['buckets', 'backends', 'files', 'projects', 'tags']);
+    assert.deepEqual(visible({ view_fileman: true }), ['backends', 'files', 'projects', 'tags']);
     assert.deepEqual(visible({ manage_settings: true }), ['rendering']);
     assert.deepEqual(visible({ groups: true }), ['rendering']);
     assert.equal(me.hasPermission({ id: 1, permissions: {} }, section.permissions, { permissions: { files: true, manage_aws: true } }), false);
