@@ -43,7 +43,7 @@ try {
     assert.equal(manifest.publishConfig?.access, 'public');
     assert.equal(manifest.publishConfig?.registry, 'https://registry.npmjs.org/');
     assert.equal(manifest.peerDependencies?.['react-dom'], '^19');
-    assert.deepEqual(Object.keys(manifest.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './personas', './styles.css', './ui', './ui/shell']);
+    assert.deepEqual(Object.keys(manifest.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './media', './media.css', './media/editor', './personas', './styles.css', './ui', './ui/shell']);
     assert.equal(manifest.peerDependenciesMeta?.['maplibre-gl']?.optional, true);
     await verifyStyles(manifest);
     // The rules must also reject what they promise to (#5921 review 67137).
@@ -61,6 +61,8 @@ try {
     }
     assert.equal(client.mockRouteEntries, undefined, 'mockRouteEntries is internal to the mock and must not be exported');
     for (const name of ['AttachmentQueue', 'RecordFeed', 'showSecretDialog', 'SecretBox']) assert(ui[name] !== undefined, `portal-mojo/ui must export ${name}`);
+    const media = await server.ssrLoadModule('/packages/portal-mojo/src/media/index.ts');
+    for (const name of ['MediaProjects', 'createMediaEditorTransport', 'mountProjectEditor']) assert.equal(typeof media[name], 'function');
     const customer = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/index.ts');
     const customerLauncher = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/launcher.ts');
     assert.equal(customer.CustomerAssistantLauncher, customerLauncher.CustomerAssistantLauncher);

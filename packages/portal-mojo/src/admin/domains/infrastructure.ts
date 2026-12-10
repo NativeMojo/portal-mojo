@@ -21,6 +21,7 @@ export const STORAGE_ADMIN_SECTION: AdminSection = {
         { path: 'buckets', label: 'Buckets', loadComponent: () => import('../storage/BucketsPage').then(namedPage('BucketsPage')), permissions: BUCKET_MANAGE_PERMS },
         { path: 'backends', label: 'Backends', loadComponent: () => import('../storage/BackendsPage').then(namedPage('BackendsPage')), permissions: STORAGE_VIEW_PERMS },
         { path: 'files', label: 'Files', loadComponent: () => import('../storage/FilesPage').then(namedPage('FilesPage')), permissions: STORAGE_VIEW_PERMS },
+        { path: 'projects', label: 'Media projects', loadComponent: () => import('../storage/MediaProjectsPage').then(namedPage('MediaProjectsPage')), permissions: STORAGE_VIEW_PERMS },
         { path: 'tags', label: 'File tags', loadComponent: () => import('../storage/FileTagsPage').then(namedPage('FileTagsPage')), permissions: STORAGE_VIEW_PERMS },
         // Media rendering edits three Setting rows, so it carries the Settings page's gate, not the storage one.
         { path: 'rendering', label: 'Media rendering', loadComponent: () => import('../storage/MediaRenderingPage').then(namedPage('MediaRenderingPage')), permissions: SETTINGS_PERMISSIONS },

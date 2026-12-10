@@ -124,6 +124,7 @@ const FormWizardDemo = lazyDemo(() => import('./demos-form-wizard'), 'FormWizard
 const TabsDemo = lazyDemo(() => import('./demos-form-wizard'), 'TabsDemo');
 const LocationAddressDemo = lazyDemo(() => import('./demos-location-address'), 'LocationAddressDemo');
 const FileUploadDemo = lazyDemo(() => import('./demos-file-upload'), 'FileUploadDemo');
+const MediaProjectsDemo = lazyDemo(() => import('./demos-media-projects'), 'MediaProjectsDemo');
 const ImageEditorDemo = lazyDemo(() => import('./demos-image-editor'), 'ImageEditorDemo');
 const PersonasDemo = lazyDemo(() => import('./demos-personas'), 'PersonasDemo');
 
@@ -248,6 +249,11 @@ const GROUPS: DemoGroup[] = [
                 key: 'image-editor', title: 'Image editor', icon: 'bi-crop',
                 blurb: 'Full-resolution transform, source-pixel crop, and deterministic filter composition with bounded history, explicit PNG Blob results, and an awaitable modal.',
                 render: () => <ImageEditorDemo />,
+            },
+            {
+                key: 'media-projects', title: 'Media projects', icon: 'bi-film',
+                blurb: 'Compose image and video projects, save revisions, and copy a project to a workspace.',
+                render: () => <MediaProjectsDemo />,
             },
             {
                 key: 'file-upload', title: 'File upload', icon: 'bi-cloud-arrow-up',

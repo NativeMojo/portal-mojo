@@ -90,6 +90,8 @@ export interface FetchOpts {
     params?: Params;
     method?: 'GET' | 'POST' | 'DELETE';
     body?: Record<string, unknown>;
+    /** An alternative to a JSON body; the browser supplies the multipart boundary. */
+    form?: FormData;
     /** Cancels the selected transport request. */
     signal?: AbortSignal;
     /** Optional final validity check after auth refresh and immediately before sending. */
@@ -146,33 +148,37 @@ export function installAuthHooks(hooks: AuthHooks | null): void {
     authHooks = hooks;
 }
 
+function requestHeaders(opts: Pick<FetchOpts, 'beforeSend' | 'signal'>): Record<string, string> {
+    opts.signal?.throwIfAborted();
+    opts.beforeSend?.();
+    const headers: Record<string, string> = { [DUID_HEADER]: getDuid() };
+    const bearer = authHooks?.authHeader();
+    if (bearer) headers.Authorization = bearer;
+    return headers;
+}
+
 async function transport(path: string, opts: FetchOpts): Promise<Envelope> {
     if (opts.idempotencyKey !== undefined && (typeof opts.idempotencyKey !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(opts.idempotencyKey))) {
         throw new TypeError('idempotencyKey must contain 1–128 safe receipt characters');
     }
-    // Gate BEFORE headers are built: after a mid-gate token refresh the fresh
-    // Authorization value is picked up below by construction (web-mojo had to
-    // re-stamp a snapshotted header here).
+    if (opts.form && opts.body) throw new TypeError('Choose one request body format');
+    // Refresh before the final session guard and bearer capture.
     if (authHooks) await authHooks.preRequest(path);
-    opts.beforeSend?.();
-
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        [DUID_HEADER]: getDuid(),
-    };
-    const bearer = authHooks?.authHeader();
-    if (bearer) headers['Authorization'] = bearer;
+    const headers = requestHeaders(opts);
+    if (!opts.form) headers['Content-Type'] = 'application/json';
     if (opts.idempotencyKey !== undefined) headers['Idempotency-Key'] = opts.idempotencyKey;
 
     if (usingMockTransport()) {
+        if (opts.form) throw new Error('Multipart calls require a connected backend');
         const { mockFetch } = await loadMockModule();
         return (await mockFetch(path, { ...opts, headers })) as Envelope;
     }
     const res = await fetch(`${apiOrigin()}${path}${buildQuery(opts.params ?? {})}`, {
         method: opts.method ?? 'GET',
         headers,
-        body: opts.body ? JSON.stringify(opts.body) : undefined,
+        body: opts.form ?? (opts.body ? JSON.stringify(opts.body) : undefined),
         signal: opts.signal,
+        ...(opts.form ? { redirect: 'error' as const } : {}),
     });
     if (!res.ok) {
         // django-mojo sends its envelope on error responses too — surface the
@@ -191,6 +197,18 @@ async function transport(path: string, opts: FetchOpts): Promise<Envelope> {
         throw new MojoError(detail, res.status, errorCode, data);
     }
     return (await res.json()) as Envelope;
+}
+
+/** Read binary bytes through the same auth gate as JSON. Paths are backend-relative. */
+export async function mojoReadBlob(path: string, opts: Pick<FetchOpts, 'beforeSend' | 'signal'> = {}): Promise<Blob> {
+    if (!path.startsWith('/api/') || /[\\#]/.test(path)) throw new TypeError('Invalid binary API path');
+    if (usingMockTransport()) throw new Error('Binary calls require a connected backend');
+    // Refresh before the final session guard and bearer capture.
+    if (authHooks) await authHooks.preRequest(path);
+    const headers = requestHeaders(opts);
+    const response = await fetch(`${apiOrigin()}${path}`, { headers, signal: opts.signal, redirect: 'error', cache: 'no-store' });
+    if (!response.ok) throw new MojoError(`Media unavailable (HTTP ${response.status})`, response.status);
+    return response.blob();
 }
 
 /** The single envelope-unwrap boundary. */

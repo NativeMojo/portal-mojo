@@ -30,6 +30,7 @@ additional exports are required.
 | `portal-mojo/charts` | Dependency-free SVG charts: `SeriesChart` (line/bar/area, stacked bars, legend toggle, crosshair tooltip) and `MetricsChart` (granularity/range/type control bar for `/api/metrics/fetch`). |
 | `portal-mojo/admin/core` | Side-effect-light Admin contracts and host: `AdminSection`, the discriminated `AdminRoute` XOR, `adminSectionRoutes`, `adminSectionsMenu`, and `AdminLazyPage`. |
 | `portal-mojo/admin/registry` | Stable, narrow built-in `ADMIN_SECTIONS` roster for first-party hosts, without broad page barrels. It installs the optional Email→DNS adapter synchronously so communications routes work before DNS navigation. |
+| `portal-mojo/media` | React Media Projects and authenticated transport. The same browser-native editor is available at `portal-mojo/media/editor` with `portal-mojo/media.css`. See [Media Projects](docs/media-projects.md). |
 | `portal-mojo/assistant` | Customer profile Assistant launcher and public scope/protocol types. See [Customer Assistant](docs/customer-assistant.md). |
 | `portal-mojo/assistant/launcher` | Lightweight customer launcher over the existing RightPanel provider; panel loads on open, with no admin controls. |
 | `portal-mojo/admin/assistant/launcher` | Stable, narrow shell launcher boundary without the Assistant page/data barrel. |

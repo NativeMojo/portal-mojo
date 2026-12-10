@@ -46,6 +46,9 @@
         "./styles.css": "./src/styles/index.css",
         "./maps": "./src/maps/index.ts",
         "./maps.css": "./src/maps/maps.css",
+        "./media": "./src/media/index.ts",
+        "./media/editor": "./src/media/project-editor.js",
+        "./media.css": "./src/media/project-editor.css",
         "./assistant": "./src/assistant/index.ts",
         "./assistant/launcher": "./src/assistant/launcher.ts"
     },

@@ -123,7 +123,8 @@
         "verify:admin-assistant-pages": "node scripts/verify-admin-assistant-pages.mjs",
         "verify:maplibre": "node scripts/verify-maplibre.mjs",
         "verify:customer-assistant": "node scripts/verify-customer-assistant.mjs && node scripts/verify-customer-assistant-mounted.mjs",
-        "verify:customer-assistant-browser": "node scripts/verify-customer-assistant-browser.mjs"
+        "verify:customer-assistant-browser": "node scripts/verify-customer-assistant-browser.mjs",
+        "verify:media-projects-browser": "node scripts/verify-media-projects-browser.mjs"
     },
     "devDependencies": {
         "jsdom": "^26.1.0"

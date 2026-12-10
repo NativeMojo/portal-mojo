@@ -93,7 +93,9 @@ try {
     // grow: 658 files / 6,777,946 bytes (npm pack --dry-run, after review
     // 242344's fixes). No generated or dependency payload. Lead-accepted cap
     // 6.815 MB (Rick, 2026-12-04): 37,054 bytes (0.547%) of headroom.
-    assert.ok(artifact.unpackedSize <= 6_815_000, `unpacked package exceeds 6.815 MB budget (${artifact.unpackedSize})`);
+    // Media Projects adds the native editor, React adapter, and package documentation.
+    // The separate eager-runtime cap remains unchanged.
+    assert.ok(artifact.unpackedSize <= 6_910_000, `unpacked package exceeds 6.910 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
@@ -104,6 +106,7 @@ try {
         'package.json', 'README.md', 'LICENSE',
         'src/client/index.ts', 'src/client/runtime.ts',
         'src/assistant/index.ts', 'src/assistant/launcher.ts', 'src/assistant/CustomerAssistantPanel.tsx', 'docs/customer-assistant.md',
+        'src/media/index.ts', 'src/media/MediaProjects.tsx', 'src/media/project-editor.js', 'src/media/project-editor.d.ts', 'src/media/project-editor.css', 'docs/media-projects.md',
         'src/ui/index.ts', 'src/ui/shell.ts',
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
@@ -169,6 +172,10 @@ try {
     await writeFile(join(consumerDir, 'index.html'), '<div id="app"></div><script type="module" src="/src/main.ts"></script>\n');
     await writeFile(join(consumerDir, 'src/main.ts'), [
         "import './app.css';",
+        "import 'portal-mojo/media.css';",
+        "import { MediaProjects, createMediaEditorTransport, type MediaEditorOptions } from 'portal-mojo/media';",
+        "import { mountProjectEditor } from 'portal-mojo/media/editor';",
+        "const fixture: MediaEditorOptions = { request: async () => ({ projects: [], next_offset: null }), readContent: async () => new Blob() };",
         "import { initAuth } from 'portal-mojo/client';",
         "import { usingMockTransport } from 'portal-mojo/client/runtime';",
         "import { Badge } from 'portal-mojo/ui';",
@@ -190,7 +197,7 @@ try {
         "import { CustomerAssistantLauncher as CustomerLauncher } from 'portal-mojo/assistant/launcher';",
         "const customerProps: CustomerAssistantLauncherProps = { ownerId: 7, profile: 'kiosk_customer', groupId: 1, scopeStatus: 'ready', context: { type: 'kiosk', kiosk: 123 } };",
         "const routes: AdminRoute[] = USERS_ADMIN_SECTION.routes;",
-        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal].length);",
+        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal].length + [MediaProjects, createMediaEditorTransport, mountProjectEditor, fixture].length);",
         '',
     ].join('\n'));
 
@@ -201,7 +208,7 @@ try {
     const installed = JSON.parse(await readFile(join(consumerDir, 'node_modules/portal-mojo/package.json'), 'utf8'));
     assert.equal(installed.private, undefined, 'installed package must not be private');
     assert.equal(installed.license, 'Apache-2.0', 'installed package must declare Apache-2.0');
-    assert.deepEqual(Object.keys(installed.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './personas', './styles.css', './ui', './ui/shell']);
+    assert.deepEqual(Object.keys(installed.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './media', './media.css', './media/editor', './personas', './styles.css', './ui', './ui/shell']);
     // The installed stylesheets meet the same contract as the source: every
     // file imported in layer(portal-mojo), no orphan, and the token list exact.
     assert.equal(installed.exports['./styles.css'], './src/styles/index.css', 'installed portal-mojo/styles.css must resolve to src/styles/index.css');
@@ -228,7 +235,7 @@ try {
     assert.equal(layerOrder.at(-1), 'portal-mojo', `consumer CSS must order the portal-mojo layer last, after utilities (got ${layerOrder.join(', ')})`);
     assert.ok(layerOrder.includes('utilities'), 'consumer CSS must hold the Tailwind utilities layer');
     assert.ok(/@layer portal-mojo\s*\{/.test(css), 'consumer CSS must hold the portal-mojo layer');
-    for (const selector of ['.guardrail-effect', '.signin-card', '.side-nav']) assert.ok(css.includes(selector), `consumer CSS must hold the package rule ${selector}`);
+    for (const selector of ['.guardrail-effect', '.signin-card', '.side-nav', '.mojo-media-editor']) assert.ok(css.includes(selector), `consumer CSS must hold the package rule ${selector}`);
     assert.ok(css.includes('minmax(7.5rem,1fr)'), 'consumer CSS must hold a utility used only in package markup: the package @source must scan from node_modules');
     const installedRoot = join(consumerDir, 'node_modules/portal-mojo');
     const program = ts.createProgram(await typeScriptFiles(join(installedRoot, 'src')), {
