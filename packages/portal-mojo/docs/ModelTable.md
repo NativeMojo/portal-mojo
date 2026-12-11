@@ -306,3 +306,22 @@ state. Empty-with-filters offers Clear filters.
 `ExpandingSearch` (exported for reuse): icon at rest → input on focus →
 pinned open while holding text; `/` focuses globally; Escape blurs; 300ms
 debounce, Enter commits immediately.
+
+## Responsive host layout
+
+Set `data-mojo-layout="responsive"` on the document element to include dialog
+and popover controls in the same layout. This opt-in gives shared actions and
+segmented choices a minimum height of 44 CSS pixels on coarse pointers or at
+900px and below. Hosts can use `--mojo-target`, `--mojo-gutter`,
+`--mojo-control-gap` and `--mojo-section-gap` for matching layouts. Keep the
+icon itself small. Make the clickable box large.
+
+Use `embedded` on a ModelTable when a page heading already names the collection.
+Keep supplying a meaningful title for assistive technology, empty states and
+fullscreen. Empty first pages omit the pager. Filters and search remain usable.
+
+For an unsorted table with plain string headings, put `mojo-stack-records`
+on its containing block. At 580 CSS pixels or less the rows become labelled
+lists of values. Each column keeps its text heading in the accessibility tree.
+Use this with read-only rows or rows that open details. Leave the class off
+tables with sorting, selection, expansion, or grouped headings.

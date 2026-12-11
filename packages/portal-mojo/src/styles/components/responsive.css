@@ -1,0 +1,106 @@
+/* Host opt-in. Include the dialog and popover roots as well as the page root. */
+.toolbar[data-embedded] { justify-content: flex-end; }
+[data-mojo-layout="responsive"] {
+    --mojo-gutter: 24px;
+    --mojo-control-gap: 8px;
+    --mojo-section-gap: 20px;
+    --mojo-target: 36px;
+}
+[data-mojo-layout="responsive"] :is(.btn, .btn-icon, .seg-btn, .mojo-tab, .dv-menu-item, .pager-num) {
+    min-height: var(--mojo-target);
+}
+[data-mojo-layout="responsive"] :is(.btn-icon, .seg-btn, .pager-num) { min-width: var(--mojo-target); }
+[data-mojo-layout="responsive"] :is(.btn, .btn-icon, .seg-btn, .mojo-tab, .dv-menu-item, .pager-num):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+}
+[data-mojo-layout="responsive"] .seg-row { flex-wrap: wrap; }
+[data-mojo-layout="responsive"] .seg-row > .seg { max-width: 100%; flex-wrap: wrap; }
+[data-mojo-layout="responsive"] .seg-row > .seg > button { flex: 1 0 auto; }
+[data-mojo-layout="responsive"] :is(.toolbar-controls, .tool-group, .pager, .pager-right, .pager-controls) {
+    max-width: 100%;
+    flex-wrap: wrap;
+}
+[data-mojo-layout="responsive"] .tbl-scroll > .tbl:has(> tbody > tr:only-child > td:only-child > .empty-state) {
+    min-width: 0;
+    table-layout: fixed;
+}
+@media (max-width: 900px), (pointer: coarse) {
+    [data-mojo-layout="responsive"] {
+        --mojo-gutter: 16px;
+        --mojo-target: 44px;
+        --mojo-section-gap: 16px;
+    }
+    [data-mojo-layout="responsive"] :is(.btn, .mojo-tab, .combo-toggle, .fsearch input.text, .menu-item) {
+        min-width: var(--mojo-target);
+    }
+    [data-mojo-layout="responsive"] :is(.fsearch, .combo-input, .menu-item, .text, .mojo-select-trigger) {
+        min-height: var(--mojo-target);
+    }
+    [data-mojo-layout="responsive"] :is(.fsearch, .fsearch input.text) { height: var(--mojo-target); max-width: 100%; }
+    [data-mojo-layout="responsive"] :is(input.text, input.combo-input, textarea.text) { font-size: 16px; }
+    [data-mojo-layout="responsive"] :is(.combo-toggle, .legend-item, .mojo-date-trigger-clear, .mojo-date-trigger, .th-sort) {
+        min-height: var(--mojo-target);
+        min-width: var(--mojo-target);
+    }
+    [data-mojo-layout="responsive"] :is(.mojo-date-trigger-clear, .combo-toggle) { right: 1px; }
+    [data-mojo-layout="responsive"] :is(.mojo-date-trigger.has-clear, input.combo-input) {
+        padding-right: calc(var(--mojo-target) + 4px);
+        text-overflow: ellipsis;
+    }
+    [data-mojo-layout="responsive"] .seg-row > .seg { width: 100%; }
+    [data-mojo-layout="responsive"] .seg-row > .seg > button { padding-inline: 8px; }
+    [data-mojo-layout="responsive"] .tool-group .btn-icon { justify-content: center; }
+    [data-mojo-layout="responsive"] .toolbar-controls { gap: var(--mojo-control-gap); }
+    [data-mojo-layout="responsive"] :is(.chart-head, .chart-controls) { flex-wrap: wrap; gap: var(--mojo-control-gap); }
+    [data-mojo-layout="responsive"] .chart-controls .seg { max-width: 100%; flex-wrap: wrap; }
+}
+
+/* Opt in for read-only, unsorted tables with text headings. Keep the column
+   headings in the accessibility tree and label values in the narrow layout. */
+[data-mojo-layout="responsive"] .mojo-stack-records { container-type: inline-size; }
+@container (max-width: 580px) {
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl,
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl tbody {
+        display: block;
+        min-width: 0;
+        width: 100%;
+    }
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl thead {
+        position: absolute;
+        clip-path: inset(50%);
+        height: 1px;
+        width: 1px;
+        overflow: hidden;
+    }
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl tr:has(> td[colspan]:only-child),
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl td[colspan]:only-child {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+    }
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl tr:has(td[data-label]) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        padding-block: 8px;
+        border-bottom: 1px solid var(--line);
+    }
+    [data-mojo-layout="responsive"] .mojo-stack-records .tbl td[data-label] {
+        display: grid;
+        grid-template-columns: 38% minmax(0, 1fr);
+        align-items: baseline;
+        text-align: right;
+        column-gap: 12px;
+        min-width: 0;
+        border: 0;
+        padding: 3px 0;
+        overflow-wrap: anywhere;
+        white-space: normal;
+    }
+    [data-mojo-layout="responsive"] .mojo-stack-records td[data-label]::before {
+        content: attr(data-label);
+        color: var(--mute);
+        grid-row: 1 / span 2;
+        text-align: left;
+    }
+}

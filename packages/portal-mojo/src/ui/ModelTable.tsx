@@ -264,6 +264,8 @@ export interface ModelTableProps<T extends { id: RowId }> {
     presets?: Preset[];
     eyebrow?: string;
     title: string;
+    /** Reuse the containing page heading. Keep the table named and restore its heading in fullscreen. */
+    embedded?: boolean;
     /** Whether the backend model exposes a real search contract. */
     searchable?: boolean;
     searchPlaceholder?: string;
@@ -432,6 +434,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
     }
     const rows = useMemo(() => enabled ? query.data?.rows ?? [] : [], [query.data, enabled]);
     const count = enabled ? query.data?.count ?? 0 : 0;
+    const waitingForRows = query.status === 'pending' || !!query.isPlaceholderData || !enabled;
     const totalPages = Math.max(1, Math.ceil(count / p.size));
     const firstRow = count === 0 ? 0 : (p.page - 1) * p.size + 1;
     const lastRow = Math.min(count, (p.page - 1) * p.size + rows.length);
@@ -759,7 +762,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                         </td>
                     )}
                     {visibleColumns.map((col) => (
-                        <td key={col.key} className={col.align ? `text-${col.align}` : undefined}>
+                        <td key={col.key} data-label={typeof col.label === "string" ? col.label : undefined} className={col.align ? `text-${col.align}` : undefined}>
                             {col.render
                                 ? <RenderGuard label={`ModelTable column "${col.key}"`}>{() => col.render!(row)}</RenderGuard>
                                 : defaultCell((row as Record<string, unknown>)[col.key], col.key)}
@@ -789,11 +792,11 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
 
     return (
         <div className={fullscreenActive ? 'panel panel-fullscreen' : 'panel'} ref={panelRef}>
-            <div className="toolbar">
-                <div className="toolbar-heading">
+            <div className="toolbar" data-embedded={props.embedded && !fullscreenActive || undefined}>
+                {(!props.embedded || fullscreenActive) && <div className="toolbar-heading">
                     {eyebrow && <div className="eyebrow">{eyebrow}</div>}
                     <h1 className="panel-title">{title}</h1>
-                </div>
+                </div>}
                 <div className="toolbar-controls">
                     {searchable && <ExpandingSearch value={p.search} onChange={p.setSearch} placeholder={searchPlaceholder} />}
                     {/* Tool cluster: one joined icon group (web-mojo's compact
@@ -879,10 +882,11 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
 
             {presets.length > 0 && (
                 <div className="seg-row">
-                    <div className="seg">
+                    <div className="seg" role="group" aria-label={title + " filters"}>
                         {presets.map((preset) => (
                             <button
                                 key={preset.key}
+                                aria-pressed={p.presetActive(preset.params)}
                                 className={`seg-btn${p.presetActive(preset.params) ? ' seg-active' : ''}`}
                                 onClick={() => p.applyPreset(preset.params)}
                             >
@@ -929,7 +933,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
             )}
 
             <div className="tbl-scroll">
-                <table className="tbl">
+                <table className="tbl" aria-label={title} aria-busy={waitingForRows}>
                     <thead>
                         <tr>
                             {expandEnabled && <th className="col-expand" />}
@@ -962,13 +966,13 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                             change still serving the previous key's rows
                             (isPlaceholderData). Background refetches of the
                             SAME key (autoRefresh) keep the live rows. */}
-                        {query.status === 'pending' || query.isPlaceholderData || !enabled ? (
+                        {waitingForRows ? (
                             Array.from({ length: Math.min(p.size, 8) }).map((_, i) => (
                                 <tr key={i} className="skel-row" aria-hidden="true">
                                     {expandEnabled && <td className="col-expand" />}
                                     {selectable && <td className="col-select" />}
                                     {visibleColumns.map((col, ci) => (
-                                        <td key={col.key} className={col.align ? `text-${col.align}` : undefined}>
+                                        <td key={col.key} data-label={typeof col.label === "string" ? col.label : undefined} className={col.align ? `text-${col.align}` : undefined}>
                                             {ci === 0 ? (
                                                 <span className="skel-user">
                                                     <span className="skel skel-avatar" />
@@ -1012,9 +1016,9 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                 </table>
             </div>
 
-            <div className="pager">
+            {(!props.embedded || count > 0 || p.page > 1) && <div className="pager">
                 <span className="result-count">
-                    {count > 0 ? <>Showing {firstRow}–{lastRow} of {count}</> : 'No records'}
+                    {count > 0 ? <>Showing {firstRow}–{lastRow} of {count}</> : waitingForRows || query.status === 'error' ? null : 'No records'}
                 </span>
                 <div className="pager-right">
                     {totalPages > 1 && (
@@ -1051,7 +1055,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                         <ComboBox allowCustom={false} maxSuggestions={Number.MAX_SAFE_INTEGER} value={String(p.size)} onChange={(selectedValue) => p.setSize(Number(String(selectedValue)))} aria-label="Rows per page" options={[...(PAGE_SIZES.map((s) => ({ value: String(s), label: String(s) })) ?? [])]} />
                     </label>
                 </div>
-            </div>
+            </div>}
         </div>
     );
 }

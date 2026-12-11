@@ -75,4 +75,5 @@
 @import "./components/worldmap.css" layer(portal-mojo);
 @import "./components/user-menu.css" layer(portal-mojo);
 @import "./components/account.css" layer(portal-mojo);
+@import "./components/responsive.css" layer(portal-mojo);
 @import "./core.css" layer(portal-mojo);
