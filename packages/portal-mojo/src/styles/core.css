@@ -263,8 +263,8 @@ button { font: inherit; color: inherit; }
 }
 .btn:hover { border-color: var(--mute); }
 .btn:disabled { opacity: 0.55; cursor: default; }
-.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.btn-primary:hover { filter: brightness(1.07); border-color: var(--accent); }
+.btn-primary { background: var(--accent-fill, var(--accent)); border-color: var(--accent-fill, var(--accent)); color: #fff; }
+.btn-primary:hover { filter: brightness(1.07); border-color: var(--accent-fill, var(--accent)); }
 .btn-danger { background: var(--bad); border-color: var(--bad); color: #fff; }
 .btn-compact { padding: 5px 10px; font-size: 12.5px; }
 .btn-icon {
