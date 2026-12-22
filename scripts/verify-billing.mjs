@@ -18,7 +18,7 @@ import { createServer } from 'vite';
 
 const LIVE = process.argv.includes('--live');
 /** Server tasks that exist and that `journey` checks. */
-const LANDED = ['14829'];
+const LANDED = ['14829', '14830', '14831'];
 const landed = (task) => !LIVE || LANDED.includes(String(task));
 
 const env = (name) => process.env[`BILLING_LIVE_${name}`] || assert.fail(`--live needs BILLING_LIVE_${name}`);
