@@ -18,6 +18,10 @@ function useFigure<T>(endpoint: string, params: Params | null, read: (reply: Rec
 export const useSums = (endpoint: string, field: string, params: Params | null) =>
     useFigure(endpoint, params && { ...params, _mode: 'top', _field: 'currency', _agg: 'sum', _agg_field: field }, (reply) => (reply.data ?? []) as CurrencySum[]);
 
+/** One sum of rows in one currency. null when there are no rows. */
+export const useSum = (endpoint: string, field: string, params: Params | null) =>
+    useFigure(endpoint, params && { ...params, _mode: 'summary', _field: field, _agg: 'sum' }, (reply) => (reply.value ?? null) as number | null);
+
 /** How many there are. */
 export const useCount = (endpoint: string, params: Params | null) =>
     useFigure(endpoint, params && { ...params, _mode: 'count' }, (reply) => Number(reply.count ?? 0));
