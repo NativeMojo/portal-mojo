@@ -1,7 +1,8 @@
 # Billing
 
-Typed access to django-mojo `/api/billing/`, with a stateful mock. There are no
-pages here.
+Typed access to django-mojo `/api/billing/`, with a stateful mock. The ready-made
+pages for staff are in [Staff billing pages](admin-billing.md). There are none for
+customers here.
 
 ```tsx
 import { money, useMyInvoices } from 'portal-mojo/billing';                       // customers, shared helpers
@@ -14,7 +15,8 @@ A field or record marked with a task number (`// #14831`) in the types is not on
 the server yet. The mock already sends it.
 
 `portal-mojo/billing` never loads Admin code. Importing either entry point
-registers nothing and sends nothing. Billing adds no Admin section and no menu.
+registers nothing and sends nothing. The Admin section of the staff pages is one that
+a project adds itself.
 
 ## Money
 
@@ -113,7 +115,8 @@ marks it as a preview.
 `rebill` answers with a new draft, and not with the void invoice it was called on.
 
 An account, issuer, plan, shipping option, provider or accounting connection takes
-no request ID. Create those with the model's own `useSave`. `retry` of a failed
+no request ID. Create those with the model's own `useSave`, and change them with
+`useBillingEdit`. `retry` of a failed
 document takes none either: call `AccountingLinkModel.useAction('retry')` with
 `payload: true`. Do not use the stock `useSave` or `useAction` for anything else.
 They would be refused without a request ID, and they reject an `approval` as an
