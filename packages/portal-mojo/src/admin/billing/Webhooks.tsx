@@ -19,10 +19,10 @@ const WHY: Record<string, string> = {
 
 const columns = listColumns<ProviderEventRow>([
     { key: 'created', label: 'Received', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{fmt.datetime(row.created)}</span> },
+    { key: 'status', label: 'Status', render: (row) => <span className="billing-admin-inline"><StatusBadge of="provider_event" status={row.status} /></span> },
+    { key: 'error', label: 'Why', render: (row) => row.error ? <span className="billing-admin-sentence">{WHY[row.error] ?? sentence(row.error)}</span> : '—' },
     { key: 'kind', label: 'Message', render: (row) => <code>{row.kind}</code> },
     { key: 'object_ref', label: 'About', render: (row) => <>{sentence(row.object_kind)} <code>{row.object_ref}</code></> },
-    { key: 'status', label: 'Status', render: (row) => <span className="billing-admin-inline"><StatusBadge of="provider_event" status={row.status} /></span> },
-    { key: 'error', label: 'Why', render: (row) => row.error ? WHY[row.error] ?? sentence(row.error) : '—' },
 ]);
 const filters: FilterDef[] = [{ key: 'status', label: 'Status', type: 'select', options: statusOptions('provider_event') }];
 
