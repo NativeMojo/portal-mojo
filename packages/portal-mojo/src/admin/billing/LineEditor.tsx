@@ -49,12 +49,14 @@ export function LineEditor({ lines, currency, onChange, fixed }: {
             {lines.map((line, index) => (
                 <div className="billing-admin-line" key={line.key} role="group" aria-label={`Line ${index + 1}`}>
                     <input className="input" aria-label="Description" placeholder="What it is for" maxLength={500} value={line.description} onChange={(event) => change(line.key, { description: event.target.value })} />
-                    <input
-                        className={`input ${readQuantity(line.quantity) == null ? 'input-invalid' : ''}`} aria-label="Quantity" inputMode="decimal" autoComplete="off"
-                        aria-invalid={readQuantity(line.quantity) == null || undefined} title="Above zero, with at most 4 decimals"
-                        value={line.quantity} onChange={(event) => change(line.key, { quantity: event.target.value })}
-                    />
-                    <div><AmountInput aria-label={`Price in ${currency}`} currency={currency} value={line.unit_amount} onChange={(unit_amount, error) => change(line.key, { unit_amount, error })} /></div>
+                    <div data-label="Quantity">
+                        <input
+                            className={`input ${readQuantity(line.quantity) == null ? 'input-invalid' : ''}`} aria-label="Quantity" inputMode="decimal" autoComplete="off"
+                            aria-invalid={readQuantity(line.quantity) == null || undefined} title="Above zero, with at most 4 decimals"
+                            value={line.quantity} onChange={(event) => change(line.key, { quantity: event.target.value })}
+                        />
+                    </div>
+                    <div data-label={`Price (${currency})`}><AmountInput aria-label={`Price in ${currency}`} currency={currency} value={line.unit_amount} onChange={(unit_amount, error) => change(line.key, { unit_amount, error })} /></div>
                     {!fixed && (
                         <button type="button" className="btn-icon" aria-label={`Remove line ${index + 1}`} title="Remove" onClick={() => onChange(lines.length > 1 ? lines.filter((found) => found !== line) : [newLine()])}>
                             <i className="bi bi-x-lg" aria-hidden="true" />

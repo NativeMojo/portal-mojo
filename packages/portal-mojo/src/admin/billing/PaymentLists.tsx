@@ -13,11 +13,9 @@ const PAYMENTS = listColumns<PaymentRow>([
     { key: 'received_on', label: 'Received on', sortable: true, hideable: false, render: (row) => fmt.date(row.received_on) },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
     { key: 'state', label: 'Status', render: (row) => { const { text, tone } = paymentChip(row); return <Badge tone={tone}>{text}</Badge>; } },
-    { key: 'method_kind', label: 'How it was paid', render: (row) => METHOD_LABELS[row.method_kind] },
+    { key: 'method_kind', label: 'How it was paid', render: (row) => <>{METHOD_LABELS[row.method_kind]}{row.reference && <span className="cell-sub">{row.reference}</span>}</> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
-    { key: 'unused_amount', label: 'Not used yet', sortable: true, align: 'end', render: (row) => row.unused_amount ? money(row.unused_amount, row.currency) : '—' },
-    { key: 'reference', label: 'Reference', render: (row) => row.reference || '—' },
-    { key: 'created', label: 'Recorded', sortable: true, render: (row) => fmt.datetime(row.created) },
+    { key: 'unused_amount', label: 'Unused', sortable: true, align: 'end', render: (row) => row.unused_amount ? money(row.unused_amount, row.currency) : '—' },
 ]);
 const PAYMENT_FILTERS: FilterDef[] = [
     { key: 'state', label: 'Status', type: 'select', options: statusOptions('payment') },
@@ -47,9 +45,9 @@ export function PaymentList({ account }: { account?: number }) {
 }
 
 const TRIES = listColumns<PaymentAttemptRow>([
-    { key: 'created', label: 'Started', sortable: true, hideable: false, render: (row) => fmt.datetime(row.created) },
+    { key: 'created', label: 'Started', sortable: true, hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> },
-    { key: 'invoice_id', label: 'Invoice', render: invoiceName },
+    { key: 'invoice_id', label: 'Invoice', render: (row) => <span className="billing-admin-inline">{invoiceName(row)}</span> },
     { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="attempt" status={row.status} /> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
     { key: 'failure_code', label: 'Why it failed', render: (row) => row.failure_code ? FAILURE_LABELS[row.failure_code] : '—' },

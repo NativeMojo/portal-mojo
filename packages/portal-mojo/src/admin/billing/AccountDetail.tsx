@@ -88,7 +88,7 @@ function BillNow({ account }: { account: BillingAccountRef }) {
 }
 
 const invoices = listColumns<InvoiceRow>([
-    { key: 'number', label: 'Number', sortable: true, hideable: false, render: (row) => row.number ?? 'Draft' },
+    { key: 'number', label: 'Number', sortable: true, hideable: false, render: (row) => <span className={`billing-admin-inline ${row.number ? '' : 'dim-italic'}`}>{row.number ?? 'Draft'}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="invoice" status={row.status} /> },
     { key: 'total_amount', label: 'Total', sortable: true, align: 'end', render: (row) => money(row.total_amount, row.currency) },
     // A draft has a balance too, but nobody owes it yet.

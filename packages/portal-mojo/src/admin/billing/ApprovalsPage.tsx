@@ -16,8 +16,8 @@ const columns = listColumns<ApprovalRow>([
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="approval" status={row.status} /> },
     { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },
     { key: 'requested_by_name', label: 'Asked by', render: (row) => personName(row.requested_by_name, row.requested_by_id) },
-    { key: 'created', label: 'Asked', sortable: true, render: (row) => fmt.datetime(row.created) },
-    { key: 'expires_at', label: 'Open until', sortable: true, render: (row) => fmt.datetime(row.expires_at) },
+    { key: 'created', label: 'Asked', sortable: true, render: (row) => fmt.date(row.created) },
+    { key: 'expires_at', label: 'Open until', sortable: true, render: (row) => fmt.date(row.expires_at) },
 ]);
 const filters: FilterDef[] = [
     { key: 'kind', label: 'What', type: 'select', options: Object.entries(APPROVAL_LABELS).map(([value, label]) => ({ value, label })) },

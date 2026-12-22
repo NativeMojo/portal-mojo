@@ -9,8 +9,8 @@ export function SetupPage() {
         <BillingPage title="Setup">
             <BillingTabs label="Setup" tabs={[
                 { key: 'companies', label: 'Companies', render: () => <Companies /> },
-                { key: 'providers', label: 'Payment providers', render: () => <Providers /> },
-                { key: 'webhooks', label: 'Webhooks received', render: () => <Webhooks /> },
+                { key: 'providers', label: 'Providers', render: () => <Providers /> },
+                { key: 'webhooks', label: 'Webhooks', render: () => <Webhooks /> },
             ]} />
         </BillingPage>
     );

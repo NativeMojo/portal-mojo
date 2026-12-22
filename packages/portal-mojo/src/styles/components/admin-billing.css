@@ -4,7 +4,7 @@
 .billing-admin .seg { flex-wrap: wrap; }
 .billing-admin-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .billing-admin-head h1 { margin: 0; font-size: 24px; font-weight: 750; line-height: 1.25; letter-spacing: -0.02em; color: var(--ink-strong); }
-.billing-admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
+.billing-admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
 .billing-admin-cards .metric-value a { color: inherit; text-decoration: none; }
 .billing-admin-cards .metric-value a:hover, .billing-admin-cards .metric-value a:focus-visible { color: var(--accent); text-decoration: underline; }
 .billing-admin-sums { display: grid; justify-items: start; gap: 2px; overflow-wrap: anywhere; }
@@ -25,10 +25,12 @@
 .billing-admin-line { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px 30px; gap: 8px; align-items: start; }
 .billing-admin-line > * { min-width: 0; }
 .billing-admin-line-head { font-size: 12.5px; font-weight: 600; color: var(--mute); }
-.billing-admin-credit { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 8px; align-items: center; padding-left: 22px; }
-.billing-admin-preview { padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface2); }
+.billing-admin-credit { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 8px; align-items: center; margin-bottom: 12px; padding-left: 22px; }
+.billing-admin-preview { padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
 .billing-admin-preview > p { margin: 0; }
 .billing-admin-old { opacity: 0.5; }
+
+.billing-admin-form .section-eyebrow + .field-help { margin: 0 0 10px; }
 
 /* A bill */
 .detail-section .billing-admin-table { margin-top: 12px; }
@@ -46,15 +48,20 @@
 .billing-admin-inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .billing-admin-text { white-space: pre-line; overflow-wrap: anywhere; }
 .billing-admin-sentence { display: block; min-width: 240px; }
+.billing-admin-ref { display: block; min-width: 150px; overflow-wrap: anywhere; }
+.billing-admin-when { display: block; min-width: 92px; }
 .billing-admin-note { margin: 0 0 12px; color: var(--mute); }
 .billing-admin-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .billing-admin-link:hover { text-decoration: underline; }
 
 @media (max-width: 600px) {
+    .billing-admin-table.tbl :is(td, th) { padding-inline: 4px; }
     .billing-admin-form { padding-inline: 16px; }
     .form-grid > .billing-admin-half { grid-column: 1 / -1; }
     .billing-admin-line-head { display: none; }
     .billing-admin-line { grid-template-columns: 90px minmax(0, 1fr) 30px; }
     .billing-admin-line > :first-child { grid-column: 1 / -1; }
+    .billing-admin-line > [data-label]::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 12.5px; font-weight: 600; color: var(--mute); }
+    .billing-admin-line > .btn-icon { margin-top: 24px; }
     .billing-admin-credit { grid-template-columns: minmax(0, 1fr); padding-left: 0; }
 }

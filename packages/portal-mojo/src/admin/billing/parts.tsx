@@ -36,7 +36,7 @@ export function statusChip(of: StatusOf, status: string): { text: string; tone: 
 }
 export function StatusBadge({ of, status }: { of: StatusOf; status: string }) {
     const { text, tone } = statusChip(of, status);
-    return <Badge tone={tone}>{text}</Badge>;
+    return <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>;
 }
 /** Filter options, in the order above. */
 export const statusOptions = (of: StatusOf, ...only: string[]) =>

@@ -125,7 +125,7 @@ export default {
         assert.match(rows()[0].textContent, /Needs a person.*not what billing asked for/);
         assert.equal(sent('GET', '/api/billing/provider_event').at(-1).params.status, 'held');
         assert.equal(main().querySelectorAll('.btn-primary').length, 0);
-        await click('Payment providers');
+        await click('Providers');
         await wait(() => row('Trial provider'), 'the providers');
         assert(!at().includes('status='), 'another tab starts without this filter');
     },

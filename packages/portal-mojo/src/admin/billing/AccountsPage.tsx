@@ -13,7 +13,6 @@ const columns = listColumns<BillingAccountRow>([
     { key: 'currency', label: 'Currency', sortable: true },
     { key: 'credit_amount', label: 'Credit', sortable: true, align: 'end', render: (row) => row.credit_amount ? money(row.credit_amount, row.currency) : '—' },
     { key: 'po_number', label: 'Order number', render: (row) => row.po_number || '—' },
-    { key: 'terms_days', label: 'Days to pay', align: 'end', render: (row) => row.terms_days ?? '—' },
     { key: 'created', label: 'Created', sortable: true, render: (row) => fmt.date(row.created) },
 ]);
 const filters: FilterDef[] = [

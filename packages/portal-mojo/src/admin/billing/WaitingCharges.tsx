@@ -27,7 +27,7 @@ export function WaitingCharges({ account }: { account?: BillingAccountRef }) {
     const columns = listColumns<PendingItemRow>([
         { key: 'description', label: 'Charge', sortable: true, hideable: false },
         ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: PendingItemRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> }]),
-        { key: 'unit_amount', label: 'Price', align: 'end', render: (row) => priceText(row, account?.currency) },
+        { key: 'unit_amount', label: 'Price', align: 'end', render: (row) => <span className="billing-admin-inline">{priceText(row, account?.currency)}</span> },
         { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },
         { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
     ]);

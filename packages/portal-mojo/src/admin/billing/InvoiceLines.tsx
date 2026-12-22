@@ -9,6 +9,8 @@ type Priced = InvoicePreview | Invoice;
 const detailText = (detail: Record<string, unknown>) =>
     Object.entries(detail).filter(([, value]) => value != null && typeof value !== 'object').map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`).join(' · ');
 
+const Less = ({ amount, currency }: { amount: number; currency: string }) => <span className="billing-admin-inline">−{money(amount, currency)}</span>;
+
 export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (line: InvoiceLine) => void }) {
     const { currency, lines } = bill;
     if (!lines.length) return <p className="dim">No lines yet.</p>;
@@ -22,8 +24,8 @@ export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (lin
                             <td>
                                 {line.description || '—'}
                                 {detailText(line.detail) && <small>{detailText(line.detail)}</small>}
-                                {line.discounts?.map((discount) => <small key={discount.key}>{discount.name}: −{money(discount.amount, currency)}</small>)}
-                                {!!line.waived_amount && <small>Free shipping: −{money(line.waived_amount, currency)}</small>}
+                                {line.discounts?.map((discount) => <small key={discount.key}>{discount.name}: <Less amount={discount.amount} currency={currency} /></small>)}
+                                {!!line.waived_amount && <small>Free shipping: <Less amount={line.waived_amount} currency={currency} /></small>}
                             </td>
                             <td className="num">{fmt.number(line.quantity, Number.isInteger(line.quantity) ? 0 : String(line.quantity).split('.')[1]!.length)}</td>
                             <td className="num">{money(line.unit_amount, currency)}</td>

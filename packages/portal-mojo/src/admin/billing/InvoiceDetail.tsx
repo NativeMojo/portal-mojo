@@ -101,7 +101,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
 }
 
 const tries: Column<PaymentAttemptRow>[] = [
-    { key: 'created', label: 'Started', hideable: false, render: (row) => fmt.datetime(row.created) },
+    { key: 'created', label: 'Started', hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="attempt" status={row.status} /> },
     { key: 'amount', label: 'Amount', align: 'end', render: (row) => money(row.amount, row.currency) },
 ];
