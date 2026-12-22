@@ -1,6 +1,27 @@
+import { useCan } from '../../client/runtime';
+import { BillingTabs } from './BillingTabs';
+import { PaymentModel } from './models';
+import { openPaymentForm } from './PaymentForms';
+import { AttemptList, PaymentList } from './PaymentLists';
 import { BillingPage } from './parts';
+import { useBillingScope } from './scope';
 
-// A stub: the page list already has it (#14842).
 export function PaymentsPage() {
-    return <BillingPage title="Payments" />;
+    const scope = useBillingScope(), canRecord = useCan(PaymentModel.permissions.manage!).can && scope.ready;
+    return (
+        <BillingPage
+            title="Payments"
+            action={canRecord && (
+                <div className="billing-admin-buttons">
+                    <button type="button" className="btn" onClick={() => void openPaymentForm(scope.context, { goodwill: true })}>Give credit</button>
+                    <button type="button" className="btn btn-primary" onClick={() => void openPaymentForm(scope.context)}>Record a payment</button>
+                </div>
+            )}
+        >
+            <BillingTabs
+                label="Payments"
+                tabs={[{ key: 'received', label: 'Received', render: () => <PaymentList /> }, { key: 'online', label: 'Online tries', render: () => <AttemptList /> }]}
+            />
+        </BillingPage>
+    );
 }

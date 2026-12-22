@@ -1,11 +1,11 @@
 // Money that arrived outside the portal, and credit that the business gives.
 import { useState, type ReactNode } from 'react';
-import { AmountInput, money, useBillingCreate } from '../../billing';
+import { AmountInput, money, useBillingAction, useBillingCreate } from '../../billing';
 import { useModelList, type GroupContextValue } from '../../client/runtime';
 import { DatePicker, Select, fmt } from '../../ui';
 import { AccountLine, AccountPicker } from './AccountPicker';
 import { BillingAccountModel, InvoiceModel, PaymentModel } from './models';
-import { Field, METHOD_LABELS, ReasonField, TestBadge, today } from './parts';
+import { Field, METHOD_LABELS, ReasonField, TestBadge, customerName, today } from './parts';
 import { useBillingScope } from './scope';
 import type { BillingAccountRef, Invoice, InvoiceRow, Payment } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
@@ -22,6 +22,31 @@ export interface NewPayment {
 /** Answers with the payment, or null. */
 export const openPaymentForm = (context: GroupContextValue | null, start: NewPayment = {}): Promise<Payment | null> =>
     openBillingForm<Payment>(context, (dialog) => <PaymentForm dialog={dialog} start={start} />);
+
+/** Takes the whole payment back, as when a check bounced. */
+export const openReturnForm = (context: GroupContextValue | null, opened: Payment): Promise<Payment | null> =>
+    openBillingForm<Payment>(context, (dialog) => <ReturnForm dialog={dialog} opened={opened} />);
+
+function ReturnForm({ dialog, opened }: { dialog: FormDialog<Payment>; opened: Payment }) {
+    const row = PaymentModel.useOne(opened.id).data ?? opened;
+    const { mutateAsync } = useBillingAction(PaymentModel, 'return_payment');
+    const [reason, setReason] = useState('');
+    const goodwill = row.method_kind === 'goodwill', amount = money(row.amount, row.currency), action = goodwill ? 'Take credit back' : 'Return payment';
+    return (
+        <WriteForm
+            dialog={dialog} title={action} submitText={action} danger done={goodwill ? 'Credit taken back' : 'Payment returned'} ready={!!reason.trim()}
+            write={() => mutateAsync({ row, values: { reason: reason.trim() } })}
+            intro={goodwill ? <>{customerName(row)} loses the <b>{amount}</b> of credit it was given.</> : <><b>{amount}</b> from {customerName(row)} did not arrive after all, as when a check bounced. This sends no money.</>}
+            guard={{
+                title: `Take back ${amount} from ${customerName(row)}?`, effect: `The whole ${amount} no longer counts as ${goodwill ? 'credit' : 'received'}.`,
+                why: ['Every bill it paid is owed again, also a bill that was paid later with credit from it.'],
+                undo: goodwill ? 'Give the credit again.' : 'Record the payment again when the money arrives.', confirmText: action,
+            }}
+        >
+            <div className="form-grid"><ReasonField value={reason} onChange={setReason} /></div>
+        </WriteForm>
+    );
+}
 
 function PaymentForm({ dialog, start }: { dialog: FormDialog<Payment>; start: NewPayment }) {
     const preset = start.account ?? start.invoice?.account ?? null;
