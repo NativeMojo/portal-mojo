@@ -638,6 +638,36 @@ function moneyText() {
     assert.deepEqual(['USD', 'JPY', 'KWD', 'CLF', 'HUF', 'ZZZ'].map(billing.currencyDecimals), [2, 0, 3, 4, 2, 2]);
 }
 
+/** What a person types, and what the form gets. */
+async function amounts() {
+    const box = document.body.appendChild(document.createElement('div')), root = createRoot(box), form = {};
+    const Form = ({ currency }) => {
+        const [value, setValue] = React.useState(null);
+        Object.assign(form, { value, setValue });
+        return React.createElement(billing.AmountInput, { currency, value, 'aria-describedby': 'help', onChange: (next, error) => { form.error = error; setValue(next); } });
+    };
+    const show = (currency) => run(() => root.render(React.createElement(Form, { key: currency, currency })));
+    const input = () => box.querySelector('input');
+    const type = (text) => run(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input(), text);
+        input().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const message = () => box.querySelector('.field-error')?.textContent ?? null;
+    for (const [currency, text, value, error] of [['USD', '12.5', 1250, null], ['USD', '1234567.89', 123_456_789, null], ['USD', '.07', 7, null], ['USD', '', null, null],
+        ['USD', '12.345', null, 'USD has at most 2 decimals'], ['USD', '12,50', null, 'Type an amount, such as 12.50'], ['JPY', '3500', 3500, null],
+        ['JPY', '12.5', null, 'JPY has no decimals'], ['KWD', '1.234', 1234, null]]) {
+        await show(currency);
+        await type(text);
+        assert.deepEqual([form.value, form.error, message()], [value, error, error], `${currency} ${text}`);
+        assert.deepEqual([input().value, input().getAttribute('aria-invalid')], [text, error && 'true'], 'what was typed stays on screen');
+        assert.equal(input().getAttribute('aria-describedby').split(' ').length, error ? 2 : 1);
+    }
+    await run(() => form.setValue(990));
+    assert.equal(input().value, '0.990', 'and follows the form');
+    await run(() => root.unmount());
+    box.remove();
+}
+
 /** Every example of docs/billing.md, found the way a page finds it. */
 async function examples() {
     const invoices = await list(admin.InvoiceModel, { size: 100 });
@@ -1246,6 +1276,7 @@ try {
     client.initAuth();
     if (!LIVE) mock = await load('client/mock.ts');
     await part('money', moneyText);
+    await part('amounts', amounts);
 
     await client.login(LIVE ? env('USER') : SHOWCASE, LIVE ? env('PASSWORD') : 'mojo', { remember: false });
     const me = (await client.mojoCall('/api/user/me')).data.id;

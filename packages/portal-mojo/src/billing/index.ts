@@ -3,6 +3,7 @@
 export * from './types';
 export * from './money';
 export * from './hooks';
+export { AmountInput, type AmountInputProps } from './AmountInput';
 export {
     billingErrorCode, invalidateBilling, useBillingAction, useBillingCreate, useBillingEdit,
     type BillingModel, type BillingOutcome, type Revised,

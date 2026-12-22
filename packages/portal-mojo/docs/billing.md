@@ -1,7 +1,7 @@
 # Billing
 
 Typed access to django-mojo `/api/billing/`, with a stateful mock. There are no
-pages or components here.
+pages here.
 
 ```tsx
 import { money, useMyInvoices } from 'portal-mojo/billing';                       // customers, shared helpers
@@ -29,6 +29,19 @@ currencyDecimals('KWD')     // 3
 
 Decimals come from ISO 4217 and not from `Intl`, which shows none for `HUF` or
 `IDR`. A currency that is not listed has two.
+
+`AmountInput` is an input for such an amount. A person types `12.5`, and the form
+gets 1250:
+
+```tsx
+<AmountInput id="amount" currency={account.currency} value={amount}
+    onChange={(value, error) => { setAmount(value); setInvalid(error != null); }} />
+```
+
+It takes the usual input props, and shows what is wrong under the field. An amount
+with too many decimals is an error and is never rounded. `value` is null for an
+error and for an empty field, and an action can read an empty amount as "all of
+it". So do not send the form while there is an `error`.
 
 ## Staff records
 
