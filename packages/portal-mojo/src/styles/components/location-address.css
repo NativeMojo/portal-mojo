@@ -1,7 +1,8 @@
 /* AddressField — token-only light/dark styling; Popover owns positioning. */
 .address-field { position: relative; width: 100%; }
 .address-input-wrap { position: relative; }
-.address-input { padding-left: 34px; padding-right: 34px; }
+/* core.css comes last, so `.input` alone would win and put the text under the icon. */
+.input.address-input { padding-left: 34px; padding-right: 34px; }
 .address-icon {
     position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
     z-index: 1; color: var(--mute); pointer-events: none;

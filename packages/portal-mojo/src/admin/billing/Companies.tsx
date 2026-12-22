@@ -56,7 +56,7 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
                         <Fact label="Address">{addressText(row.address)}</Fact>
                         <FlatRow label="Time zone">{row.timezone}</FlatRow>
                         <FlatRow label="Short name"><code>{row.slug}</code></FlatRow>
-                        <FlatRow label="Second person from">{row.second_approval_amount == null ? 'Never' : money(row.second_approval_amount, row.currency)}</FlatRow>
+                        <FlatRow label="Approval limit">{row.second_approval_amount == null ? 'None' : money(row.second_approval_amount, row.currency)}</FlatRow>
                         <Eyebrow>Bills</Eyebrow>
                         <FlatRow label="Currency">{row.currency}</FlatRow>
                         <FlatRow label="Due after">{row.terms_days} {row.terms_days === 1 ? 'day' : 'days'}</FlatRow>
@@ -85,8 +85,8 @@ function LimitForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened: Iss
             intro="From this amount someone else must approve payments, credit, discounts and charges that a person types in."
         >
             <div className="form-grid">
-                <Field label={`From (${row.currency})`} wide help={was == null ? 'Empty is never.' : `Now ${money(was, row.currency)}. A higher limit, or none, waits until someone else approves it.`}>
-                    {(id) => <AmountInput id={id} currency={row.currency} placeholder="Never" value={amount} onChange={(value, error) => { setAmount(value); setWrong(error); }} />}
+                <Field label={`From (${row.currency})`} wide help={was == null ? 'Empty is no limit.' : `Now ${money(was, row.currency)}. A higher limit, or none, waits until someone else approves it.`}>
+                    {(id) => <AmountInput id={id} currency={row.currency} value={amount} onChange={(value, error) => { setAmount(value); setWrong(error); }} />}
                 </Field>
             </div>
         </WriteForm>

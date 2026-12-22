@@ -21,7 +21,7 @@ const columns = listColumns<ProviderEventRow>([
     { key: 'created', label: 'Received', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{fmt.datetime(row.created)}</span> },
     { key: 'kind', label: 'Message', render: (row) => <code>{row.kind}</code> },
     { key: 'object_ref', label: 'About', render: (row) => <>{sentence(row.object_kind)} <code>{row.object_ref}</code></> },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge of="provider_event" status={row.status} /> },
+    { key: 'status', label: 'Status', render: (row) => <span className="billing-admin-inline"><StatusBadge of="provider_event" status={row.status} /></span> },
     { key: 'error', label: 'Why', render: (row) => row.error ? WHY[row.error] ?? sentence(row.error) : '—' },
 ]);
 const filters: FilterDef[] = [{ key: 'status', label: 'Status', type: 'select', options: statusOptions('provider_event') }];
@@ -31,7 +31,7 @@ export function Webhooks() {
     const { params } = useBillingScope();
     return (
         <>
-            <p className="dim">A message that needs a person is settled at the provider, usually with a refund there.</p>
+            <p className="billing-admin-note">A message that needs a person is settled at the provider, usually with a refund there.</p>
             <ModelTable
                 model={ProviderEventModel} title="Webhooks received" embedded columns={columns} filters={filters}
                 fixedParams={params()} defaultSort="-created" searchPlaceholder="Search by reference"

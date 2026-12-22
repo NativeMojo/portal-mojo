@@ -69,7 +69,7 @@ function ProviderDetail({ id, close }: { id: number; close: () => void }) {
                         <Fact label="Account there">{row.account_ref}</Fact>
                         <FlatRow label="Added">{fmt.datetime(row.created)}</FlatRow>
                         <Eyebrow>Webhook address</Eyebrow>
-                        <p className="dim">Enter it at the provider, so that it can say when a payment arrives.</p>
+                        <p className="billing-admin-note">Enter it at the provider, so that it can say when a payment arrives.</p>
                         <SecretBox secret={(apiOrigin() || window.location.origin) + row.webhook_path} ariaLabel="Webhook address" />
                     </div>
                 ),

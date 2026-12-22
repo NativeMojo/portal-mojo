@@ -44,6 +44,7 @@
 .billing-admin-buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .billing-admin-inline { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .billing-admin-text { white-space: pre-line; overflow-wrap: anywhere; }
+.billing-admin-note { margin: 0 0 12px; color: var(--mute); }
 .billing-admin-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .billing-admin-link:hover { text-decoration: underline; }
 
