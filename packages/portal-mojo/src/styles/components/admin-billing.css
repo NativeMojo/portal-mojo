@@ -1,6 +1,7 @@
 /* Staff billing pages and their dialogs (portal-mojo/admin/billing). */
 .billing-admin { display: grid; gap: 20px; min-width: 0; }
 .billing-admin > * { min-width: 0; }
+.billing-admin .seg { flex-wrap: wrap; }
 .billing-admin-head { display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px; }
 .billing-admin-head h1 { margin: 0; font-size: 24px; font-weight: 750; line-height: 1.25; letter-spacing: -0.02em; color: var(--ink-strong); }
 .billing-admin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; }
