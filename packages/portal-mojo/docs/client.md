@@ -161,7 +161,7 @@ spellings like `account=group-<pk>`:
 registerEndpointScope('/api/wallet/', { key: 'group' });
 registerEndpointScope('/api/mojoverify/', { key: 'group' });
 registerEndpointScope('/api/store/order', { key: 'gid' });
-registerEndpointScope('/api/billing/', { key: 'account', format: (id) => `group-${id}` });
+registerEndpointScope('/api/invoicing/', { key: 'account', format: (id) => `group-${id}` });
 ```
 
 The base admin portal registers none — it is deliberately no-group. A

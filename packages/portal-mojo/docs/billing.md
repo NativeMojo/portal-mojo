@@ -1,0 +1,191 @@
+# Billing
+
+Typed access to django-mojo `/api/billing/`, with a stateful mock. There are no
+pages or components here.
+
+```tsx
+import { money, useMyInvoices } from 'portal-mojo/billing';                       // customers, shared helpers
+import { InvoiceModel, PaymentModel } from 'portal-mojo/admin/billing';           // staff
+```
+
+The endpoints, fields and rules are on django-mojo's own page,
+`docs/web_developer/billing/README.md`. This page says how to use them from React.
+A field or record marked with a task number (`// #14831`) in the types is not on
+the server yet. The mock already sends it.
+
+`portal-mojo/billing` never loads Admin code. Importing either entry point
+registers nothing and sends nothing. Billing adds no Admin section and no menu.
+
+## Money
+
+Every `*_amount` is a whole number in the currency's smallest unit. Show it with
+`money`, never with `fmt.currency`, which divides by 100:
+
+```ts
+money(3500, 'USD')          // $35.00
+money(3500, 'JPY')          // ¥3,500
+currencyDecimals('KWD')     // 3
+```
+
+Decimals come from ISO 4217 and not from `Intl`, which shows none for `HUF` or
+`IDR`. A currency that is not listed has two.
+
+## Staff records
+
+Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
+`ModelTable` work as usual.
+
+| Record | Model |
+|---|---|
+| Companies that send invoices, and who pays | `IssuerModel`, `BillingAccountModel` |
+| Invoices, money received, history | `InvoiceModel`, `PaymentModel`, `BillingEventModel` |
+| Prices | `DiscountModel`, `PendingItemModel`, `ShippingOptionModel`, `CreditNoteModel` |
+| A second person | `ApprovalModel` |
+| Paying online (#14831) | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
+| Later | `TaxExemptionModel`, `RefundModel`, `DisputeModel`, `PayoutModel`, `BillingPlanModel`, `SubscriptionModel`, `BillingNoticeModel`, `AccountingConnectionModel`, `AccountingLinkModel` |
+
+- A list row and a full record have different fields, so they have different
+  types: `useList` gives `InvoiceRow`, `useOne` and every write give `Invoice`.
+- `status` and `paid_amount` of an invoice, and `status` of an approval, are
+  worked out for each reply. The server cannot filter or sort on them, so the
+  model drops them from list params. Use `state`, `balance_amount__gt` and
+  `due_on__lt`.
+- **Permissions.** Records of an account use bare names, such as
+  `view_billing`, because a permission on a group is enough. Issuers, plans,
+  shipping options, payouts, providers and accounting use `sys.` names: they
+  belong to the whole business. `billing` alone opens nothing.
+- **Inside one business's portal**, pass its `group` to lists (`fixedParams`)
+  and in the values of a create. Edits and actions never send it.
+- `previewInvoice(body)` returns what an invoice would cost and saves nothing.
+
+## Writing
+
+Use the billing hooks for every write. They add the request ID and the
+revision, ask for a recent sign-in when the server wants one, and refresh
+everything that billing has on screen.
+
+```tsx
+const issue = useBillingAction(InvoiceModel, 'issue');
+const record = useBillingCreate(PaymentModel);
+const edit = useBillingEdit(BillingAccountModel);
+
+const { row, approval } = await issue.mutateAsync({ row: invoice, values: { due_on } });
+if (approval) toast.info('Someone else must approve this first');
+
+await record.mutateAsync({ account, values: { amount: 5000, method_kind: 'bank', received_on } });
+await edit.mutateAsync({ row: account, changes: { terms_days: 14 } });
+```
+
+The answer has three fields, and one is filled:
+
+| Field | When |
+|---|---|
+| `row` | It is done. This is the record as it is now. |
+| `approval` | Nothing moved. A second person must approve it. It is an answer, not an error. |
+| `result` | The action does not answer with its record: `refund`, `preview_change`, `create_link`, `connect`, and every customer action |
+
+An account, issuer, plan or shipping option takes no request ID. Create those
+with the model's own `useSave`. Do not use the stock `useSave` or `useAction` for
+anything else. They would be refused without a request ID, and they reject an
+`approval` as an error.
+
+### Request IDs
+
+A request ID belongs to what the person is doing, not to the values typed.
+
+- **It stays** after a failure, a lost reply, a new sign-in and edited input.
+  Trying again can then never move money twice. It also stays after
+  `idempotency_conflict`: the first try worked, with other values. Close the
+  form and show the current record.
+- **It is replaced** after a success, for another record, after a payment that
+  was refused, and by `reset()`. Call `reset()` when the form opens.
+
+### Errors
+
+```ts
+switch (billingErrorCode(error)) {
+    case 'record_changed': …   // someone else changed it: show the new record
+    case 'over_limit': …
+    default: …                 // null: no permission, no network, or anything else
+}
+```
+
+`error.message` is a plain sentence and can be shown.
+
+## Approvals
+
+`approve` and `reject` are actions of `ApprovalModel`, and answer with the
+approval. Read its `status`: `failed` means that the work was refused when it was
+approved, with the reason in `error`, and nothing moved. Whoever asked gets
+`own_request`. List what waits with `state: 'waiting'`.
+
+## Customers
+
+```tsx
+const accounts = useMyAccounts();
+const invoices = useMyInvoices({ account: uuid, start: 0, size: 20 });
+const invoice = useMyInvoice(invoiceUuid);
+```
+
+- These rows have a `uuid` and no `id`, so they are not models and `ModelTable`
+  does not take them. A list gives `{ rows, count, start, size }`.
+- The server finds the accounts. Send no group. Show billing to whoever has a
+  row in `useMyAccounts`. `VIEW_ACCOUNT_BILLING`, `PAY_ACCOUNT_BILLING` and
+  `CHANGE_ACCOUNT_PLAN` only help to hide a menu item: a person's own account
+  needs none of them.
+- Mark an invoice with `mode` `test` clearly. It is not a real bill.
+- Later on the server: `useMyOverview`, `useMySubscriptions`, `useMyCovered`,
+  `useMyMethods`, `useMyPayment` and `useMyBillingAction`.
+
+```tsx
+const pay = useMyBillingAction('pay');
+const { result } = await pay.mutateAsync({ uuid: invoice.uuid, values: { return_url } });
+const { payment, redirect_url } = result as unknown as MyPayResult;
+```
+
+Coming back from the provider proves nothing. `useMyPayment(uuid)` asks the server
+every three seconds until the payment is no longer `waiting`. A plan change also
+sends the `revision` it was made from.
+
+## The mock
+
+It loads with the first billing request, keeps its state until the page reloads,
+and follows the server's rules and order of checks. Sign in as
+`showcase.operator@nativemojo.com`, who has every billing permission and also
+sees the example customer pages.
+
+| To see | Look for |
+|---|---|
+| Paid, part paid, overdue, written off, void, draft | Invoices of Acme Corp |
+| Money on its way | The `processing` invoice, and its `submitted` attempt |
+| A payment that bounced | The `returned` payment, and its invoice that is open again |
+| Credited in full, and in part | Invoices of Acme Corp Engineering |
+| Waiting for tax | The invoice with `tax_status` `pending` |
+| Tax service down | `issue` the $730.00 draft: `tax_unavailable` |
+| A plan change that waits | The subscription with a `scheduled_change` |
+| Someone to approve | The waiting $9,000.00 payment. The company's limit is $5,000.00. |
+| A test account, and one in yen | Acme Corp (test), and Acme Corp Japan |
+
+It is simpler than the server in a few places: an odd cent of a shared discount
+goes to the first line, every shipping option costs its flat amount, only the
+single amount is compared with the approval limit and not the total of 24
+hours, records of later tasks change in one step, and no provider is imitated.
+When it differs from the server, the server is right.
+
+An app's own mock routes for `/api/billing/` run first, so they still win.
+
+## Checking it
+
+`npm run verify:billing` runs one journey and compares every reply with a table
+of fields. `npm run verify:billing -- --live` runs the same journey against a
+local django-mojo:
+
+```
+BILLING_LIVE_API=http://localhost:<port> BILLING_LIVE_USER=… BILLING_LIVE_PASSWORD=… \
+BILLING_LIVE_GROUP=1 npm run verify:billing -- --live
+```
+
+It refuses any other host. Billing rows cannot be deleted, so use a throwaway
+database. The user needs `view_billing`, `manage_billing`, `record_payments` and
+`configure_billing`, held globally. When a server task lands, add its number to
+`LANDED` in `scripts/verify-billing.mjs`, with its steps.
