@@ -1,0 +1,148 @@
+// The companies that send bills, and from which amount a second person must approve.
+import { useState } from 'react';
+import { AmountInput, money, useBillingEdit, type BillingAddress } from '../../billing';
+import { useCan, type GroupContextValue } from '../../client/runtime';
+import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, TimezoneSelect, fmt, type Column, type FilterDef } from '../../ui';
+import { AddressFields, addressBody } from './AddressFields';
+import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
+import { CurrencyField, isCurrency } from './IssuerPicker';
+import { IssuerModel } from './models';
+import { Fact, Field, RecordPending, addressText } from './parts';
+import { openBilling, useBillingScope } from './scope';
+import type { Issuer, IssuerRow } from './types';
+import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
+
+const columns: Column<IssuerRow>[] = [
+    { key: 'legal_name', label: 'Name', sortable: true, hideable: false },
+    { key: 'slug', label: 'Short name', sortable: true, render: (row) => <code>{row.slug}</code> },
+    { key: 'is_active', label: 'Status', render: (row) => <Badge tone={row.is_active ? 'success' : 'muted'}>{row.is_active ? 'On' : 'Off'}</Badge> },
+    { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
+];
+const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolean', trueLabel: 'On', falseLabel: 'Off' }];
+
+export function Companies() {
+    const { context, params } = useBillingScope(), canCreate = useCan(IssuerModel.permissions.manage!).can;
+    return (
+        <ModelTable
+            model={IssuerModel} title="Companies" embedded columns={columns} filters={filters} fixedParams={params()} defaultSort="legal_name" searchPlaceholder="Search by name"
+            onRowClick={(row) => void openCompany(context, row.id)} addLabel={canCreate ? 'New company' : undefined} onAdd={canCreate ? () => void openCompanyForm(context) : undefined}
+        />
+    );
+}
+
+const openCompany = (context: GroupContextValue | null, id: number) =>
+    openBilling<null>(context, (close) => <CompanyDetail id={id} close={() => close(null)} />);
+
+function CompanyDetail({ id, close }: { id: number; close: () => void }) {
+    const { context } = useBillingScope();
+    const { data: row, error } = IssuerModel.useOne(id);
+    if (!row) return <RecordPending error={error} close={close} />;
+    const { manage } = IssuerModel.permissions;
+    return (
+        <DetailView
+            title={row.legal_name} subtitle={row.email} icon="bi-building" onClose={close} chips={[row.is_active ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'muted' }]}
+            contextMenu={[
+                { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openCompanyForm(context, row) },
+                { label: 'Approval limit', icon: 'bi-person-check', permissions: manage, onSelect: () => void openLimit(context, row) },
+                {
+                    label: row.is_active ? 'Switch off' : 'Switch on', icon: 'bi-power', permissions: manage, danger: row.is_active,
+                    onSelect: () => void openSwitch(context, IssuerModel, row, { name: row.legal_name, off: 'It can no longer be chosen for a new customer. Its customers stay, and can still be billed.', on: 'It can be chosen for new customers again.' }),
+                },
+            ]}
+            sections={[{
+                key: 'company', label: 'Company', icon: 'bi-building',
+                render: () => (
+                    <div className="detail-section">
+                        <Fact label="Address">{addressText(row.address)}</Fact>
+                        <FlatRow label="Time zone">{row.timezone}</FlatRow>
+                        <FlatRow label="Short name"><code>{row.slug}</code></FlatRow>
+                        <FlatRow label="Second person from">{row.second_approval_amount == null ? 'Never' : money(row.second_approval_amount, row.currency)}</FlatRow>
+                        <Eyebrow>Bills</Eyebrow>
+                        <FlatRow label="Currency">{row.currency}</FlatRow>
+                        <FlatRow label="Due after">{row.terms_days} {row.terms_days === 1 ? 'day' : 'days'}</FlatRow>
+                        <FlatRow label="Numbers">{`${row.invoice_prefix}00001 for bills, ${row.credit_prefix}00001 for credit notes`}</FlatRow>
+                        <Fact label="How to pay">{row.payment_instructions}</Fact>
+                        <FlatRow label="After paying online, back to"><span className="billing-admin-text">{row.return_origins?.join('\n') || 'Nowhere yet, so nobody can pay online'}</span></FlatRow>
+                    </div>
+                ),
+            }]}
+        />
+    );
+}
+
+const openLimit = (context: GroupContextValue | null, opened: Issuer) =>
+    openBillingForm<Issuer>(context, (dialog) => <LimitForm dialog={dialog} opened={opened} />);
+
+/** On its own, because the server takes a higher limit only as the one change of an edit. */
+function LimitForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened: Issuer }) {
+    const row = IssuerModel.useOne(opened.id).data ?? opened, was = row.second_approval_amount ?? null;
+    const edit = useBillingEdit(IssuerModel);
+    const [amount, setAmount] = useState(was);
+    const [wrong, setWrong] = useState<string | null>(null);
+    return (
+        <WriteForm
+            dialog={dialog} title="Approval limit" submitText="Save limit" done="Limit changed" ready={!wrong && amount !== was} write={() => edit.mutateAsync({ row, changes: { second_approval_amount: amount } })}
+            intro="From this amount someone else must approve payments, credit, discounts and charges that a person types in."
+        >
+            <div className="form-grid">
+                <Field label={`From (${row.currency})`} wide help={was == null ? 'Empty is never.' : `Now ${money(was, row.currency)}. A higher limit, or none, waits until someone else approves it.`}>
+                    {(id) => <AmountInput id={id} currency={row.currency} placeholder="Never" value={amount} onChange={(value, error) => { setAmount(value); setWrong(error); }} />}
+                </Field>
+            </div>
+        </WriteForm>
+    );
+}
+
+const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const read = (row?: Issuer) => ({
+    legal_name: row?.legal_name ?? '', slug: row?.slug ?? '', email: row?.email ?? '', timezone: row?.timezone ?? localZone(), currency: row?.currency ?? 'USD', terms_days: String(row?.terms_days ?? 30),
+    invoice_prefix: row?.invoice_prefix ?? 'INV-', credit_prefix: row?.credit_prefix ?? 'CN-', payment_instructions: row?.payment_instructions ?? '',
+    address: (row?.address ?? {}) as BillingAddress, return_origins: row?.return_origins?.join('\n') ?? '',
+});
+type Draft = ReturnType<typeof read>;
+/** As the server takes it. */
+const body = (draft: Draft): Record<string, unknown> => ({
+    ...draft, legal_name: draft.legal_name.trim(), slug: draft.slug.trim(), email: draft.email.trim(), terms_days: readWhole(draft.terms_days),
+    address: addressBody(draft.address), return_origins: draft.return_origins.split(/\s+/).filter(Boolean),
+});
+
+const openCompanyForm = (context: GroupContextValue | null, opened?: Issuer) =>
+    openBillingForm<Issuer>(context, (dialog) => <CompanyForm dialog={dialog} opened={opened} />, 'lg');
+
+function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: Issuer }) {
+    const row = IssuerModel.useOne(opened?.id ?? null).data ?? opened;
+    const save = IssuerModel.useSave(), edit = useBillingEdit(IssuerModel);
+    const [typed, setTyped] = useState<Partial<Draft>>({});
+    const set = (patch: Partial<Draft>) => setTyped({ ...typed, ...patch });
+    const now = read(row), draft: Draft = { ...now, ...typed };
+    draft.slug = typed.slug ?? row?.slug ?? shortName(draft.legal_name);
+    const values = body(draft), changes = changedOnly(body(now), values);
+    const ready = !!values.legal_name && !!values.slug && isCurrency(draft.currency) && values.terms_days != null && (!row || Object.keys(changes).length > 0);
+    return (
+        <WriteForm
+            dialog={dialog} title={row ? `Edit ${row.legal_name}` : 'New company'} submitText={row ? 'Save' : 'Add company'} done={row ? 'Saved' : 'Company added'} ready={ready}
+            write={async () => row ? edit.mutateAsync({ row, changes }) : made(await save.mutateAsync({ id: null, changes: values }))}
+            intro={row ? 'For bills that are issued from now on. Issued bills keep what they say.' : 'A company that sends bills.'}
+        >
+            <div className="form-grid">
+                <TextField label="Name" required maxLength={255} value={draft.legal_name} onChange={(legal_name) => set({ legal_name })} help="As it stands on the bill." />
+                <TextField label="Short name" required maxLength={64} value={draft.slug} onChange={(slug) => set({ slug })} help="What your own code calls it." />
+                <TextField label="Email" maxLength={254} value={draft.email} onChange={(email) => set({ email })} />
+                <Field label="Time zone" help="Its days decide when a bill is due.">{(id) => <TimezoneSelect id={id} value={draft.timezone} onChange={({ value }) => set({ timezone: value })} />}</Field>
+            </div>
+            <AddressFields value={draft.address} onChange={(address) => set({ address })} />
+            <Eyebrow>Bills</Eyebrow>
+            <div className="form-grid">
+                <CurrencyField value={draft.currency} onChange={(currency) => set({ currency })} help="For new customers. The others keep theirs." />
+                <WholeField label="Due after, in days" required value={draft.terms_days} onChange={(terms_days) => set({ terms_days })} />
+                <TextField label="Bill numbers start with" maxLength={16} value={draft.invoice_prefix} onChange={(invoice_prefix) => set({ invoice_prefix })} />
+                <TextField label="Credit note numbers start with" maxLength={16} value={draft.credit_prefix} onChange={(credit_prefix) => set({ credit_prefix })} />
+                <TextField label="How to pay" rows={2} value={draft.payment_instructions} onChange={(payment_instructions) => set({ payment_instructions })} help="On every bill that says nothing else." />
+                <TextField
+                    label="After paying online, customers go back to" rows={2} value={draft.return_origins} onChange={(return_origins) => set({ return_origins })} placeholder="https://app.example.com"
+                    help="The addresses of your own pages, one on each line. Nobody can pay online while this is empty."
+                />
+            </div>
+        </WriteForm>
+    );
+}
