@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { AmountInput, money, useBillingEdit } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DetailView, FlatRow, ModelTable, Select, type Column, type FilterDef } from '../../ui';
+import { Badge, DetailView, FlatRow, ModelTable, Select, type FilterDef } from '../../ui';
 import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
 import { CurrencyField, IssuerPicker, isCurrency, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { IssuerModel, ShippingOptionModel } from './models';
-import { Fact, Field, RecordPending } from './parts';
+import { Fact, Field, RecordPending, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { ShippingOption, ShippingOptionRow, ShippingRule } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
@@ -32,7 +32,7 @@ const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolea
 
 export function ShippingPage() {
     const { context, params } = useBillingScope(), canCreate = useCan(ShippingOptionModel.permissions.manage!).can, issuer = useIssuerNames();
-    const columns: Column<ShippingOptionRow>[] = [
+    const columns = listColumns<ShippingOptionRow>([
         { key: 'name', label: 'Name', sortable: true, hideable: false },
         { key: 'rule', label: 'Price', render: priceText },
         { key: 'free_over_amount', label: 'Free from', align: 'end', render: (row) => row.free_over_amount == null ? '—' : money(row.free_over_amount, row.currency) },
@@ -40,7 +40,7 @@ export function ShippingPage() {
         { key: 'regions', label: 'Ships to', render: (row) => placesText(row.regions) },
         { key: 'issuer_id', label: 'Company', render: (row) => issuer(row.issuer_id) },
         { key: 'is_active', label: 'Status', render: (row) => <Badge tone={row.is_active ? 'success' : 'muted'}>{row.is_active ? 'On' : 'Off'}</Badge> },
-    ];
+    ]);
     return (
         <ModelTable
             model={ShippingOptionModel} eyebrow="Billing" title="Shipping" columns={columns} filters={filters} fixedParams={params()} defaultSort="name" searchPlaceholder="Search by name"
@@ -134,9 +134,9 @@ function OptionForm({ dialog, opened }: { dialog: FormDialog<ShippingOption>; op
             {!row && <IssuerPicker value={issuer} onChange={(next) => { setIssuer(next); setCode(null); forget(); }} />}
             {(row || issuer) && (
                 <div className="form-grid">
-                    {!row && <CurrencyField value={currency} onChange={(next) => { setCode(next); forget(); }} help="Only customers with this currency can choose it." />}
                     <TextField label="Name" required maxLength={128} value={draft.name} onChange={(name) => set({ name })} help="Customers see it on the bill." />
                     <TextField label="Short name" required maxLength={64} value={draft.slug} onChange={(slug) => set({ slug })} help="What your own code calls it." />
+                    {!row && <CurrencyField value={currency} onChange={(next) => { setCode(next); forget(); }} help="Only customers with this currency can choose it." />}
                     <Field label="Price">{(id) => <Select id={id} value={draft.rule} options={RULES} onChange={(rule) => set({ rule: rule as ShippingRule })} />}</Field>
                     {isCurrency(currency) && (
                         <>

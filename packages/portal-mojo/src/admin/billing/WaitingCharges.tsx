@@ -2,14 +2,14 @@
 import { useState } from 'react';
 import { money, useBillingAction, useBillingCreate } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { DetailView, FlatRow, ModelTable, fmt, type Column } from '../../ui';
+import { DetailView, FlatRow, ModelTable, fmt } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { AccountLine, AccountPicker } from './AccountPicker';
 import { openInvoice } from './InvoiceDetail';
 import { openInvoiceForm } from './InvoiceForm';
 import { LineEditor, linesBody, newLine } from './LineEditor';
 import { PendingItemModel } from './models';
-import { Fact, ReasonField, RecordPending, TEST_CHIP, TestBadge, customerName } from './parts';
+import { Fact, ReasonField, RecordPending, TEST_CHIP, TestBadge, customerName, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { BillingAccountRef, PendingItem, PendingItemRow } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
@@ -24,13 +24,13 @@ const priceText = (row: { quantity: number; unit_amount: number; account?: Billi
 /** `account`: only this customer's, inside its record. */
 export function WaitingCharges({ account }: { account?: BillingAccountRef }) {
     const scope = useBillingScope(), canCreate = useCan(PendingItemModel.permissions.manage!).can && scope.ready;
-    const columns: Column<PendingItemRow>[] = [
+    const columns = listColumns<PendingItemRow>([
         { key: 'description', label: 'Charge', sortable: true, hideable: false },
         ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: PendingItemRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> }]),
         { key: 'unit_amount', label: 'Price', align: 'end', render: (row) => priceText(row, account?.currency) },
         { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },
         { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
-    ];
+    ]);
     return (
         <ModelTable
             model={PendingItemModel} title="Waiting charges" embedded paramsMode={account ? 'local' : 'url'} columns={columns}

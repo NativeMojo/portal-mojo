@@ -2,11 +2,11 @@
 import { useState } from 'react';
 import { useBillingAction } from '../../billing';
 import { apiOrigin, useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, SecretBox, Select, fmt, type Chip, type Column, type FilterDef } from '../../ui';
+import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, SecretBox, Select, fmt, type Chip, type FilterDef } from '../../ui';
 import { openSwitch } from './editing';
 import { IssuerPicker, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { BillingProviderModel } from './models';
-import { Fact, Field, RecordPending, TEST_CHIP } from './parts';
+import { Fact, Field, RecordPending, TEST_CHIP, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { BillingProvider, BillingProviderRow } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
@@ -27,13 +27,13 @@ const filters: FilterDef[] = [
 
 export function Providers() {
     const { context, params } = useBillingScope(), canCreate = useCan(BillingProviderModel.permissions.manage!).can, issuer = useIssuerNames();
-    const columns: Column<BillingProviderRow>[] = [
+    const columns = listColumns<BillingProviderRow>([
         { key: 'kind', label: 'Provider', hideable: false, render: (row) => kindText(row.kind) },
         { key: 'issuer_id', label: 'Company', render: (row) => issuer(row.issuer_id) },
         { key: 'mode', label: 'Payments', render: (row) => row.mode === 'test' ? 'Test' : 'Real' },
         { key: 'is_active', label: 'Status', render: (row) => { const { text, tone } = statusOf(row); return <Badge tone={tone}>{text}</Badge>; } },
         { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
-    ];
+    ]);
     return (
         <ModelTable
             model={BillingProviderModel} title="Payment providers" embedded columns={columns} filters={filters} fixedParams={params()} defaultSort="-created"

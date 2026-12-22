@@ -2,13 +2,13 @@
 import { useState } from 'react';
 import { useBillingAction, useBillingCreate } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DatePicker, DetailView, FlatRow, ModelTable, fmt, type Chip, type Column, type FilterDef } from '../../ui';
+import { Badge, DatePicker, DetailView, FlatRow, ModelTable, fmt, type Chip, type FilterDef } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { AccountLine, AccountPicker } from './AccountPicker';
 import { DiscountFields, discountBody, newDiscount } from './DiscountFields';
 import { openInvoice } from './InvoiceDetail';
 import { DiscountModel } from './models';
-import { Fact, Field, ReasonField, RecordPending, TEST_CHIP, TestBadge, coversText, customerName, discountText, today } from './parts';
+import { Fact, Field, ReasonField, RecordPending, TEST_CHIP, TestBadge, coversText, customerName, discountText, listColumns, today } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { BillingAccountRef, Discount, DiscountRow } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
@@ -22,7 +22,8 @@ function statusOf({ is_active, used_on_id, starts_on, ends_on }: Pick<DiscountRo
 const canEnd = (row: Discount) => ['Active', 'Not started'].includes(statusOf(row).text);
 function whenText({ starts_on, ends_on, next_invoice_only }: Pick<DiscountRow, 'starts_on' | 'ends_on' | 'next_invoice_only'>): string {
     const from = starts_on && `from ${fmt.date(starts_on)}`, until = ends_on && `until ${fmt.date(ends_on)}`;
-    return [next_invoice_only ? 'Next bill only' : !until && 'Until it is ended', from, until].filter(Boolean).join(', ');
+    const text = [next_invoice_only ? 'Next bill only' : !until && 'Until it is ended', from, until].filter(Boolean).join(', ');
+    return text[0]!.toUpperCase() + text.slice(1);
 }
 // A list has the account, and so its currency, with #14834.
 const sizeText = (row: DiscountRow, currency = row.account?.currency) => currency || row.percent_bps != null ? discountText(row, currency ?? '') : '—';
@@ -36,14 +37,14 @@ const filters: FilterDef[] = [
 /** `account`: only this customer's, inside its record. */
 export function DiscountList({ account }: { account?: BillingAccountRef }) {
     const scope = useBillingScope(), canCreate = useCan(DiscountModel.permissions.manage!).can && scope.ready;
-    const columns: Column<DiscountRow>[] = [
+    const columns = listColumns<DiscountRow>([
         { key: 'name', label: 'Name', sortable: true, hideable: false },
         ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: DiscountRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> }]),
         { key: 'size', label: 'Discount', render: (row) => sizeText(row, account?.currency) },
         { key: 'covers', label: 'Takes off', render: (row) => coversText(row.covers) },
         { key: 'ends_on', label: 'When', sortable: true, render: whenText },
         { key: 'status', label: 'Status', render: (row) => { const { text, tone } = statusOf(row); return <Badge tone={tone}>{text}</Badge>; } },
-    ];
+    ]);
     return (
         <ModelTable
             model={DiscountModel} title="Discounts" embedded paramsMode={account ? 'local' : 'url'} columns={columns} filters={filters}

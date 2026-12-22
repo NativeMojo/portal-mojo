@@ -1,6 +1,6 @@
-import { ModelTable, fmt, type Column, type FilterDef } from '../../ui';
+import { ModelTable, fmt, type FilterDef } from '../../ui';
 import { ProviderEventModel } from './models';
-import { StatusBadge, sentence, statusOptions } from './parts';
+import { StatusBadge, listColumns, sentence, statusOptions } from './parts';
 import { useBillingScope } from './scope';
 import type { ProviderEventRow } from './types';
 
@@ -17,13 +17,13 @@ const WHY: Record<string, string> = {
     went_back: 'A paid payment no longer shows as paid.',
 };
 
-const columns: Column<ProviderEventRow>[] = [
+const columns = listColumns<ProviderEventRow>([
     { key: 'created', label: 'Received', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{fmt.datetime(row.created)}</span> },
     { key: 'kind', label: 'Message', render: (row) => <code>{row.kind}</code> },
     { key: 'object_ref', label: 'About', render: (row) => <>{sentence(row.object_kind)} <code>{row.object_ref}</code></> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="provider_event" status={row.status} /> },
     { key: 'error', label: 'Why', render: (row) => row.error ? WHY[row.error] ?? sentence(row.error) : '—' },
-];
+]);
 const filters: FilterDef[] = [{ key: 'status', label: 'Status', type: 'select', options: statusOptions('provider_event') }];
 
 /** What the providers said. Nothing can be done with a message here. */

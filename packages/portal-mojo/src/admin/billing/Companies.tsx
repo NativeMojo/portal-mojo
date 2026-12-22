@@ -2,22 +2,22 @@
 import { useState } from 'react';
 import { AmountInput, money, useBillingEdit, type BillingAddress } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, TimezoneSelect, fmt, type Column, type FilterDef } from '../../ui';
+import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, TimezoneSelect, fmt, type FilterDef } from '../../ui';
 import { AddressFields, addressBody } from './AddressFields';
 import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
 import { CurrencyField, isCurrency } from './IssuerPicker';
 import { IssuerModel } from './models';
-import { Fact, Field, RecordPending, addressText } from './parts';
+import { Fact, Field, RecordPending, addressText, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { Issuer, IssuerRow } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 
-const columns: Column<IssuerRow>[] = [
+const columns = listColumns<IssuerRow>([
     { key: 'legal_name', label: 'Name', sortable: true, hideable: false },
     { key: 'slug', label: 'Short name', sortable: true, render: (row) => <code>{row.slug}</code> },
     { key: 'is_active', label: 'Status', render: (row) => <Badge tone={row.is_active ? 'success' : 'muted'}>{row.is_active ? 'On' : 'Off'}</Badge> },
     { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
-];
+]);
 const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolean', trueLabel: 'On', falseLabel: 'Off' }];
 
 export function Companies() {
