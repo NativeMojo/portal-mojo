@@ -185,6 +185,20 @@ export default {
         await said('Invoice voided');
         assert.equal((await now(bill)).state, 'void');
     },
+    'the totals of a bill add up': async () => {
+        await open('/invoices', OPERATOR);
+        const bills = (await list('invoice')).filter((row) => row.number && row.currency === 'USD');
+        for (const part of ['tax_amount', 'discount_amount', 'credited_amount', 'written_off_amount']) {
+            const bill = bills.find((row) => row[part] > 0) ?? assert.fail(`the examples need a bill with ${part}`);
+            await open(`/invoices?search=${bill.number}`, OPERATOR);
+            await openRow(bill.number);
+            await wait(() => dialog()?.querySelector('.billing-admin-totals'), 'the bill');
+            const read = Object.fromEntries(Object.entries(totals()).map(([label, text]) => [label, Number(text.replace(/[^\d.]/g, '')) * (text.startsWith('−') ? -1 : 1)]));
+            const add = (...labels) => labels.reduce((sum, label) => sum + (read[label] ?? 0), 0).toFixed(2);
+            assert.equal(add('Subtotal', 'Discount', 'Shipping', 'Tax'), read.Total.toFixed(2), `${bill.number}, ${part}`);
+            assert.equal(add('Total', 'Credited', 'Paid', 'Written off'), read['Still owed'].toFixed(2), `${bill.number}, ${part}`);
+        }
+    },
     'credit is used and a part of a line is credited': async () => {
         const bill = await issued(4000), before = (await customer()).credit_amount;
         assert(before > 1000);

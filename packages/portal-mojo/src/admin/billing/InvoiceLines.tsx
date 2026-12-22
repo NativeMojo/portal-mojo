@@ -52,6 +52,7 @@ export function InvoiceTotals({ bill }: { bill: Priced }) {
             {row('Subtotal', bill.subtotal_amount)}
             {row('Discount', bill.discount_amount || undefined, true)}
             {row('Shipping', bill.shipping_amount || undefined)}
+            {row('Tax', ('tax_amount' in bill && bill.tax_amount) || undefined)}
             {row('Total', bill.total_amount, false, true)}
             {issued && row('Credited', issued.credited_amount || undefined, true)}
             {issued && row('Paid', issued.paid_amount || undefined, true)}
