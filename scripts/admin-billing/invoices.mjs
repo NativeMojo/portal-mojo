@@ -172,10 +172,16 @@ export default {
         await wait(() => totals().Total === '$25.00', 'without shipping');
         await menu('Edit details');
         await opened('Internal notes');
+        assert(buttons('Save')[0].disabled, 'nothing changed yet');
         await type('Internal notes', 'Ask Kim');
+        // Someone else changes another field while this one is open.
+        await api(`/api/billing/invoice/${bill.id}`, { method: 'POST', body: { expected_revision: (await now(bill)).revision, reference: 'THEIRS' } });
+        await click('Save');
+        await said('This changed since you opened it.');
+        await wait(() => input('Reference').value === 'THEIRS', 'the change of someone else');
         await click('Save');
         await said('Saved');
-        assert.deepEqual([(await now(bill)).internal_notes, (await now(bill)).reference], ['Ask Kim', bill.reference]);
+        assert.deepEqual([(await now(bill)).internal_notes, (await now(bill)).reference], ['Ask Kim', 'THEIRS']);
         await menu('Void');
         await opened('Nobody owes a void bill.');
         await type('Reason', 'Not needed');

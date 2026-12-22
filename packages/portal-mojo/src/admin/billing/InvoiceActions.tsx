@@ -6,7 +6,8 @@ import type { GroupContextValue } from '../../client/runtime';
 import { DatePicker } from '../../ui';
 import { AddressFields, addressBody } from './AddressFields';
 import { DiscountFields, discountBody, newDiscount } from './DiscountFields';
-import { InvoiceTextFields } from './InvoiceForm';
+import { changedOnly } from './editing';
+import { InvoiceTextFields, type InvoiceTexts } from './InvoiceForm';
 import { LineEditor, linesBody, newLine } from './LineEditor';
 import { InvoiceModel } from './models';
 import { Field, ReasonField, addressText, customerName, today } from './parts';
@@ -207,13 +208,13 @@ function SetShippingForm({ dialog, opened }: ActionProps) {
 function TextsForm({ dialog, opened }: ActionProps) {
     const row = InvoiceModel.useOne(opened.id).data ?? opened;
     const edit = useBillingEdit(InvoiceModel);
-    const [texts, setTexts] = useState(() => {
-        const { reference, po_number, customer_note, payment_instructions, internal_notes } = row;
-        return { reference, po_number, customer_note, payment_instructions, internal_notes };
-    });
+    // Only what was typed here, so a field that someone else changed shows their value.
+    const [typed, setTyped] = useState<Partial<InvoiceTexts>>({});
+    const { reference, po_number, customer_note, payment_instructions, internal_notes } = row;
+    const before = { reference, po_number, customer_note, payment_instructions, internal_notes }, texts = { ...before, ...typed }, changes = changedOnly(before, texts);
     return (
-        <WriteForm dialog={dialog} title="Edit details" submitText="Save" done="Saved" write={() => edit.mutateAsync({ row, changes: texts })}>
-            <div className="form-grid"><InvoiceTextFields value={texts} onChange={setTexts} /></div>
+        <WriteForm dialog={dialog} title="Edit details" submitText="Save" done="Saved" ready={Object.keys(changes).length > 0} write={() => edit.mutateAsync({ row, changes })}>
+            <div className="form-grid"><InvoiceTextFields value={texts} onChange={(next) => setTyped((now) => ({ ...now, ...changedOnly(texts, next) }))} /></div>
         </WriteForm>
     );
 }
