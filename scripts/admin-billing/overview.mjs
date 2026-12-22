@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
-import { OPERATOR, VIEWER, at, click, list, main, money, open, rows, sent, wait } from './harness.mjs';
+import { OPERATOR, VIEWER, at, click, day, list, main, money, open, rows, sent, wait } from './harness.mjs';
 
-const day = (days = 0) => { const at = new Date(Date.now() + days * 86_400_000); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`; };
 const card = (label) => [...main().querySelectorAll('.billing-admin-cards > *')].find((found) => found.textContent.startsWith(label));
 const shown = async (label) => { const found = await wait(() => card(label)?.querySelector('a') && card(label), `the figure "${label}"`); return [...found.querySelectorAll('a')].map((link) => link.textContent).sort(); };
 /** One sum for each currency, as text. */

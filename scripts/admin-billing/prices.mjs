@@ -1,17 +1,7 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, rows, said, sent, type, wait, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, day, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
 const customer = async () => (await list('account')).find((found) => found.name === 'Acme Corp' && found.currency === 'USD' && found.mode === 'live');
-/** That many days from today, where this runs. */
-const day = (days) => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + days)).toISOString().slice(0, 10); };
-const pickDay = async (label, date) => {
-    const trigger = [...dialog().querySelectorAll('label')].find((found) => found.textContent.trim() === label).control;
-    await click(trigger);
-    const found = () => document.querySelector(`[data-ymd="${date}"]`);
-    await wait(() => document.querySelector('[data-ymd]'), 'the calendar');
-    for (let months = 0; !found() && months < 3; months += 1) await click(document.querySelector('.mojo-calendar-nav-btn[aria-label="Next"]'));
-    await click(await wait(found, `${date} in the calendar`));
-};
 const labels = () => [...dialog().querySelectorAll('.field-label')].map((found) => found.textContent.replace('*', '').trim());
 const row = (text) => rows().find((found) => found.textContent.includes(text));
 const actions = (path) => sent('POST', new RegExp(`/${path}/\\d+$`)).map(({ body }) => {

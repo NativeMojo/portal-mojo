@@ -151,6 +151,17 @@ export const choose = async (target, option) => {
     const choice = await wait(() => [...document.querySelectorAll('[role="option"]')].find((entry) => entry.textContent.includes(option)), `"${option}" must be offered`);
     await run(() => { choice.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); choice.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
 };
+/** That many days from today, where this runs. */
+export const day = (days = 0) => { const now = new Date(); return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + days)).toISOString().slice(0, 10); };
+/** Choose a day in the calendar of this field. */
+export const pickDay = async (label, date) => {
+    const trigger = [...dialog().querySelectorAll('label')].find((found) => found.textContent.trim() === label).control;
+    await click(trigger);
+    const found = () => document.querySelector(`[data-ymd="${date}"]`);
+    await wait(() => document.querySelector('[data-ymd]'), 'the calendar');
+    for (let months = 0; !found() && months < 3; months += 1) await click(document.querySelector('.mojo-calendar-nav-btn[aria-label="Next"]'));
+    await click(await wait(found, `${date} in the calendar`));
+};
 /** The rows of the list on the page. */
 export const rows = (within = main()) => [...within.querySelectorAll('tbody tr')].filter((row) => !row.querySelector('.skel') && row.querySelectorAll('td').length > 1);
 export const openRow = async (text) => click(await wait(() => rows().find((row) => row.textContent.includes(text)), `a row with "${text}"`));
