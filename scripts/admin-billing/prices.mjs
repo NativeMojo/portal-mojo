@@ -107,7 +107,7 @@ export default {
         await openRow('Parking');
         await opened('On site');
         await menu('Remove charge');
-        await opened('is never billed for 2 × $12.00');
+        await opened('will not be billed for 2 × $12.00');
         await type('Reason', 'Free this time');
         await click('Remove charge', dialog());
         await said('Charge removed');

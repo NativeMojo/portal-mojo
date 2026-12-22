@@ -88,7 +88,7 @@ function RemoveForm({ dialog, opened }: { dialog: FormDialog<PendingItem>; opene
     return (
         <WriteForm
             dialog={dialog} title={`Remove ${row.description}`} submitText="Remove charge" danger done="Charge removed" ready={!!reason.trim()}
-            write={() => mutateAsync({ row, values: { reason: reason.trim() } })} intro={<>{customerName(row)} is never billed for {priceText(row)}.</>}
+            write={() => mutateAsync({ row, values: { reason: reason.trim() } })} intro={<>{customerName(row)} will not be billed for {priceText(row)}.</>}
         >
             <div className="form-grid"><ReasonField value={reason} onChange={setReason} /></div>
         </WriteForm>
