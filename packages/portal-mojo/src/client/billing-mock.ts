@@ -2007,7 +2007,7 @@ function seed() {
     const heard = (attempt: Row, status: string, error = '') => add('provider_event', {
         provider: provider.id, event_ref: `evt_${hex()}`, kind: 'payment.updated', object_kind: 'payment', object_ref: attempt.provider_ref, status, error,
     });
-    heard(tried(unclear, 'held', { payment_method: null }), 'held', 'The amount at the provider is 25.00, not 520.00');
+    heard(tried(unclear, 'held', { payment_method: null }), 'held', 'mismatch');
     heard(db.attempt!.find((row) => row.status === 'submitted')!, 'done');
 
     // A payment that came through the provider, with money left to refund.
