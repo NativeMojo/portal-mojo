@@ -1,6 +1,6 @@
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { DetailView, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
+import { DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
 import { openAccountEdit } from './AccountForms';
 import { methodText } from './AttemptDetail';
 import { DiscountList } from './Discounts';
@@ -11,7 +11,7 @@ import { openInvoiceForm } from './InvoiceForm';
 import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
-import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText } from './parts';
+import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
 import { WaitingCharges, billWaiting } from './WaitingCharges';
@@ -42,9 +42,9 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
             sections={[
                 { key: 'account', label: 'Account', icon: 'bi-person-vcard', render: () => <Facts row={row} account={account} /> },
                 { key: 'invoices', label: 'Invoices', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Invoices account={id} /> },
-                { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <><PaymentList account={id} /><AttemptList account={id} /></> },
+                { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <div className="detail-section"><Eyebrow>Received</Eyebrow><PaymentList account={id} /><Eyebrow>Online tries</Eyebrow><AttemptList account={id} /></div> },
                 { key: 'discounts', label: 'Discounts', icon: 'bi-tags', permissions: DiscountModel.permissions.view, render: () => <DiscountList account={account} /> },
-                { key: 'charges', label: 'Waiting charges', icon: 'bi-hourglass-split', permissions: PendingItemModel.permissions.view, render: () => <><BillNow account={account} /><WaitingCharges account={account} /></> },
+                { key: 'charges', label: 'Waiting charges', icon: 'bi-hourglass-split', permissions: PendingItemModel.permissions.view, render: () => <div className="billing-admin"><BillNow account={account} /><WaitingCharges account={account} /></div> },
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ account: id }} /> },
             ]}
         />
@@ -81,20 +81,20 @@ function BillNow({ account }: { account: BillingAccountRef }) {
     if (!count) return null;
     return (
         <StatusPanel
-            tone="info" state="Waiting" headline={count === 1 ? '1 charge is on no bill yet' : `${count} charges are on no bill yet`} meta="They wait for a bill that includes them."
+            tone="info" state="Waiting" headline={count === 1 ? '1 charge is on no bill yet' : `${count} charges are on no bill yet`} meta="Waiting charges go on the next bill that includes them."
             actions={canBill && <button type="button" className="btn btn-primary" onClick={() => void billWaiting(scope.context, account)}>Bill now</button>}
         />
     );
 }
 
-const invoices: Column<InvoiceRow>[] = [
+const invoices = listColumns<InvoiceRow>([
     { key: 'number', label: 'Number', sortable: true, hideable: false, render: (row) => row.number ?? 'Draft' },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="invoice" status={row.status} /> },
     { key: 'total_amount', label: 'Total', sortable: true, align: 'end', render: (row) => money(row.total_amount, row.currency) },
     // A draft has a balance too, but nobody owes it yet.
     { key: 'balance_amount', label: 'Owed', sortable: true, align: 'end', render: (row) => row.state === 'issued' ? money(row.balance_amount, row.currency) : '—' },
     { key: 'due_on', label: 'Due', sortable: true, render: (row) => fmt.date(row.due_on) },
-];
+]);
 
 function Invoices({ account }: { account: number }) {
     const scope = useBillingScope();

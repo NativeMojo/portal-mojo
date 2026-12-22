@@ -72,7 +72,7 @@ export default {
         await opened('It was approved, but could not be done: More than the invoice owes');
         assert.equal((await now(approval)).status, 'failed');
         assert.equal((await api(`/api/billing/invoice/${bill.id}`)).balance_amount, 500_000, 'nothing was changed');
-        await click('Could not be done', main());
+        await click('Failed', main());
         await wait(() => rows().some((row) => row.textContent.includes(approval.reason)), 'it has a list of its own');
     },
     'whoever wrote a draft cannot approve its issue, and reads why': async () => {

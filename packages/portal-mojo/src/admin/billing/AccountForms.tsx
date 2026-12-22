@@ -85,13 +85,17 @@ function NewAccount({ dialog }: { dialog: FormDialog<BillingAccount> }) {
     const picker: ReactNode = scope.group != null ? null : (
         <>
             {payers.groups && payers.people && (
-                <Field label="Who pays" required>
-                    {(id) => <Select id={id} value={kind} options={[{ value: 'group', label: 'A group' }, { value: 'user', label: 'A person' }]} onChange={(value) => { setKind(value as 'group' | 'user'); setPayer(null); }} />}
-                </Field>
+                <div className="form-grid">
+                    <Field label="Who pays" required>
+                        {(id) => <Select id={id} value={kind} options={[{ value: 'group', label: 'A group' }, { value: 'user', label: 'A person' }]} onChange={(value) => { setKind(value as 'group' | 'user'); setPayer(null); }} />}
+                    </Field>
+                </div>
             )}
-            {kind === 'group'
-                ? <CollectionSelect<Payer> key="group" endpoint="/api/group" label="Group" required placeholder="Search by name" value={payer} onChange={choose} />
-                : <CollectionSelect<Payer> key="user" endpoint="/api/user" sanitizeRow={named} labelField="label" label="Person" required placeholder="Search by name or email" value={payer} onChange={choose} />}
+            <div className="billing-admin-block">
+                {kind === 'group'
+                    ? <CollectionSelect<Payer> key="group" endpoint="/api/group" label="Group" required placeholder="Search by name" value={payer} onChange={choose} />
+                    : <CollectionSelect<Payer> key="user" endpoint="/api/user" sanitizeRow={named} labelField="label" label="Person" required placeholder="Search by name or email" value={payer} onChange={choose} />}
+            </div>
         </>
     );
     const write = async () => made(await save.mutateAsync({
@@ -107,9 +111,9 @@ function NewAccount({ dialog }: { dialog: FormDialog<BillingAccount> }) {
             ready={payer != null && canSend(draft) && (!currency || isCurrency(currency)) && (!seesIssuers || !!issuer)}
             intro={<>An account is who pays: one customer, in one currency. Who pays, the currency and the company cannot be changed later.{!seesIssuers && ' If there is more than one company, someone who may see them all has to add it.'}</>}
         >
+            {picker}
+            {seesIssuers && <IssuerPicker value={issuer} onChange={setIssuer} help="It sends the bills" />}
             <div className="form-grid">
-                {picker}
-                {seesIssuers && <IssuerPicker value={issuer} onChange={setIssuer} help="It sends the bills" />}
                 <CurrencyField required={false} value={currency} onChange={setCurrency} help="Three letters, such as USD. Empty: the company's own." />
                 <Field label="Kind" help="A test account never takes real money">
                     {(id) => <Select id={id} value={mode} options={[{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }]} onChange={(value) => setMode(String(value))} />}

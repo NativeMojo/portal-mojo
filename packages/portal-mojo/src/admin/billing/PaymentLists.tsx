@@ -5,11 +5,11 @@ import { FAILURE_LABELS, openAttempt } from './AttemptDetail';
 import { PaymentAttemptModel, PaymentModel } from './models';
 import { invoiceName } from './names';
 import { openPayment, paymentChip } from './PaymentDetail';
-import { METHOD_LABELS, StatusBadge, TestBadge, customerName, statusOptions } from './parts';
+import { METHOD_LABELS, StatusBadge, TestBadge, customerName, listColumns, statusOptions } from './parts';
 import { useBillingScope } from './scope';
 import type { PaymentAttemptRow, PaymentRow } from './types';
 
-const PAYMENTS: Column<PaymentRow>[] = [
+const PAYMENTS = listColumns<PaymentRow>([
     { key: 'received_on', label: 'Received on', sortable: true, hideable: false, render: (row) => fmt.date(row.received_on) },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
     { key: 'state', label: 'Status', render: (row) => { const { text, tone } = paymentChip(row); return <Badge tone={tone}>{text}</Badge>; } },
@@ -18,7 +18,7 @@ const PAYMENTS: Column<PaymentRow>[] = [
     { key: 'unused_amount', label: 'Not used yet', sortable: true, align: 'end', render: (row) => row.unused_amount ? money(row.unused_amount, row.currency) : '—' },
     { key: 'reference', label: 'Reference', render: (row) => row.reference || '—' },
     { key: 'created', label: 'Recorded', sortable: true, render: (row) => fmt.datetime(row.created) },
-];
+]);
 const PAYMENT_FILTERS: FilterDef[] = [
     { key: 'state', label: 'Status', type: 'select', options: statusOptions('payment') },
     { key: 'method_kind', label: 'How it was paid', type: 'select', options: Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label })) },
@@ -46,14 +46,14 @@ export function PaymentList({ account }: { account?: number }) {
     );
 }
 
-const TRIES: Column<PaymentAttemptRow>[] = [
+const TRIES = listColumns<PaymentAttemptRow>([
     { key: 'created', label: 'Started', sortable: true, hideable: false, render: (row) => fmt.datetime(row.created) },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> },
     { key: 'invoice_id', label: 'Invoice', render: invoiceName },
     { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="attempt" status={row.status} /> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
     { key: 'failure_code', label: 'Why it failed', render: (row) => row.failure_code ? FAILURE_LABELS[row.failure_code] : '—' },
-];
+]);
 const TRY_FILTERS: FilterDef[] = [
     { key: 'status', label: 'Status', type: 'select', options: statusOptions('attempt') },
     { key: 'created', label: 'Started', type: 'daterange' },

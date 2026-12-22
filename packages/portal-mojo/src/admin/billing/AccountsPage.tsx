@@ -1,13 +1,13 @@
 import { money } from '../../billing';
-import { ModelTable, fmt, type Column, type FilterDef, type Preset } from '../../ui';
+import { ModelTable, fmt, type FilterDef, type Preset } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { openNewAccount, useAccountPayers } from './AccountForms';
 import { BillingAccountModel } from './models';
-import { TestBadge } from './parts';
+import { TestBadge, listColumns } from './parts';
 import { useBillingScope } from './scope';
 import type { BillingAccountRow } from './types';
 
-const columns: Column<BillingAccountRow>[] = [
+const columns = listColumns<BillingAccountRow>([
     { key: 'name', label: 'Name', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{row.name} <TestBadge mode={row.mode} /></span> },
     { key: 'email', label: 'Email', render: (row) => row.email || '—' },
     { key: 'currency', label: 'Currency', sortable: true },
@@ -15,7 +15,7 @@ const columns: Column<BillingAccountRow>[] = [
     { key: 'po_number', label: 'Order number', render: (row) => row.po_number || '—' },
     { key: 'terms_days', label: 'Days to pay', align: 'end', render: (row) => row.terms_days ?? '—' },
     { key: 'created', label: 'Created', sortable: true, render: (row) => fmt.date(row.created) },
-];
+]);
 const filters: FilterDef[] = [
     { key: 'mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] },
     { key: 'created', label: 'Created', type: 'daterange' },
