@@ -2702,6 +2702,13 @@ function decorateUsers(users: MockUser[], groups: MockGroup[]): void {
         manage_shortlinks: true,
         view_support: true,
         manage_support: true,
+        // Billing has no catch-all grant: each of these opens its own part.
+        view_billing: true,
+        manage_billing: true,
+        record_payments: true,
+        refund_payments: true,
+        approve_money: true,
+        configure_billing: true,
     };
     const emailOperator = at(27);
     emailOperator.is_active = true; emailOperator.is_superuser = false;
@@ -10427,6 +10434,10 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         const claims = decodeMockJwt((opts.headers?.Authorization ?? '').replace(/^Bearer /, ''));
         const operationsResult = await operationsMock(path, opts, { user: userFromBearer(opts.headers), credentialKind: claims?.credential_kind ?? claims?.token_type, authTime: authTimeFromBearer(opts.headers), origin: opts.headers?.Origin });
         if (operationsResult !== undefined) return operationsResult;
+    }
+    if (path.startsWith('/api/billing/')) {
+        const { billingMock } = await import('./billing-mock');
+        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, listRows, exportRows });
     }
     const pushResult = await pushFetch(path, opts);
     if (pushResult !== undefined) return pushResult;
