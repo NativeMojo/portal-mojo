@@ -26,9 +26,9 @@ export function useIssuerNames(): (id: number) => string {
 /** Three letters, or not a currency yet: amounts wait for it. */
 export const isCurrency = (code: string): boolean => /^[A-Z]{3}$/.test(code);
 
-export function CurrencyField({ value, onChange, help }: { value: string; onChange: (code: string) => void; help?: string }) {
+export function CurrencyField({ value, onChange, help, required = true }: { value: string; onChange: (code: string) => void; help?: string; required?: boolean }) {
     return (
-        <Field label="Currency" required help={help ?? 'Three letters, such as USD'}>
+        <Field label="Currency" required={required} help={help ?? 'Three letters, such as USD'}>
             {(id) => <input id={id} className="input" autoComplete="off" maxLength={3} value={value} onChange={(event) => onChange(event.target.value.toUpperCase())} />}
         </Field>
     );
