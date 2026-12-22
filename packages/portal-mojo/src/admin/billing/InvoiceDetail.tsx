@@ -1,4 +1,3 @@
-import { type ReactNode } from 'react';
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, Eyebrow, FlatRow, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
@@ -12,7 +11,7 @@ import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
 import { BillingEventModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
-import { RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
+import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import { useShippingPicker } from './ShippingFields';
 import type { Invoice, PaymentAttemptRow } from './types';
@@ -100,10 +99,6 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
         />
     );
 }
-
-/** A row that is left out when it is empty. */
-const Fact = ({ label, children }: { label: string; children: ReactNode }) =>
-    children ? <FlatRow label={label}><span className="billing-admin-text">{children}</span></FlatRow> : null;
 
 const tries: Column<PaymentAttemptRow>[] = [
     { key: 'created', label: 'Started', hideable: false, render: (row) => fmt.datetime(row.created) },

@@ -1,7 +1,7 @@
 // The words, tones and small pieces that every billing page shares.
 import { useId, type ReactNode } from 'react';
 import { money, type BillingAddress, type BillingDate, type LineKind, type PaymentMethodKind } from '../../billing';
-import { Badge, type Tone } from '../../ui';
+import { Badge, FlatRow, type Tone } from '../../ui';
 import type { BillingAccountRef } from './types';
 
 type Status = readonly [text: string, tone: Tone];
@@ -92,6 +92,10 @@ export function addressText(address: BillingAddress | undefined): string {
     const { line1, line2, city, region, postal_code, country } = address ?? {};
     return [line1, line2, [city, [region, postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '), country].filter(Boolean).join('\n');
 }
+
+/** A row of a record. Left out when it is empty. */
+export const Fact = ({ label, children }: { label: string; children: ReactNode }) =>
+    children ? <FlatRow label={label}><span className="billing-admin-text">{children}</span></FlatRow> : null;
 
 /** The heading of a page that is more than one list, and what is under it. */
 export function BillingPage({ title, action, children }: { title: string; action?: ReactNode; children?: ReactNode }) {

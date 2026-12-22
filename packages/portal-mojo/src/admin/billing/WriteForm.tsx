@@ -27,6 +27,9 @@ const OVER: Record<string, string> = {
     expired: 'Nobody approved this in time. Click again to ask once more.',
 };
 
+/** The answer of a model's own `useSave`, which gives the record alone. */
+export const made = <Row,>(row: Row): BillingOutcome<Row> => ({ row, approval: null, result: null });
+
 export interface WriteFormProps<Row> {
     dialog: FormDialog<Row>;
     title: string;
