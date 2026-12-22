@@ -77,7 +77,7 @@ export interface BillingAccount extends Omit<BillingAccountRow, 'issuer_id' | 'g
     billing_address: BillingAddress;
     internal_notes: string;
     shipping_address?: BillingAddress; // #14830
-    default_payment_method?: number | null; // #14831
+    default_payment_method?: PaymentMethodRef | null; // #14831
     contact_name?: string; // #14832
     phone?: string; // #14832
     tax_ids?: string[]; // #14832
@@ -300,6 +300,8 @@ export interface BillingEvent {
     actor: Record<string, unknown>;
     reason: string;
     data: Record<string, unknown>;
+    /** #14831. When the project's own code heard of it. */
+    sent_at?: BillingTime | null;
 }
 
 // ── #14830: discounts, waiting charges, shipping, credit notes, approvals ─
@@ -417,9 +419,9 @@ export interface Approval extends Omit<ApprovalRow, 'issuer_id'> {
     result_id: number | null;
 }
 
-// ── Records of later server tasks. Lists and single records look the same. ─
+// ── #14831: online payment ────────────────────────────────────────────
 
-/** #14831. A saved card or bank account. Never the number. */
+/** A saved card or bank account. Never the number. */
 export interface PaymentMethodRef {
     id: number;
     uuid: string;
@@ -433,47 +435,53 @@ export interface PaymentMethodRef {
 
 export type AttemptStatus =
     | 'created' | 'action_required' | 'submitted' | 'unknown' | 'held' | 'succeeded' | 'failed' | 'canceled';
-/** #14831. One try at paying. A `Payment` exists only once the money arrived. */
-export interface PaymentAttempt {
+/** One try at paying. A `Payment` exists only once the money arrived. */
+export interface PaymentAttemptRow {
     id: number;
     uuid: string;
     revision: number;
     created: BillingTime;
-    modified: BillingTime;
     account_id: number;
     invoice_id: number;
     provider_id: number;
-    payment_method: PaymentMethodRef | null;
     amount: number;
     currency: string;
     status: AttemptStatus;
     provider_ref: string;
     failure_code: '' | 'declined' | 'insufficient_funds' | 'expired_card' | 'canceled' | 'other';
     expires_at: BillingTime;
+    /** When the server last asked the provider about it. */
+    checked_at: BillingTime | null;
+}
+export interface PaymentAttempt extends PaymentAttemptRow {
+    modified: BillingTime;
+    payment_method: PaymentMethodRef | null;
 }
 
-/** #14831. Keys are sent with `set_keys` and never come back. */
-export interface BillingProvider {
+/** Keys are sent with `set_keys` and never come back. */
+export interface BillingProviderRow {
     id: number;
     uuid: string;
     revision: number;
     created: BillingTime;
-    modified: BillingTime;
-    issuer: IssuerRef;
+    issuer_id: number;
     kind: string;
     mode: BillingMode;
     is_active: boolean;
     account_ref: string;
     has_keys: boolean;
+}
+export interface BillingProvider extends Omit<BillingProviderRow, 'issuer_id'> {
+    modified: BillingTime;
+    issuer: IssuerRef;
     capabilities: string[];
     webhook_path: string;
 }
 
-/** #14831. One message from a provider. Its body is not kept. */
-export interface ProviderEvent {
+/** One message from a provider. Its body is not kept. */
+export interface ProviderEventRow {
     id: number;
     created: BillingTime;
-    modified: BillingTime;
     provider_id: number;
     event_ref: string;
     kind: string;
@@ -482,6 +490,9 @@ export interface ProviderEvent {
     status: 'received' | 'done' | 'ignored' | 'held';
     error: string;
 }
+export interface ProviderEvent extends ProviderEventRow { modified: BillingTime }
+
+// ── Records of later server tasks. Lists and single records look the same. ─
 
 /** #14832 */
 export interface TaxExemption {

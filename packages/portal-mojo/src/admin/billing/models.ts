@@ -2,9 +2,9 @@ import { defineModel, mojoCall, type ModelActionDef, type Params } from '../../c
 import { requireRow, type BillingModel } from '../../billing/request';
 import type {
     AccountingConnection, AccountingLink, Approval, ApprovalRow, BillingAccount, BillingAccountRow, BillingEvent,
-    BillingEventRow, BillingNotice, BillingPlan, BillingProvider, CreditNote, CreditNoteRow, Discount, DiscountRow,
-    Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment, PaymentAttempt, PaymentRow, Payout,
-    PendingItem, PendingItemRow, ProviderEvent, Refund, ShippingOption, ShippingOptionRow, Subscription, TaxExemption,
+    BillingEventRow, BillingNotice, BillingPlan, BillingProvider, BillingProviderRow, CreditNote, CreditNoteRow, Discount,
+    DiscountRow, Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment, PaymentAttempt, PaymentAttemptRow,
+    PaymentRow, Payout, PendingItem, PendingItemRow, ProviderEvent, ProviderEventRow, Refund, ShippingOption, ShippingOptionRow, Subscription, TaxExemption,
 } from './types';
 
 // An account's records take a permission held on its group, so these are bare
@@ -100,11 +100,11 @@ export const ApprovalModel = billingModel<ApprovalRow, Approval>('approval', {
 });
 
 // #14831
-export const PaymentAttemptModel = billingModel<PaymentAttempt>('attempt', { view: VIEW_MONEY });
-export const BillingProviderModel = billingModel<BillingProvider>('provider', {
+export const PaymentAttemptModel = billingModel<PaymentAttemptRow, PaymentAttempt>('attempt', { view: VIEW_MONEY });
+export const BillingProviderModel = billingModel<BillingProviderRow, BillingProvider>('provider', {
     view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE, actions: rows(SYS_CONFIGURE, 'set_keys'),
 });
-export const ProviderEventModel = billingModel<ProviderEvent>('provider_event', {
+export const ProviderEventModel = billingModel<ProviderEventRow, ProviderEvent>('provider_event', {
     view: [...SYS_VIEW, ...SYS_CONFIGURE],
 });
 

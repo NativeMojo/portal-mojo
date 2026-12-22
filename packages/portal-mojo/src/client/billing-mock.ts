@@ -143,7 +143,7 @@ const EMPTY: Row = {
     },
     provider: { is_active: true, account_ref: '', has_keys: false, capabilities: ['hosted_payment', 'save_method', 'refund'] },
     method: { status: 'active', exp_month: null, exp_year: null },
-    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', polls: 0 },
+    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', checked_at: null, polls: 0 },
     tax_exemption: {
         certificate_number: '', certificate_file: null, starts_on: null, expires_on: null, status: 'pending', approved_by: null, approved_at: null,
     },
@@ -214,7 +214,8 @@ const GRAPHS: Record<string, Record<string, string>> = {
     account: {
         basic: ACCOUNT,
         list: `${ACCOUNT} created`,
-        full: `id uuid revision created modified name currency issuer:issuer ${Object.keys(EMPTY.account).join(' ')}`,
+        full: `id uuid revision created modified name currency issuer:issuer default_payment_method:method `
+            + Object.keys(EMPTY.account).filter((name) => name !== 'default_payment_method').join(' '),
         mine: 'uuid name mode currency credit_amount can autopay autopay_max_amount',
     },
     invoice: {
@@ -234,7 +235,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
     allocation: { full: 'id created payment_id invoice_id amount kind' },
     event: {
         list: 'id uuid created issuer_id account_id invoice_id payment_id kind user_id reason',
-        full: 'id uuid created modified issuer:issuer account invoice payment kind user actor reason data',
+        full: 'id uuid created modified issuer:issuer account invoice payment kind user actor reason data sent_at',
     },
     discount: { list: `id revision created account_id ${DISCOUNT}`, full: `id revision created modified account:account ${DISCOUNT}` },
     pending_item: { list: `id revision created account_id ${PENDING}`, full: `id revision created modified account:account detail ${PENDING}` },
@@ -253,16 +254,21 @@ const GRAPHS: Record<string, Record<string, string>> = {
         full: `id revision created modified issuer:issuer values requested_actor decided_actor decision_reason error result_id ${APPROVAL}`,
     },
     provider: {
+        list: 'id uuid revision created issuer_id kind mode is_active account_ref has_keys',
         full: 'id uuid revision created modified issuer:issuer kind mode is_active account_ref has_keys capabilities webhook_path',
     },
-    provider_event: { full: 'id created modified provider_id event_ref kind object_kind object_ref status error' },
+    provider_event: {
+        list: 'id created provider_id event_ref kind object_kind object_ref status error',
+        full: 'id created modified provider_id event_ref kind object_kind object_ref status error',
+    },
     method: {
         basic: 'id uuid kind brand last4 exp_month exp_year status', full: 'id uuid kind brand last4 exp_month exp_year status',
         mine: 'uuid kind brand last4 exp_month exp_year is_default needs_action',
     },
     attempt: {
+        list: 'id uuid revision created account_id invoice_id provider_id amount currency status provider_ref failure_code expires_at checked_at',
         full: 'id uuid revision created modified account_id invoice_id provider_id payment_method:method amount currency status provider_ref '
-            + 'failure_code expires_at',
+            + 'failure_code expires_at checked_at',
     },
     tax_exemption: {
         full: 'id revision created modified account_id region reason certificate_number certificate_file starts_on expires_on status approved_by approved_at',
@@ -312,7 +318,8 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         shipping_name: (row) => row.shipping.name ?? '',
         tax_notes: () => [],
         needs_approval: (row) => row.autopay_state === 'held',
-        can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && providerOf(get('account', row.account)) != null,
+        can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && takesOnline(get('account', row.account))
+            && !where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'),
         // One row for each payment, also when part of it came as credit later.
         payments: (row) => {
             const paid = new Map<number, Row>();
@@ -388,7 +395,7 @@ function recountAccount(account: Row) {
 }
 
 /** One line of history. */
-const record = (kind: string, values: Row) => add('event', { kind, user: me(), ...values });
+const record = (kind: string, values: Row) => add('event', { kind, user: me(), sent_at: now(), ...values });
 /** A plain create or edit, with field names only. */
 function logEdit(kind: string, row: Row, verb: string, fields: string[] = []) {
     if (!['issuer', 'account', 'invoice', 'shipping_option'].includes(kind)) return;
@@ -884,6 +891,8 @@ function decide(approval: Row, reason: unknown, revision?: number): Row {
 
 const OPEN = ['created', 'action_required', 'submitted', 'unknown', 'held'];
 const providerOf = (account: Row) => db.provider!.find((row) => row.issuer === account.issuer && row.mode === account.mode && row.is_active && row.has_keys);
+/** A page at the provider needs an address to come back to, so an issuer without one takes no online payment. */
+const takesOnline = (account: Row) => providerOf(account) != null && get('issuer', account.issuer).return_origins.length > 0;
 /** Another way of paying first ends the page that is still open. Money already on its way stops it. */
 function endAttempt(invoice: Row) {
     const attempt = where('attempt', 'invoice', invoice.id).find((row) => OPEN.includes(row.status));
@@ -1333,7 +1342,7 @@ function customer(path: string, method: string, body: Row, params: Params): unkn
     if (name === 'accounts') return page('account', mine(view));
     if (name === 'invoices') return page('invoice', numbered());
     if (name === 'subscriptions') return page('subscription', of('subscription').filter((row) => row.status !== 'ended'));
-    if (name === 'methods') return page('method', of('method').filter((row) => row.status !== 'removed'), { can_save: accounts.some((row) => providerOf(row) != null) });
+    if (name === 'methods') return page('method', of('method').filter((row) => row.status !== 'removed'), { can_save: accounts.some(takesOnline) });
     if (name === 'invoice') {
         const invoice = owned('invoice', uuid, view);
         return { status: true, data: invoice.number ? show('invoice', invoice, 'one') : GONE(), graph: 'customer_detail' };

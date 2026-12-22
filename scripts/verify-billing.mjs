@@ -58,6 +58,8 @@ const PENDING = 'id:n revision:n created:t description:s quantity:n unit_amount:
 const SHIPPING = 'id:n revision:n created:t slug:s name:s speed:s currency:s rule:s amount:n unit_amount:n free_over_amount:n? min_days:n? max_days:n? regions:a is_active:b';
 const NOTE = 'id:n uuid:s account_id:n invoice_id:n mode:s currency:s number:s total_amount:n issued_on:d';
 const APPROVAL = 'id:n revision:n created:t status:s kind:s account_id:n? invoice_id:n? payment_id:n? amount:n? currency:s reason:s expires_at:t requested_by_id:n? decided_by_id:n? decided_at:t?';
+const ATTEMPT = 'id:n uuid:s revision:n created:t account_id:n invoice_id:n provider_id:n amount:n currency:s status:s provider_ref:s failure_code:s expires_at:t checked_at:t?';
+const PROVIDER_EVENT = 'id:n created:t provider_id:n event_ref:s kind:s object_kind:s object_ref:s status:s error:s';
 const REPLIES = {
     'issuer ref': { 14829: 'id:n slug:s legal_name:s' },
     'issuer list': { 14829: 'id:n slug:s legal_name:s is_active:b revision:n created:t' },
@@ -72,7 +74,7 @@ const REPLIES = {
     account: {
         14829: 'id:n uuid:s revision:n created:t modified:t group:n? user:n? name:s email:s extra_emails:a billing_address:o currency:s mode:s terms_days:n? '
             + 'po_number:s internal_notes:s credit_amount:n issuer:o',
-        14830: 'shipping_address:o', 14831: 'default_payment_method:n?', 14832: 'contact_name:s phone:s tax_ids:a',
+        14830: 'shipping_address:o', 14831: 'default_payment_method:o?', 14832: 'contact_name:s phone:s tax_ids:a',
         14834: 'status:s on_hold:b hold_reason:s customer_can_change_plan:b customer_can_cancel:b autopay:b autopay_max_amount:n?',
     },
     'invoice list': more(INVOICE, { 14829: 'account_id:n issuer_id:n' }),
@@ -89,7 +91,7 @@ const REPLIES = {
     'payment list': more(PAYMENT, { 14829: 'account_id:n' }),
     payment: more(PAYMENT, { 14829: 'modified:t allocations:a' }),
     'event list': { 14829: 'id:n uuid:s created:t issuer_id:n account_id:n? invoice_id:n? payment_id:n? kind:s user_id:n? reason:s' },
-    event: { 14829: 'id:n uuid:s created:t modified:t account:n? invoice:n? payment:n? kind:s user:n? actor:o reason:s data:o issuer:o' },
+    event: { 14829: 'id:n uuid:s created:t modified:t account:n? invoice:n? payment:n? kind:s user:n? actor:o reason:s data:o issuer:o', 14831: 'sent_at:t?' },
     'my account': { 14829: 'uuid:s name:s mode:s currency:s credit_amount:n', 14834: 'can:o autopay:b autopay_max_amount:n?' },
     'my invoice list': MY_INVOICE,
     'my invoice': more(MY_INVOICE, {
@@ -118,14 +120,15 @@ const REPLIES = {
     'approval list': { 14830: `${APPROVAL} issuer_id:n` },
     approval: { 14830: `${APPROVAL} modified:t issuer:o values:o requested_actor:o decided_actor:o decision_reason:s error:s result_id:n?` },
     preview: { 14830: 'currency:s subtotal_amount:n discount_amount:n shipping_amount:n total_amount:n ship_to:o discounts:a shipping:o lines:a' },
-    attempt: {
-        14831: 'id:n uuid:s revision:n created:t modified:t account_id:n invoice_id:n provider_id:n payment_method:o? amount:n currency:s status:s provider_ref:s '
-            + 'failure_code:s expires_at:t',
-    },
+    'attempt list': { 14831: ATTEMPT },
+    attempt: { 14831: `${ATTEMPT} modified:t payment_method:o?` },
+    'method ref': { 14831: 'id:n uuid:s kind:s brand:s last4:s exp_month:n? exp_year:n? status:s' },
+    'provider list': { 14831: 'id:n uuid:s revision:n created:t issuer_id:n kind:s mode:s is_active:b account_ref:s has_keys:b' },
     provider: {
         14831: 'id:n uuid:s revision:n created:t modified:t issuer:o kind:s mode:s is_active:b account_ref:s has_keys:b capabilities:a webhook_path:s',
     },
-    provider_event: { 14831: 'id:n created:t modified:t provider_id:n event_ref:s kind:s object_kind:s object_ref:s status:s error:s' },
+    'provider_event list': { 14831: PROVIDER_EVENT },
+    provider_event: { 14831: `${PROVIDER_EVENT} modified:t` },
     'my method': { 14831: 'uuid:s kind:s brand:s last4:s exp_month:n? exp_year:n? is_default:b needs_action:b' },
     'my payment': { 14831: 'uuid:s status:s amount:n currency:s' },
     tax_exemption: {
@@ -475,7 +478,8 @@ const TYPES = {
         InvoiceRow: 'invoice list', Invoice: 'invoice', InvoiceLine: 'line', PaymentAllocation: 'allocation', InvoicePreview: 'preview', PaymentRow: 'payment list', Payment: 'payment',
         BillingEventRow: 'event list', BillingEvent: 'event', DiscountRow: 'discount list', Discount: 'discount', PendingItemRow: 'pending_item list', PendingItem: 'pending_item',
         ShippingOptionRow: 'shipping_option list', ShippingOption: 'shipping_option', CreditNoteRow: 'credit_note list', CreditNote: 'credit_note', ApprovalRow: 'approval list',
-        Approval: 'approval', PaymentAttempt: 'attempt', BillingProvider: 'provider', ProviderEvent: 'provider_event', TaxExemption: 'tax_exemption', Refund: 'refund', Dispute: 'dispute',
+        Approval: 'approval', PaymentAttemptRow: 'attempt list', PaymentAttempt: 'attempt', PaymentMethodRef: 'method ref', BillingProviderRow: 'provider list',
+        BillingProvider: 'provider', ProviderEventRow: 'provider_event list', ProviderEvent: 'provider_event', TaxExemption: 'tax_exemption', Refund: 'refund', Dispute: 'dispute',
         Payout: 'payout', BillingPlan: 'plan', Subscription: 'subscription', ScheduledChange: 'scheduled change', BillingNotice: 'notice', AccountingConnection: 'accounting',
         AccountingLink: 'accounting_link',
     },
@@ -594,6 +598,10 @@ async function examples() {
         rows.forEach((row) => shaped(REPLIES[`${name} list`] ? `${name} list` : name, row));
         shaped(name, await one(admin[model], rows[0].id));
     }
+
+    const saved = await one(admin.BillingAccountModel, (await list(admin.PaymentAttemptModel, {}))[0].account_id);
+    shaped('method ref', saved.default_payment_method);
+    shaped('method ref', (await one(admin.PaymentAttemptModel, attempts[0].id)).payment_method);
 
     // The customer pages of the same person.
     const accounts = (await read(() => billing.useMyAccounts())).rows;
