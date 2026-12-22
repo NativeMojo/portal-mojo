@@ -43,7 +43,7 @@ try {
     assert.equal(manifest.publishConfig?.access, 'public');
     assert.equal(manifest.publishConfig?.registry, 'https://registry.npmjs.org/');
     assert.equal(manifest.peerDependencies?.['react-dom'], '^19');
-    assert.deepEqual(Object.keys(manifest.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './charts', './client', './client/runtime', './maps', './maps.css', './media', './media.css', './media/editor', './personas', './styles.css', './ui', './ui/shell']);
+    assert.deepEqual(Object.keys(manifest.exports).sort(), ['./account', './admin', './admin/assistant', './admin/assistant/launcher', './admin/billing', './admin/communications', './admin/core', './admin/identity', './admin/infrastructure', './admin/observability', './admin/operations', './admin/registry', './admin/security', './assistant', './assistant/launcher', './billing', './charts', './client', './client/runtime', './maps', './maps.css', './media', './media.css', './media/editor', './personas', './styles.css', './ui', './ui/shell']);
     assert.equal(manifest.peerDependenciesMeta?.['maplibre-gl']?.optional, true);
     await verifyStyles(manifest);
     // The rules must also reject what they promise to (#5921 review 67137).
@@ -66,6 +66,10 @@ try {
     const customer = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/index.ts');
     const customerLauncher = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/launcher.ts');
     assert.equal(customer.CustomerAssistantLauncher, customerLauncher.CustomerAssistantLauncher);
+    const billing = await server.ssrLoadModule('/packages/portal-mojo/src/billing/index.ts');
+    for (const name of ['money', 'currencyDecimals', 'billingErrorCode', 'invalidateBilling', 'useBillingAction', 'useBillingCreate', 'useBillingEdit', 'useMyAccounts', 'useMyInvoices', 'useMyInvoice', 'useMyPayment', 'useMyBillingAction']) assert.equal(typeof billing[name], 'function', `portal-mojo/billing must export ${name}`);
+    const adminBilling = await server.ssrLoadModule('/packages/portal-mojo/src/admin/public/billing.ts');
+    for (const name of ['IssuerModel', 'BillingAccountModel', 'InvoiceModel', 'PaymentModel', 'BillingEventModel', 'ApprovalModel', 'previewInvoice']) assert(adminBilling[name] !== undefined, `portal-mojo/admin/billing must export ${name}`);
     const account = await server.ssrLoadModule('/packages/portal-mojo/src/account/index.ts');
     for (const name of ['AccountModal', 'openAccountModal', 'MeSaveModel', 'PasskeyModel', 'ApiKeyModel', 'useGenerateUserApiKey', 'OAuthConnectionModel', 'PasskeyList', 'NotificationPreferences', 'ApiKeysSection', 'registerPasskey', 'revokeOtherSessions', 'confirmEmailChange']) assert(account[name] !== undefined, `portal-mojo/account must export ${name}`);
     for (const name of ['PasskeyModel', 'ApiKeyModel', 'useGenerateUserApiKey', 'OAuthConnectionModel', 'showSecretDialog']) assert.equal(admin[name], name === 'showSecretDialog' ? ui[name] : account[name], `portal-mojo/admin must re-export the shared ${name}`);

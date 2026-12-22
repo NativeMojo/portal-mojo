@@ -1,0 +1,154 @@
+import { defineModel, mojoCall, type ModelActionDef, type Params } from '../../client/runtime';
+import { requireRow, type BillingModel } from '../../billing/request';
+import type {
+    AccountingConnection, AccountingLink, Approval, ApprovalRow, BillingAccount, BillingAccountRow, BillingEvent,
+    BillingEventRow, BillingNotice, BillingPlan, BillingProvider, CreditNote, CreditNoteRow, Discount, DiscountRow,
+    Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment, PaymentAttempt, PaymentRow, Payout,
+    PendingItem, PendingItemRow, ProviderEvent, Refund, ShippingOption, ShippingOptionRow, Subscription, TaxExemption,
+} from './types';
+
+// An account's records take a permission held on its group, so these are bare
+// names and the pages also work inside one business's portal. In global Admin
+// there is no active group, so the same names check the person only.
+const VIEW = ['view_billing', 'manage_billing'];
+const VIEW_MONEY = [...VIEW, 'record_payments'];
+const MANAGE = ['manage_billing'];
+const RECORD = ['record_payments'];
+const REFUND = ['refund_payments'];
+const APPROVE = ['approve_money'];
+// Business-wide records are not for a member of one group.
+const SYS_VIEW = ['sys.view_billing', 'sys.manage_billing'];
+const SYS_MANAGE = ['sys.manage_billing'];
+const SYS_CONFIGURE = ['sys.configure_billing'];
+
+// Worked out for each reply, so the server cannot filter or sort on them.
+const SHOWN = new Set(['status', 'paid_amount']);
+const dropShown = (params: Params): Params => Object.fromEntries(Object.entries(params).filter(([key, value]) =>
+    !SHOWN.has(key.split('__')[0]!) && !(key === 'sort' && SHOWN.has(String(value).replace('-', '')))));
+
+interface BillingConfig {
+    view: string[];
+    manage?: string[];
+    actions?: Record<string, ModelActionDef>;
+    normalizeListParams?: (params: Params) => Params;
+}
+
+function billingModel<Row extends { id: number }, Full extends { id: number } = Row>(name: string, config: BillingConfig) {
+    const { view, manage, actions, normalizeListParams } = config;
+    return defineModel<Row>({
+        name: `billing-${name}`,
+        endpoint: `/api/billing/${name}`,
+        permissions: { view, ...(manage ? { manage } : {}) },
+        actions,
+        normalizeListParams,
+        sanitizeRow: requireRow,
+    }) as BillingModel<Row, Full>;
+}
+
+/** Actions that answer with their record. */
+const rows = (permissions: string[], ...names: string[]) =>
+    Object.fromEntries(names.map((name): [string, ModelActionDef] => [name, { permissions }]));
+
+export const IssuerModel = billingModel<IssuerRow, Issuer>('issuer', {
+    view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE,
+});
+
+export const BillingAccountModel = billingModel<BillingAccountRow, BillingAccount>('account', {
+    view: VIEW_MONEY, manage: MANAGE,
+    actions: rows(MANAGE, 'hold', 'release_hold', 'close', 'stop_autopay', 'set_parent_access'), // #14834
+});
+
+export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
+    view: VIEW_MONEY, manage: MANAGE,
+    actions: {
+        ...rows(MANAGE, 'issue', 'void', 'write_off', 'use_credit'),
+        ...rows(MANAGE, 'add_line', 'remove_line', 'add_discount', 'remove_discount', 'set_shipping'), // #14830
+        // Answers with the invoice. The note itself is in `credit_notes`.
+        ...rows(MANAGE, 'credit'), // #14830
+        ...rows(MANAGE, 'rebill'), // #14834
+        ...rows(MANAGE, 'send', 'revoke_links'), // #14836
+        create_link: { permissions: MANAGE, response: 'payload' }, // #14836
+    },
+    normalizeListParams: dropShown,
+});
+
+export const PaymentModel = billingModel<PaymentRow, Payment>('payment', {
+    view: VIEW_MONEY, manage: RECORD,
+    actions: {
+        ...rows(RECORD, 'return_payment'),
+        refund: { permissions: REFUND, response: 'payload' }, // #14833
+    },
+});
+
+export const BillingEventModel = billingModel<BillingEventRow, BillingEvent>('event', { view: VIEW });
+
+// #14830
+export const DiscountModel = billingModel<DiscountRow, Discount>('discount', {
+    view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'end'),
+});
+export const PendingItemModel = billingModel<PendingItemRow, PendingItem>('pending_item', {
+    view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'remove'),
+});
+export const ShippingOptionModel = billingModel<ShippingOptionRow, ShippingOption>('shipping_option', {
+    view: SYS_VIEW, manage: SYS_MANAGE,
+});
+export const CreditNoteModel = billingModel<CreditNoteRow, CreditNote>('credit_note', { view: VIEW });
+/** Whoever asked can never approve. Filter lists on `state`, not `status`. */
+export const ApprovalModel = billingModel<ApprovalRow, Approval>('approval', {
+    view: [...VIEW_MONEY, ...APPROVE], manage: APPROVE, actions: rows(APPROVE, 'approve', 'reject'),
+    normalizeListParams: dropShown,
+});
+
+// #14831
+export const PaymentAttemptModel = billingModel<PaymentAttempt>('attempt', { view: VIEW_MONEY });
+export const BillingProviderModel = billingModel<BillingProvider>('provider', {
+    view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE, actions: rows(SYS_CONFIGURE, 'set_keys'),
+});
+export const ProviderEventModel = billingModel<ProviderEvent>('provider_event', {
+    view: [...SYS_VIEW, ...SYS_CONFIGURE],
+});
+
+// #14832
+export const TaxExemptionModel = billingModel<TaxExemption>('tax_exemption', {
+    view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'approve', 'reject'),
+});
+
+// #14833
+export const RefundModel = billingModel<Refund>('refund', { view: VIEW });
+export const DisputeModel = billingModel<Dispute>('dispute', { view: VIEW });
+export const PayoutModel = billingModel<Payout>('payout', { view: SYS_VIEW });
+
+// #14834
+export const BillingPlanModel = billingModel<BillingPlan>('plan', {
+    view: SYS_VIEW, manage: SYS_MANAGE, actions: rows(SYS_MANAGE, 'add_price'),
+});
+export const SubscriptionModel = billingModel<Subscription>('subscription', {
+    view: VIEW, manage: MANAGE,
+    actions: {
+        ...rows(MANAGE, 'change', 'force_change', 'cancel_change', 'cancel'),
+        /** `change` with `preview: true`: it answers with the cost and changes nothing. */
+        preview_change: { key: 'change', permissions: MANAGE, response: 'payload' },
+    },
+});
+
+// #14836
+export const BillingNoticeModel = billingModel<BillingNotice>('notice', { view: VIEW });
+
+// #14838
+export const AccountingConnectionModel = billingModel<AccountingConnection>('accounting', {
+    view: [...SYS_MANAGE, ...SYS_CONFIGURE], manage: SYS_CONFIGURE,
+    actions: {
+        connect: { permissions: SYS_CONFIGURE, response: 'payload' },
+        ...rows(SYS_CONFIGURE, 'disconnect'),
+    },
+});
+export const AccountingLinkModel = billingModel<AccountingLink>('accounting_link', { view: SYS_VIEW });
+
+/**
+ * What an invoice would cost. Takes the same body as a new invoice, saves
+ * nothing and needs no request ID. #14830
+ */
+export async function previewInvoice(body: Record<string, unknown>): Promise<InvoicePreview> {
+    const { data } = await mojoCall('/api/billing/preview', { method: 'POST', body, unscoped: true });
+    return data as InvoicePreview;
+}

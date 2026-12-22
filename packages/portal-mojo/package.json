@@ -43,6 +43,7 @@
         "./admin/communications": "./src/admin/public/communications.ts",
         "./admin/assistant": "./src/admin/public/assistant.ts",
         "./admin/assistant/launcher": "./src/admin/public/assistant-launcher.ts",
+        "./admin/billing": "./src/admin/public/billing.ts",
         "./styles.css": "./src/styles/index.css",
         "./maps": "./src/maps/index.ts",
         "./maps.css": "./src/maps/maps.css",
@@ -50,7 +51,8 @@
         "./media/editor": "./src/media/project-editor.js",
         "./media.css": "./src/media/project-editor.css",
         "./assistant": "./src/assistant/index.ts",
-        "./assistant/launcher": "./src/assistant/launcher.ts"
+        "./assistant/launcher": "./src/assistant/launcher.ts",
+        "./billing": "./src/billing/index.ts"
     },
     "scripts": {
         "typecheck": "tsc --noEmit"
