@@ -4487,6 +4487,19 @@ db.users.push({
     metadata: {},
 });
 
+// #14842: one person who may read every billing record, and one who bills the
+// first group only, through the membership.
+for (const [id, name, permissions] of [[59, 'Viewer', { view_billing: true }], [60, 'Member', {}]] as const) {
+    db.users.push({
+        ...users[56]!, id, is_active: true, is_superuser: false, username: `billing.${name.toLowerCase()}`, email: `billing.${name.toLowerCase()}@nativemojo.com`,
+        display_name: `Billing ${name}`, permissions, metadata: {},
+    });
+}
+members.push({
+    id: 193, created: groups[0]!.created, modified: groups[0]!.modified, is_active: true, permissions: { manage_billing: true }, metadata: {}, user: 60, group: 1,
+});
+groups[0]!.member_count += 1;
+
 let messagingManagedFault=false;
 /** Invoked through the synchronously installed DNS adapter only under the mock transport. */
 export function applyMockManagedDnsRecords(domainId: number, records: readonly ManagedDnsRecordInput[]): void {
@@ -10437,7 +10450,7 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
     }
     if (path.startsWith('/api/billing/')) {
         const { billingMock } = await import('./billing-mock');
-        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, listRows, exportRows });
+        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, users: db.users, listRows, exportRows });
     }
     const pushResult = await pushFetch(path, opts);
     if (pushResult !== undefined) return pushResult;

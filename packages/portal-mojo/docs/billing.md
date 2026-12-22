@@ -42,14 +42,24 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
 | Prices | `DiscountModel`, `PendingItemModel`, `ShippingOptionModel`, `CreditNoteModel` |
 | A second person | `ApprovalModel` |
 | Paying online (#14831) | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
-| Later | `TaxExemptionModel`, `RefundModel`, `DisputeModel`, `PayoutModel`, `BillingPlanModel`, `SubscriptionModel`, `BillingNoticeModel`, `AccountingConnectionModel`, `AccountingLinkModel` |
+| Plans (#14834) | `BillingPlanModel`, `SubscriptionModel` |
+| Emails that were sent (#14836) | `BillingNoticeModel` |
+| Accounting (#14838) | `AccountingConnectionModel`, `AccountingLinkModel` |
+| Later | `TaxExemptionModel` (#14832), `RefundModel`, `DisputeModel`, `PayoutModel` (#14833) |
 
 - A list row and a full record have different fields, so they have different
   types: `useList` gives `InvoiceRow`, `useOne` and every write give `Invoice`.
 - `status` and `paid_amount` of an invoice, and `status` of an approval, are
   worked out for each reply. The server cannot filter or sort on them, so the
   model drops them from list params. Use `state`, `balance_amount__gt` and
-  `due_on__lt`.
+  `due_on__lt`. The same goes for the `status` of a subscription, where you use
+  `state`, and of an email, where you use `sent_at__isnull`.
+- **`period_end`, and `ends_on` of a subscription, are the first day after.** The
+  last day is the one before. `ends_on` of a discount is its last day.
+- What one account can choose from, plans and shipping with prices in its
+  currency, is `GET options?account=<id>`: the type is `BillingOptions`. Totals and
+  missing codes for the books are `GET accounting/summary` and
+  `accounting/missing`: `AccountingTotal` and `MissingCode`.
 - **Permissions.** Records of an account use bare names, such as
   `view_billing`, because a permission on a group is enough. Issuers, plans,
   shipping options, payouts, providers and accounting use `sys.` names: they
@@ -82,15 +92,19 @@ The answer has three fields, and one is filled:
 |---|---|
 | `row` | It is done. This is the record as it is now. |
 | `approval` | Nothing moved. A second person must approve it. It is an answer, not an error. |
-| `result` | The action does not answer with its record: `refund`, `preview_change`, `create_link`, `connect`, and every customer action |
+| `result` | The action does not answer with its record: `refund`, `preview_change`, `create_link`, and every customer action |
 
 `preview_change` takes the same values as `change` and changes nothing. The hook
 marks it as a preview.
 
-An account, issuer, plan or shipping option takes no request ID. Create those
-with the model's own `useSave`. Do not use the stock `useSave` or `useAction` for
-anything else. They would be refused without a request ID, and they reject an
-`approval` as an error.
+`rebill` answers with a new draft, and not with the void invoice it was called on.
+
+An account, issuer, plan, shipping option, provider or accounting connection takes
+no request ID. Create those with the model's own `useSave`. `retry` of a failed
+document takes none either: call `AccountingLinkModel.useAction('retry')` with
+`payload: true`. Do not use the stock `useSave` or `useAction` for anything else.
+They would be refused without a request ID, and they reject an `approval` as an
+error.
 
 ### Request IDs
 
@@ -158,14 +172,20 @@ Coming back from the provider proves nothing. `useMyPayment(uuid)` asks the serv
 every three seconds until the payment is no longer `waiting`, and then reads the
 invoice and the account on the page again. After someone saved a payment method,
 `useMyMethods(account, { refresh: true })` makes the server ask the provider for it.
-A plan change also sends the `revision` it was made from.
+`cancel`, a plan change and `approve_charge` also send the `revision` they were
+made from.
+
+`my/autopay` answers a `GET` and a `POST` with `MyAutopay`: the words to agree to,
+and their `version`. Send that `version` back with the yes. `my/print/<uuid>`
+answers with `MyPrintLink`, a page to print that opens for 15 minutes.
 
 ## The mock
 
 It loads with the first billing request, keeps its state until the page reloads,
 and follows the server's rules and order of checks. Sign in as
 `showcase.operator@nativemojo.com`, who has every billing permission and also
-sees the example customer pages.
+sees the example customer pages. `billing.viewer@nativemojo.com` may only read,
+and `billing.member@nativemojo.com` bills one business, Acme Corp.
 
 | To see | Look for |
 |---|---|
@@ -176,6 +196,14 @@ sees the example customer pages.
 | Waiting for tax | The invoice with `tax_status` `pending` |
 | Tax service down | `issue` the $730.00 draft: `tax_unavailable` |
 | A plan change that waits | The subscription with a `scheduled_change` |
+| Plans that wait, run and have ended | Subscriptions by `state`. One has an agreed price and a last day. |
+| A sign-up that is not paid | The subscription with a `pay_invoice` |
+| A plan's bill to make again | The void invoice with `recurring_on`: `rebill` |
+| An automatic charge that failed, and one that waits for the customer | Invoices with `autopay_state` `failed` and `held` |
+| An email with no known result | The notice with `sent_at` null |
+| Something at the provider that needs a person | The `held` attempt, and the `held` webhook |
+| The books: sent, failed and no known result | Documents of the `fake` connection |
+| No accounting code | Plan `pro-year`, shipping option `freight`, and some invoice lines |
 | Someone to approve | The waiting $9,000.00 payment. The company's limit is $5,000.00. |
 | A test account, and one in yen | Acme Corp (test), and Acme Corp Japan |
 
@@ -183,7 +211,10 @@ It is simpler than the server in a few places: an odd cent of a shared discount
 goes to the first line, every shipping option costs its flat amount, only the
 single amount is compared with the approval limit and not the total of 24
 hours, records of later tasks change in one step, and no provider is imitated.
-When it differs from the server, the server is right.
+Nothing happens by itself: while the page is open no plan is billed, no card is
+charged and no document is sent. An automatic charge waits only when it is above
+the customer's own limit, and not because it is unusual. When it differs from the
+server, the server is right.
 
 An app's own mock routes for `/api/billing/` run first, so they still win.
 

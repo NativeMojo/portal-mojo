@@ -10,6 +10,10 @@
 // the first line, every shipping option costs its flat amount, the second
 // person is asked by single amount and not by the total of a day, records of
 // tasks that are not built yet change in one step, and no provider is imitated.
+// Nothing happens by itself either: no plan is billed, no card is charged and no
+// document is sent while the page is open, and an automatic charge waits only
+// when it is above the customer's own limit.
+import { currencyDecimals } from '../billing/money';
 import type { MyPaymentStatus } from '../billing/types';
 import type { Params } from './types';
 
@@ -21,6 +25,7 @@ interface Context {
     user?: { id: number; email: string; is_active: boolean; is_superuser: boolean; permissions: Record<string, unknown> };
     members: { id: number; user: number; group: number; is_active: boolean; permissions: Record<string, unknown> }[];
     groups: { id: number; name: string; parent: Record<string, unknown> | null; is_active: boolean }[];
+    users: { id: number; display_name: string | null }[];
     listRows(all: Row[], params: Params, searchText: (row: Row) => string, defaultSort?: string): Row;
     exportRows(rows: Row[], params: Params, modelName: string): unknown;
 }
@@ -90,8 +95,16 @@ let shift = 0;
 
 const DAY = 86_400;
 const now = () => Math.floor(Date.now() / 1000) + shift * DAY;
-const today = (zone = 'UTC') => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(now() * 1000);
+const dayOf = (time: number, zone = 'UTC') => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(time * 1000);
+const today = (zone?: string) => dayOf(now(), zone);
+const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY / 1000);
 const addDays = (date: string, days: number) => new Date(Date.parse(date) + days * DAY * 1000).toISOString().slice(0, 10);
+/** The same day of a later month, or the last day of a shorter one. */
+function addMonths(date: string, months: number): string {
+    const [year, month, dayOfMonth] = date.split('-').map(Number) as [number, number, number];
+    const last = new Date(Date.UTC(year, month + months, 0)).getUTCDate();
+    return new Date(Date.UTC(year, month - 1 + months, Math.min(dayOfMonth, last))).toISOString().slice(0, 10);
+}
 const hex = () => Array.from({ length: 32 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
 const me = () => context.user?.id ?? null;
 const sum = (rows: Row[], name: string): number => rows.reduce((total, row) => total + row[name], 0);
@@ -102,26 +115,24 @@ const where = (kind: string, name: string, value: unknown) => db[kind]!.filter((
 const EMPTY: Row = {
     issuer: {
         address: {}, email: '', timezone: 'UTC', currency: 'USD', invoice_prefix: 'INV-', credit_prefix: 'CN-', terms_days: 30,
-        payment_instructions: '', second_approval_amount: null, is_active: true, return_origins: [], trading_name: '', phone: '',
-        logo: null, footer: '', tax_ids: [], card_max_amount: null, ach_hold_days: 5, autopay_max_amount: null,
-        upgrade_when: 'paid', change_timing: 'now', reminder_days: [3, 7, 14],
+        payment_instructions: '', second_approval_amount: null, is_active: true, return_origins: [], tax_ids: [], card_max_amount: null,
+        ach_hold_days: 5, auto_issue_days: null, customer_can_cancel: false, upgrade_when: 'paid', change_timing: 'now', logo_url: '', brand_color: '',
+        reminder_days: [3, 7, 14],
     },
     account: {
         group: null, user: null, email: '', extra_emails: [], billing_address: {}, shipping_address: {}, mode: 'live', terms_days: null,
         po_number: '', internal_notes: '', credit_amount: 0, default_payment_method: null, contact_name: '', phone: '', tax_ids: [],
-        status: 'active', on_hold: false, hold_reason: '', customer_can_change_plan: true, customer_can_cancel: false,
-        autopay: false, autopay_max_amount: null,
+        autopay: null, on_hold: false, hold_reason: '',
     },
     invoice: {
         state: 'draft', number: null, subtotal_amount: 0, discount_amount: 0, shipping_amount: 0, tax_amount: 0, total_amount: 0,
         balance_amount: 0, written_off_amount: 0, credited_amount: 0, pending_amount: 0, discounts: [], shipping: {}, ship_to: {},
         issued_on: null, due_on: null, reference: '', bill_to: {}, issued_by_profile: {}, customer_note: '', internal_notes: '',
-        payment_instructions: '', tax_status: 'none', disputed: false, kind: 'purchase', period_start: null, period_end: null,
-        autopay_state: 'allowed', autopay_reason: '', rebill_allowed: false, tax_bps: 0, tax_fails: false,
+        payment_instructions: '', tax_status: 'none', disputed: false, recurring_on: null, autopay_state: '', tax_bps: 0, tax_fails: false,
     },
     line: {
         kind: 'item', description: '', tax_category: '', detail: {}, list_amount: 0, discount_amount: 0, waived_amount: 0, net_amount: 0,
-        discounts: [], tax_amount: 0, taxes: [], zero_tax_reason: '', period_start: null, period_end: null,
+        discounts: [], tax_amount: 0, taxes: [], zero_tax_reason: '', subscription: null, period_start: null, period_end: null, accounting_code: '',
     },
     payment: {
         reference: '', hold_until: null, state: 'cleared', unused_amount: 0, attempt: null, provider_ref: '', returned_amount: 0,
@@ -130,11 +141,12 @@ const EMPTY: Row = {
     event: { account: null, invoice: null, payment: null, actor: { credential_kind: 'jwt' }, reason: '', data: {}, request_key: null },
     discount: {
         percent_bps: null, fixed_amount: null, covers: [], starts_on: null, ends_on: null, next_invoice_only: false, used_on: null, is_active: true,
+        subscription: null,
     },
-    pending_item: { quantity: 1, tax_category: '', detail: {}, line: null, is_active: true },
+    pending_item: { quantity: 1, tax_category: '', detail: {}, line: null, is_active: true, accounting_code: '' },
     shipping_option: {
         speed: 'standard', description: '', rule: 'flat', amount: 0, unit_amount: 0, free_over_amount: null, min_days: null,
-        max_days: null, regions: [], tax_category: '', is_active: true,
+        max_days: null, regions: [], tax_category: '', is_active: true, accounting_code: '',
     },
     credit_note: { customer_note: '' },
     approval: {
@@ -143,20 +155,19 @@ const EMPTY: Row = {
     },
     provider: { is_active: true, account_ref: '', has_keys: false, capabilities: ['hosted_payment', 'save_method', 'refund'] },
     method: { status: 'active', exp_month: null, exp_year: null },
-    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', checked_at: null, polls: 0 },
+    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', checked_at: null, source: '', polls: 0 },
     tax_exemption: {
         certificate_number: '', certificate_file: null, starts_on: null, expires_on: null, status: 'pending', approved_by: null, approved_at: null,
     },
-    plan: { family: '', description: '', interval: 'month', tax_category: '', is_public: true, is_active: true, metadata: {}, prices: [] },
+    plan: { description: '', interval: 'month', calendar_month: false, tax_category: '', is_active: true, accounting_code: '', prices: [] },
     subscription: {
-        quantity: 1, custom_unit_amount: null, status: 'active', beneficiary_group: null, ends_on: null, cancel_at_period_end: false,
-        end_reason: '', reference: '', detail: {}, scheduled_change: null,
+        // `beneficiary_group` is only read for `my/covered`. No other reply shows it.
+        quantity: 1, custom_unit_amount: null, state: 'active', period_start: null, period_end: null, bills_on: null, ends_on: null, reference: '',
+        detail: {}, scheduled_change: null, beneficiary_group: null,
     },
-    notice: { invoice: null, subscription: null, due_on: null, status: 'sent' },
-    accounting: {
-        company_ref: '', company_name: '', status: 'disconnected', tax_mode: 'copied', clearing_account: '', fee_account: '',
-        default_income_account: '', deferred_account: '', code_map: {}, closed_through: null,
-    },
+    notice: { invoice: null, sent_at: null },
+    accounting: { is_active: true },
+    accounting_link: { status: 'unknown', remote_ref: '', error: '', tried_at: null },
 };
 
 function add(kind: string, values: Row): Row {
@@ -193,18 +204,26 @@ const customerStatus = (invoice: Row) => statusOf(invoice).replace('written_off'
 /** What a list row, one record and a nested one hold. `account:account` nests that record's `basic` shape. */
 const ACCOUNT = 'id uuid revision issuer_id group_id user_id name email currency mode terms_days po_number credit_amount';
 const INVOICE = 'mode currency state status number subtotal_amount discount_amount shipping_amount total_amount paid_amount '
-    + 'balance_amount written_off_amount credited_amount pending_amount issued_on due_on reference po_number tax_amount tax_status '
-    + 'disputed kind period_start period_end';
+    + 'balance_amount written_off_amount credited_amount pending_amount issued_on due_on reference po_number tax_amount tax_status disputed';
+const RECURRING = 'recurring_on autopay_state';
 const PAYMENT = 'method_kind amount unused_amount currency state reference received_on hold_until attempt_id provider_ref returned_amount '
     + 'fee_amount net_amount payout_id';
-const LINE = 'kind description quantity unit_amount list_amount discount_amount waived_amount net_amount detail tax_amount taxes '
-    + 'zero_tax_reason period_start period_end';
-const DISCOUNT = 'name percent_bps fixed_amount covers starts_on ends_on next_invoice_only used_on_id reason is_active';
-const PENDING = 'description quantity unit_amount tax_category reason line_id is_active';
-const SHIPPING = 'slug name speed currency rule amount unit_amount free_over_amount min_days max_days regions is_active';
+const LINE = 'kind description quantity unit_amount list_amount discount_amount waived_amount net_amount detail tax_amount taxes zero_tax_reason';
+const PERIOD = 'period_start period_end';
+const DISCOUNT = 'name percent_bps fixed_amount covers starts_on ends_on next_invoice_only used_on_id reason is_active subscription_id';
+const PENDING = 'description quantity unit_amount tax_category reason line_id is_active accounting_code';
+const SHIPPING = 'slug name speed currency rule amount unit_amount free_over_amount min_days max_days regions is_active accounting_code';
 const NOTE = 'id uuid account_id invoice_id mode currency number total_amount issued_on';
-const APPROVAL = 'status kind account_id invoice_id payment_id amount currency reason expires_at requested_by_id decided_by_id decided_at';
-const MINE = 'uuid number mode currency total_amount balance_amount issued_on due_on revision customer:status disputed';
+const APPROVAL = 'status kind account_id invoice_id invoice_number payment_id amount currency reason expires_at requested_by_id requested_by_name '
+    + 'decided_by_id decided_by_name decided_at';
+const ATTEMPT = 'id uuid revision created account_id invoice_id invoice_number provider_id amount currency status provider_ref failure_code source '
+    + 'expires_at checked_at';
+const PLAN = 'id revision issuer_id slug name interval calendar_month is_active';
+const SUBSCRIPTION = 'id uuid revision created account_id plan_id quantity state status reference account:account plan:plan unit_amount '
+    + 'custom_unit_amount currency starts_on period_start period_end bills_on ends_on scheduled_change';
+const CONNECTION = 'id revision issuer_id kind mode starts_on is_active created';
+const DOCUMENT = 'id created connection_id status remote_ref error tried_at event';
+const MINE = 'uuid number mode currency total_amount balance_amount issued_on due_on revision customer:status disputed needs_approval charge_on';
 const GRAPHS: Record<string, Record<string, string>> = {
     issuer: {
         basic: 'id slug legal_name',
@@ -216,41 +235,47 @@ const GRAPHS: Record<string, Record<string, string>> = {
         list: `${ACCOUNT} created`,
         full: `id uuid revision created modified name currency issuer:issuer default_payment_method:method `
             + Object.keys(EMPTY.account).filter((name) => name !== 'default_payment_method').join(' '),
-        mine: 'uuid name mode currency credit_amount can autopay autopay_max_amount',
+        mine: 'uuid name mode currency credit_amount can group',
     },
     invoice: {
-        list: `id uuid revision created account_id issuer_id ${INVOICE} account:account`,
-        full: `id uuid revision created modified ${INVOICE} bill_to ship_to discounts shipping issued_by_profile customer_note internal_notes `
-            + 'payment_instructions autopay_state autopay_reason rebill_allowed account:account issuer:issuer lines allocations credit_notes',
+        basic: `id uuid revision account_id issuer_id ${INVOICE}`,
+        list: `id uuid revision created account_id issuer_id ${INVOICE} ${RECURRING} account:account`,
+        full: `id uuid revision created modified ${INVOICE} ${RECURRING} bill_to ship_to discounts shipping issued_by_profile customer_note `
+            + 'internal_notes payment_instructions account:account issuer:issuer lines allocations credit_notes',
         mine: MINE,
         one: `${MINE} subtotal_amount discount_amount shipping_amount credited_amount tax_amount paid_amount po_number reference bill_to ship_to `
-            + 'customer_note payment_instructions period_start period_end issuer shipping_name can_pay_online needs_approval tax_notes '
-            + 'customer:lines payments customer:credit_notes',
+            + 'customer_note payment_instructions customer:account issuer shipping_name can_pay_online tax_notes customer:lines payments '
+            + 'customer:credit_notes',
     },
-    line: { full: `id position tax_category discounts ${LINE}`, preview: `position tax_category discounts ${LINE}`, mine: LINE },
+    line: {
+        full: `id position tax_category discounts subscription_id accounting_code ${PERIOD} ${LINE}`,
+        preview: `position tax_category discounts accounting_code ${LINE}`, mine: `${PERIOD} ${LINE}`,
+    },
     payment: {
+        basic: `id uuid revision account_id ${PAYMENT}`,
         list: `id uuid revision created account_id ${PAYMENT} account:account`,
         full: `id uuid revision created modified ${PAYMENT} account:account allocations`,
     },
     allocation: { full: 'id created payment_id invoice_id amount kind' },
     event: {
-        list: 'id uuid created issuer_id account_id invoice_id payment_id kind user_id reason',
-        full: 'id uuid created modified issuer:issuer account invoice payment kind user actor reason data sent_at',
+        list: 'id uuid created issuer_id account_id invoice_id payment_id kind user_id reason actor_name',
+        full: 'id uuid created modified issuer:issuer account invoice payment kind user actor reason data sent_at actor_name',
+        document: 'id uuid created kind reason account:account invoice:invoice payment:payment',
     },
-    discount: { list: `id revision created account_id ${DISCOUNT}`, full: `id revision created modified account:account ${DISCOUNT}` },
-    pending_item: { list: `id revision created account_id ${PENDING}`, full: `id revision created modified account:account detail ${PENDING}` },
+    discount: { list: `id revision created account_id account:account ${DISCOUNT}`, full: `id revision created modified account:account ${DISCOUNT}` },
+    pending_item: { list: `id revision created account_id account:account ${PENDING}`, full: `id revision created modified account:account detail ${PENDING}` },
     shipping_option: {
         list: `id revision created issuer_id ${SHIPPING}`,
         full: `id revision created modified issuer:issuer description tax_category ${SHIPPING}`,
     },
     credit_note: {
-        basic: NOTE, list: `${NOTE} created reason`, full: `${NOTE} created modified reason customer_note issuer:issuer lines`,
+        basic: NOTE, list: `${NOTE} created reason account:account`, full: `${NOTE} created modified reason customer_note issuer:issuer lines`,
         mine: 'number issued_on total_amount customer_note',
     },
     credit_note_line: { full: 'id invoice_line_id net_amount' },
     approval: {
         basic: 'id revision status kind issuer_id account_id invoice_id payment_id amount currency expires_at requested_by_id',
-        list: `id revision created issuer_id ${APPROVAL}`,
+        list: `id revision created issuer_id account:account ${APPROVAL}`,
         full: `id revision created modified issuer:issuer values requested_actor decided_actor decision_reason error result_id ${APPROVAL}`,
     },
     provider: {
@@ -266,9 +291,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
         mine: 'uuid kind brand last4 exp_month exp_year is_default needs_action',
     },
     attempt: {
-        list: 'id uuid revision created account_id invoice_id provider_id amount currency status provider_ref failure_code expires_at checked_at',
-        full: 'id uuid revision created modified account_id invoice_id provider_id payment_method:method amount currency status provider_ref '
-            + 'failure_code expires_at checked_at',
+        list: `${ATTEMPT} account:account`, full: `${ATTEMPT} modified payment_method:method`,
     },
     tax_exemption: {
         full: 'id revision created modified account_id region reason certificate_number certificate_file starts_on expires_on status approved_by approved_at',
@@ -279,30 +302,29 @@ const GRAPHS: Record<string, Record<string, string>> = {
     },
     payout: { full: 'id uuid created modified provider_id mode amount currency status arrives_on provider_ref trace_ref items' },
     plan: {
-        basic: 'id slug name interval',
-        full: 'id uuid revision created modified issuer:issuer slug family name description interval tax_category is_public is_active metadata prices',
-        mine: 'uuid name interval',
+        basic: PLAN, list: `${PLAN} created current_prices accounting_code`,
+        full: `${PLAN} created modified current_prices accounting_code description tax_category issuer:issuer prices`,
+        mine: 'name description interval',
     },
     subscription: {
-        full: 'id uuid revision created modified account_id plan:plan quantity custom_unit_amount unit_amount currency status beneficiary_group '
-            + 'starts_on period_start period_end ends_on cancel_at_period_end end_reason reference detail scheduled_change',
-        mine: 'uuid customer:plan quantity unit_amount currency status period_start period_end ends_on customer:scheduled_change revision',
+        list: SUBSCRIPTION, full: `${SUBSCRIPTION} modified detail pay_invoice`,
+        mine: 'uuid revision customer:plan quantity unit_amount currency status reference starts_on period_start period_end bills_on ends_on pay_invoice '
+            + 'customer:scheduled_change',
     },
-    notice: { full: 'id created modified account_id invoice_id subscription_id kind recipient due_on status' },
-    accounting: {
-        full: 'id revision created modified issuer:issuer kind company_ref company_name mode status tax_mode clearing_account fee_account '
-            + 'default_income_account deferred_account code_map closed_through',
-    },
-    accounting_link: { full: 'id created modified connection_id source_kind source_id remote_kind remote_ref status error sent_at' },
+    notice: { full: 'id created kind recipient status sent_at invoice_id invoice_number account:account' },
+    accounting: { list: CONNECTION, full: `${CONNECTION} modified issuer:issuer queue` },
+    accounting_link: { list: DOCUMENT, full: `${DOCUMENT} modified` },
 };
+
+const nameOf = (user: number | null) => context.users.find((row) => row.id === user)?.display_name ?? '';
+const numberOf = (row: Row) => row.invoice == null ? null : get('invoice', row.invoice).number;
 
 /** Values that are worked out. `customer:` is what a customer reads under the same name. */
 const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
     account: {
         can: (row) => ({
-            view: true, pay: mine('pay_account_billing').includes(row),
-            change_plan: row.customer_can_change_plan && mine('change_account_plan').includes(row),
-            cancel: row.customer_can_cancel && mine('change_account_plan').includes(row),
+            pay: mine('pay_account_billing').includes(row),
+            cancel: get('issuer', row.issuer).customer_can_cancel && mine('change_account_plan').includes(row),
         }),
     },
     invoice: {
@@ -314,10 +336,12 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         'customer:status': customerStatus,
         'customer:lines': (row) => linesOf(row).map((line) => show('line', line, 'mine')),
         'customer:credit_notes': (row) => where('credit_note', 'invoice', row.id).map((note) => show('credit_note', note, 'mine')),
-        issuer: (row) => ({ ...row.issued_by_profile, tax_ids: [], logo: null }),
+        'customer:account': (row) => get('account', row.account).uuid,
+        issuer: (row) => ({ ...row.issued_by_profile, tax_ids: [] }),
         shipping_name: (row) => row.shipping.name ?? '',
         tax_notes: () => [],
-        needs_approval: (row) => row.autopay_state === 'held',
+        needs_approval: (row) => row.autopay_state === 'held' && row.balance_amount > 0,
+        charge_on: chargeOn,
         can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && takesOnline(get('account', row.account))
             && !where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'),
         // One row for each payment, also when part of it came as credit later.
@@ -326,20 +350,35 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
             for (const part of net('invoice', row)) paid.set(part.payment, { ...part, net: part.net + (paid.get(part.payment)?.net ?? 0) });
             return [...paid.values()].sort((a, b) => a.received_on.localeCompare(b.received_on) || a.payment - b.payment).map((part) => ({
                 uuid: part.uuid, status: part.state, amount: part.net, currency: part.currency, method_kind: part.method_kind,
-                received_on: part.received_on, last4: '',
+                received_on: part.received_on,
             }));
         },
     },
     payment: { allocations: (row) => where('allocation', 'payment', row.id).map((move) => show('allocation', move)) },
     credit_note: { lines: (row) => where('credit_note_line', 'credit_note', row.id).map((line) => show('credit_note_line', line)) },
-    approval: { status: (row) => row.state === 'waiting' && row.expires_at <= now() ? 'expired' : row.state },
+    event: { actor_name: (row) => nameOf(row.user) },
+    approval: {
+        status: (row) => row.state === 'waiting' && row.expires_at <= now() ? 'expired' : row.state,
+        invoice_number: numberOf, requested_by_name: (row) => nameOf(row.requested_by), decided_by_name: (row) => nameOf(row.decided_by),
+    },
+    attempt: { invoice_number: numberOf },
     provider: { webhook_path: (row) => `/api/billing/webhook/${row.uuid}` },
     method: {
         is_default: (row) => get('account', row.account).default_payment_method === row.id,
         needs_action: (row) => row.status === 'needs_action',
     },
+    plan: {
+        current_prices: (row) => [...new Set<string>(row.prices.map((old: Row) => old.currency))]
+            .map((currency) => ({ currency, unit_amount: priceOf(row, currency) })).filter((found) => found.unit_amount != null),
+    },
+    notice: { status: (row) => row.sent_at ? 'sent' : 'unknown', invoice_number: numberOf },
+    accounting: { queue: queueOf },
+    accounting_link: { event: (row) => show('event', get('event', row.event), 'document') },
     subscription: {
-        unit_amount: (row) => row.custom_unit_amount ?? priceOf(get('plan', row.plan), row.currency),
+        status: (row) => row.state === 'active' && db.invoice!.some((bill) => statusOf(bill) === 'overdue'
+            && linesOf(bill).some((line) => line.subscription === row.id)) ? 'past_due' : row.state,
+        unit_amount: (row) => unitAmount(row),
+        pay_invoice: (row) => signUpBill(row)?.uuid ?? null,
         scheduled_change: (row) => row.scheduled_change && { ...row.scheduled_change, plan: show('plan', get('plan', row.scheduled_change.plan), 'basic') },
         'customer:plan': (row) => show('plan', get('plan', row.plan), 'mine'),
         'customer:scheduled_change': (row) => row.scheduled_change && {
@@ -389,6 +428,11 @@ function recountInvoice(invoice: Row) {
     }
     invoice.written_off_amount = Math.min(invoice.written_off_amount, owed);
     bump(invoice, { balance_amount: owed - invoice.written_off_amount });
+    if (statusOf(invoice) !== 'paid') return;
+    for (const row of signUpsOn(invoice)) {
+        schedule(row, { state: 'active' });
+        record('subscription.started', { ...ofInvoice(invoice), data: { subscription: row.id } });
+    }
 }
 function recountAccount(account: Row) {
     bump(account, { credit_amount: sum(where('payment', 'account', account.id), 'unused_amount') });
@@ -398,10 +442,12 @@ function recountAccount(account: Row) {
 const record = (kind: string, values: Row) => add('event', { kind, user: me(), sent_at: now(), ...values });
 /** A plain create or edit, with field names only. */
 function logEdit(kind: string, row: Row, verb: string, fields: string[] = []) {
-    if (!['issuer', 'account', 'invoice', 'shipping_option'].includes(kind)) return;
+    const linked = ['issuer', 'account', 'invoice'].includes(kind);
+    if (!linked && !['shipping_option', 'plan', 'subscription', 'accounting'].includes(kind)) return;
+    const account = accountOf(kind, row);
     record(`${kind}.${verb}`, {
-        issuer: kind === 'issuer' ? row.id : row.issuer, account: accountOf(kind, row)?.id ?? null, invoice: kind === 'invoice' ? row.id : null,
-        data: { fields, ...(kind === 'shipping_option' ? { shipping_option: row.id } : {}) },
+        issuer: kind === 'issuer' ? row.id : row.issuer ?? account?.issuer, account: account?.id ?? null, invoice: kind === 'invoice' ? row.id : null,
+        data: { fields, ...(linked ? {} : { [kind]: row.id }) },
     });
 }
 function make(kind: string, values: Row): Row {
@@ -410,7 +456,14 @@ function make(kind: string, values: Row): Row {
     return row;
 }
 
-interface Done { kind: string; row: Row; reason?: string; data?: Row }
+interface Done {
+    kind: string;
+    row: Row;
+    reason?: string;
+    data?: Row;
+    /** When only the work itself shows what happened. */
+    event?: string;
+}
 /** Do the work once per request ID. A repeat gets the record that the first call made. */
 function once(event: string, account: Row | null, key: string | null, input: unknown, work: () => Done): Row {
     const print = JSON.stringify([event, input]);
@@ -419,8 +472,8 @@ function once(event: string, account: Row | null, key: string | null, input: unk
         if (seen.print !== print) refuse('idempotency_conflict', 'This request ID was used for something else');
         return get(seen.made[0], seen.made[1]);
     }
-    const { kind, row, reason = '', data = {} } = work();
-    record(event, {
+    const { kind, row, reason = '', data = {}, event: happened = event } = work();
+    record(happened, {
         issuer: row.issuer ?? account?.issuer, account: account?.id ?? null, invoice: kind === 'invoice' ? row.id : row.invoice ?? null,
         payment: kind === 'payment' ? row.id : row.payment ?? null, reason, data, request_key: key, print, made: [kind, row.id],
     });
@@ -432,10 +485,14 @@ function once(event: string, account: Row | null, key: string | null, input: unk
 const times = (quantity: number, amount: number) => Math.floor((Math.round(quantity * 10_000) * amount * 2 + 10_000) / 20_000);
 const portion = (amount: number, bps: number) => times(bps / 10_000, amount);
 const forShipping = (discount: Row) => discount.covers.includes('shipping');
+const inside = ({ starts_on, ends_on }: Row, date: string) => !(starts_on && starts_on > date) && !(ends_on && ends_on < date);
+/** The discount of one plan takes only that plan's lines, for the periods that start inside its dates. */
+const discounted = (discount: Row, line: Row) => discount.subscription != null
+    ? line.subscription === discount.subscription && inside(discount, line.period_start)
+    : (discount.covers.length ? discount.covers : ['item', 'subscription']).includes(line.kind);
 
 function takeOff(discount: Row, lines: Row[]) {
-    const covers = discount.covers.length ? discount.covers : ['item', 'subscription'];
-    const covered = lines.filter((line) => covers.includes(line.kind) && line.net_amount);
+    const covered = lines.filter((line) => discounted(discount, line) && line.net_amount);
     const total = sum(covered, 'net_amount');
     const fixed = Math.min(discount.fixed_amount ?? 0, total);
     const shares = covered.map((line) => discount.percent_bps
@@ -458,10 +515,11 @@ function price(invoice: Row) {
     const { shipping, discounts } = invoice;
     const lines = shipping.option ? [...goods, add('line', {
         invoice: invoice.id, position: (goods.at(-1)?.position ?? 0) + 1, kind: 'shipping', description: shipping.name, quantity: 1,
-        unit_amount: shipping.amount, tax_category: shipping.tax_category,
+        unit_amount: shipping.amount, tax_category: shipping.tax_category, accounting_code: shipping.accounting_code,
     })] : goods;
     for (const line of lines) {
-        const list_amount = times(line.quantity, line.unit_amount);
+        const [days, all] = line.part ?? [1, 1];
+        const list_amount = Math.floor((times(line.quantity, line.unit_amount) * days * 2 + all) / (all * 2));
         Object.assign(line, { list_amount, net_amount: list_amount, discount_amount: 0, waived_amount: 0, discounts: [] });
     }
     const ordered = [...discounts.filter((row: Row) => row.percent_bps), ...discounts.filter((row: Row) => !row.percent_bps)];
@@ -492,7 +550,10 @@ function readDiscount(values: Row): Row {
     return { name: text(values.name, 'name'), reason: text(values.reason, 'reason'), percent_bps, fixed_amount, covers };
 }
 function readLine(values: unknown, kind = 'item'): Row {
-    const line = { kind, description: '', tax_category: '', detail: {}, ...only(values, 'kind description quantity unit_amount tax_category detail') } as Row;
+    const line = {
+        kind, description: '', tax_category: '', detail: {}, accounting_code: '',
+        ...only(values, 'kind description quantity unit_amount tax_category detail accounting_code'),
+    } as Row;
     if (line.kind === 'shipping') refuse('invalid_field', 'Shipping is set with a shipping option');
     if (typeof line.quantity !== 'number' || !(line.quantity > 0)) refuse('invalid_field', 'quantity must be a number above zero with at most four decimal places');
     if (whole(line.unit_amount, 'unit_amount') < 0) refuse('invalid_field', 'unit_amount: Ensure this value is greater than or equal to 0.');
@@ -500,21 +561,24 @@ function readLine(values: unknown, kind = 'item'): Row {
 }
 function copyDiscount(invoice: Row, discount: Row, from: number | null) {
     const key = Math.max(0, ...invoice.discounts.map((row: Row) => row.key)) + 1;
-    invoice.discounts.push({ key, discount: from, ...Object.fromEntries(TERMS.split(' ').map((name) => [name, discount[name]])) });
+    const copied = discount.subscription == null ? TERMS : `${TERMS} subscription starts_on ends_on`;
+    invoice.discounts.push({ key, discount: from, ...Object.fromEntries(copied.split(' ').map((name) => [name, discount[name]])) });
+}
+const firstAddress = (...found: (Row | null | undefined)[]): Row => found.find((address) => address && Object.keys(address).length) ?? {};
+function serves(option: Row, address: Row): boolean {
+    const [country, region] = ['country', 'region'].map((name) => String(address[name] ?? '').trim().toUpperCase());
+    return !option.regions.length || option.regions.some((code: string) => code === country || code === `${country}-${region}`);
 }
 function setShipping(invoice: Row, values: Row, shipTo?: Row | null) {
     const account = get('account', invoice.account);
-    invoice.ship_to = [shipTo, invoice.ship_to, account.shipping_address, account.billing_address].find((found) => found && Object.keys(found).length) ?? {};
+    invoice.ship_to = firstAddress(shipTo, invoice.ship_to, account.shipping_address, account.billing_address);
     const option = db.shipping_option!.find((row) => row.issuer === account.issuer && row.slug === values.option && row.is_active);
     if (!option) return refuse('not_found', 'Shipping option not found');
     if (option.currency !== account.currency) refuse('invalid_field', 'This shipping option is in another currency');
-    const [country, region] = ['country', 'region'].map((name) => String(invoice.ship_to[name] ?? '').trim().toUpperCase());
-    if (option.regions.length && !option.regions.some((code: string) => code === country || code === `${country}-${region}`)) {
-        refuse('invalid_field', 'This shipping option does not serve that address');
-    }
+    if (!serves(option, invoice.ship_to)) refuse('invalid_field', 'This shipping option does not serve that address');
     if ((values.amount != null) !== (option.rule === 'quoted')) refuse('invalid_field', 'amount is for a quoted option, which needs it');
     if ((values.weight != null) !== (option.rule === 'weight')) refuse('invalid_field', 'weight is for an option priced by weight, which needs it');
-    const copied = 'name speed description rule amount unit_amount free_over_amount min_days max_days tax_category'.split(' ');
+    const copied = 'name speed description rule amount unit_amount free_over_amount min_days max_days tax_category accounting_code'.split(' ');
     invoice.shipping = {
         option: option.slug, ...Object.fromEntries(copied.map((name) => [name, option[name]])),
         ...(values.amount == null ? {} : { amount: whole(values.amount, 'amount') }),
@@ -529,32 +593,39 @@ const NEW_INVOICE = `${INVOICE_TEXT} due_on lines discounts shipping ship_to inc
 
 function createInvoice(account: Row, v: Row, key: string | null): Row {
     return once('invoice.created', account, key, v, () => {
-        const { lines, discounts, shipping, include_pending = false, ship_to = {}, ...fields } = v;
-        if (fields.due_on != null) day(fields.due_on, 'due_on');
-        const invoice = add('invoice', {
-            po_number: account.po_number, ...fields, ship_to, account: account.id, issuer: account.issuer, mode: account.mode, currency: account.currency,
-        });
-        const put = (line: Row) => add('line', { ...line, invoice: invoice.id, position: linesOf(invoice).length + 1 });
-        rows(lines, 'lines').forEach((line) => put(readLine(line)));
-        const date = today(get('issuer', account.issuer).timezone);
-        if (include_pending) {
-            for (const item of where('pending_item', 'account', account.id).filter((row) => row.is_active && !row.line)) {
-                const { description, quantity, unit_amount, tax_category, detail } = item;
-                bump(item, { line: put({ kind: 'charge', description, quantity, unit_amount, tax_category, detail }).id });
-            }
-        }
-        if (!linesOf(invoice).length) refuse('invalid_field', 'lines must be a list with at least one line');
-        for (const row of where('discount', 'account', account.id)) {
-            if (!row.is_active || row.used_on || (row.starts_on && row.starts_on > date) || (row.ends_on && row.ends_on < date)) continue;
-            if (row.next_invoice_only && !include_pending) continue;
-            copyDiscount(invoice, row, row.id);
-            if (row.next_invoice_only) bump(row, { used_on: invoice.id });
-        }
-        rows(discounts, 'discounts').forEach((row) => copyDiscount(invoice, readDiscount(only(row, TERMS)), null));
-        if (shipping != null) setShipping(invoice, only(shipping, 'option weight amount'), ship_to);
-        price(invoice);
+        const invoice = build(account, v);
         return { kind: 'invoice', row: invoice, data: { total_amount: invoice.total_amount } };
     });
+}
+/** `made` holds ready lines, and `recurring_on` the billing date they are for. */
+function build(account: Row, v: Row, made: Row[] = [], recurring_on: string | null = null): Row {
+    const { lines, discounts, shipping, include_pending = false, ship_to = {}, ...fields } = v;
+    if (fields.due_on != null) day(fields.due_on, 'due_on');
+    const invoice = add('invoice', {
+        po_number: account.po_number, ...fields, ship_to, account: account.id, issuer: account.issuer, mode: account.mode, currency: account.currency,
+        recurring_on,
+    });
+    const put = (line: Row) => add('line', { ...line, invoice: invoice.id, position: linesOf(invoice).length + 1 });
+    made.forEach(put);
+    rows(lines, 'lines').forEach((line) => put(readLine(line)));
+    const date = recurring_on ?? today(get('issuer', account.issuer).timezone);
+    if (include_pending) {
+        for (const item of where('pending_item', 'account', account.id).filter((row) => row.is_active && !row.line)) {
+            const { description, quantity, unit_amount, tax_category, detail, accounting_code } = item;
+            bump(item, { line: put({ kind: 'charge', description, quantity, unit_amount, tax_category, detail, accounting_code }).id });
+        }
+    }
+    if (!linesOf(invoice).length) refuse('invalid_field', 'lines must be a list with at least one line');
+    for (const row of where('discount', 'account', account.id)) {
+        const fits = row.subscription == null ? inside(row, date) : linesOf(invoice).some((line) => discounted(row, line));
+        if (!row.is_active || row.used_on || !fits || (row.next_invoice_only && !include_pending)) continue;
+        copyDiscount(invoice, row, row.id);
+        if (row.next_invoice_only) bump(row, { used_on: invoice.id });
+    }
+    rows(discounts, 'discounts').forEach((row) => copyDiscount(invoice, readDiscount(only(row, TERMS)), null));
+    if (shipping != null) setShipping(invoice, only(shipping, 'option weight amount'), ship_to);
+    price(invoice);
+    return invoice;
 }
 
 /** Change a draft and price it again. */
@@ -604,9 +675,14 @@ function issue(invoice: Row, v: Row, key: string, revision?: number): Row {
             issued_on, due_on, number, state: 'issued', tax_status: invoice.tax_bps ? 'pending' : 'none',
             payment_instructions: invoice.payment_instructions || issuer.payment_instructions,
             bill_to: { name: account.name, address: account.billing_address, email: account.email },
-            issued_by_profile: { name: issuer.legal_name, address: issuer.address, email: issuer.email, timezone: issuer.timezone },
+            issued_by_profile: {
+                name: issuer.legal_name, address: issuer.address, email: issuer.email, timezone: issuer.timezone,
+                logo_url: issuer.logo_url, brand_color: issuer.brand_color,
+            },
         });
         recountInvoice(invoice);
+        review(invoice);
+        mail('invoice', account, invoice);
         return { kind: 'invoice', row: invoice, data: { total_amount: invoice.total_amount } };
     });
 }
@@ -626,6 +702,8 @@ function voidInvoice(invoice: Row, v: Row, key: string, revision?: number): Row 
         }
         free(invoice);
         where('discount', 'used_on', invoice.id).forEach((row) => bump(row, { used_on: null }));
+        // The sign-up it was for has ended too.
+        signUpsOn(invoice).forEach((row) => schedule(row, { state: 'ended', ends_on: row.starts_on }));
         invoice.state = 'void';
         recountInvoice(invoice);
         if (used.length) recountAccount(account);
@@ -742,6 +820,8 @@ function recordPayment(account: Row, v: Row, key: string, revision?: number): Ro
         }
         recountPayment(payment);
         recountAccount(account);
+        const paid = net('payment', payment);
+        if (!goodwill) mail('receipt', account, paid.length === 1 ? get('invoice', paid[0]!.invoice) : null);
         return { kind: 'payment', row: payment, reason: v.reason, data: { amount: v.amount } };
     });
 }
@@ -767,10 +847,14 @@ function returnPayment(payment: Row, v: Row, key: string, revision?: number): Ro
 
 function createDiscount(account: Row, v: Row, key: string): Row {
     return once('discount.created', account, key, v, () => {
-        const { starts_on = null, ends_on = null, next_invoice_only = false } = v;
+        const { starts_on = null, ends_on = null, next_invoice_only = false, subscription = null } = v;
+        if (subscription != null) {
+            if (!where('subscription', 'account', account.id).some((row) => row.id === subscription)) refuse('not_found', 'Subscription not found on this account');
+            if (v.percent_bps == null || v.covers?.length) refuse('invalid_field', 'A discount for one plan is a percent, without covers');
+        }
         if (starts_on) day(starts_on, 'starts_on');
         if (ends_on && day(ends_on, 'ends_on') < (starts_on ?? '')) refuse('invalid_field', 'ends_on is before starts_on');
-        const row = add('discount', { account: account.id, ...readDiscount(v), starts_on, ends_on, next_invoice_only });
+        const row = add('discount', { account: account.id, ...readDiscount(v), starts_on, ends_on, next_invoice_only, subscription });
         return { kind: 'discount', row, reason: row.reason, data: { discount: row.id } };
     });
 }
@@ -905,19 +989,180 @@ function customerPayment(attempt: Row): Row {
         : attempt.status === 'failed' || attempt.status === 'canceled' ? attempt.status : 'waiting';
     return { uuid: attempt.uuid, status, amount: attempt.amount, currency: attempt.currency };
 }
-const priceOf = (plan: Row, currency: string): number => plan.prices.filter((row: Row) => row.currency === currency).at(-1)?.unit_amount ?? 0;
-const planOf = (value: unknown) => db.plan!.find((row) => row.uuid === value || row.slug === value || row.id === value) ?? refuse('not_found', 'Plan not found');
+
+/** The plan's price on a day: the newest that has started, or null. */
+const priceOf = (plan: Row, currency: string, date = today()): number | null => plan.prices
+    .filter((row: Row) => row.currency === currency && row.starts_on <= date)
+    .sort((a: Row, b: Row) => a.starts_on.localeCompare(b.starts_on) || a.id - b.id).at(-1)?.unit_amount ?? null;
+/** What a subscription costs on a day, today by default. One that has not started costs what it will then. */
+function unitAmount(row: Row, date = today()): number {
+    return row.custom_unit_amount ?? priceOf(get('plan', row.plan), row.currency, date < row.starts_on ? row.starts_on : date) ?? 0;
+}
+const planOf = (value: unknown) => db.plan!.find((row) => row.slug === value || row.id === value) ?? refuse('not_found', 'Plan not found');
+const zoneOf = (account: Row) => get('issuer', account.issuer).timezone as string;
+
+/** The bill of a sign-up that is not paid yet. */
+const signUpBill = (row: Row) => row.state === 'pending' && row.period_start
+    ? db.invoice!.find((bill) => bill.state === 'issued' && linesOf(bill).some((line) => line.subscription === row.id)) : undefined;
+/** The unpaid sign-ups on a bill. */
+function signUpsOn(invoice: Row): Row[] {
+    const billed = linesOf(invoice).map((line) => line.subscription);
+    return db.subscription!.filter((row) => row.state === 'pending' && row.period_start && billed.includes(row.id));
+}
+/** Change a subscription, and work out when it is billed next. Every period but the last billed one is still to come. */
+function schedule(row: Row, values: Row, from = ''): Row {
+    bump(row, values);
+    let next = row.period_end ?? row.starts_on;
+    const nothing = (row.state === 'pending' && row.period_start) || (row.ends_on && next >= row.ends_on);
+    if (get('plan', row.plan).calendar_month) {
+        if (next < from) next = from;
+        if (!next.endsWith('-01')) next = addMonths(`${next.slice(0, 7)}-01`, 1);
+    }
+    row.bills_on = nothing ? null : next;
+    return row;
+}
+/** One period of a plan as an invoice line. `part` is how many of its days are billed. */
+function planLine(row: Row, period_start: string): Row {
+    const plan = get('plan', row.plan), months = plan.interval === 'year' ? 12 : 1;
+    const base = plan.calendar_month ? `${row.starts_on.slice(0, 7)}-01` : row.starts_on;
+    let count = 0;
+    while (addMonths(base, (count + 1) * months) <= period_start) count += 1;
+    const first = addMonths(base, count * months), next = addMonths(base, (count + 1) * months);
+    const period_end = row.ends_on && row.ends_on < next ? row.ends_on : next;
+    const part = [daysBetween(period_start, period_end), daysBetween(first, next)];
+    return {
+        kind: 'subscription', description: `${plan.name}${row.reference && `: ${row.reference}`}${part[0]! < part[1]! ? ` (${part[0]} of ${part[1]} days)` : ''}`,
+        quantity: row.quantity, unit_amount: unitAmount(row, period_start), tax_category: plan.tax_category, detail: row.detail,
+        accounting_code: plan.accounting_code, subscription: row.id, period_start, period_end, part,
+    };
+}
+/** The draft that a billing date makes: every period of these subscriptions that has started and is not billed. */
+function billPlans(account: Row, subscriptions: Row[], date: string, include_pending = true): Row {
+    const made = subscriptions.flatMap((row) => {
+        const lines: Row[] = [];
+        for (let start = row.period_end ?? row.starts_on; start <= date && !(row.ends_on && start >= row.ends_on); start = lines.at(-1)!.period_end) {
+            lines.push(planLine(row, start));
+        }
+        const { period_start, period_end } = lines.at(-1)!;
+        schedule(row, { period_start, period_end });
+        return lines;
+    });
+    const invoice = build(account, { include_pending }, made, date);
+    record('invoice.created', { issuer: account.issuer, account: account.id, invoice: invoice.id, data: { total_amount: invoice.total_amount, recurring_on: date } });
+    return invoice;
+}
+
+function subscribe(account: Row, v: Row, key: string): Row {
+    return once('subscription.created', account, key, v, () => {
+        const { plan: slug, quantity = 1, starts_on, custom_unit_amount = null, pay_first = false, ...more } = v;
+        const plan = db.plan!.find((row) => row.issuer === account.issuer && row.slug === slug && row.is_active) ?? refuse('not_found', 'Plan not found');
+        const date = today(zoneOf(account)), first = pay_first || starts_on == null ? date : day(starts_on, 'starts_on');
+        if (whole(quantity, 'quantity') < 1) refuse('invalid_field', 'quantity: Ensure this value is greater than or equal to 1.');
+        if (custom_unit_amount == null && priceOf(plan, account.currency, first) == null) refuse('invalid_field', 'This plan has no price in this currency on that day');
+        const row = add('subscription', {
+            ...more, account: account.id, plan: plan.id, currency: account.currency, quantity, custom_unit_amount, starts_on: first,
+            state: pay_first || first > date ? 'pending' : 'active',
+        });
+        if (pay_first) issue(billPlans(account, [row], date, false), { due_on: date }, hex());
+        else schedule(row, {}, date);
+        return { kind: 'subscription', row, data: { subscription: row.id } };
+    });
+}
+/** `ends_on` is the first day without it. By default that is where the last billed period ends. */
+function cancelPlan(row: Row, v: Row, key: string, revision?: number): Row {
+    const account = get('account', row.account);
+    return once('subscription.end_set', account, key, [row.id, v], () => {
+        check(row, revision, 'pending', 'active');
+        const date = today(zoneOf(account)), unpaid = signUpBill(row);
+        const ends_on = unpaid ? row.starts_on : v.ends_on == null ? row.period_end ?? date : day(v.ends_on, 'ends_on');
+        if (unpaid) voidInvoice(unpaid, { reason: 'The sign-up was stopped' }, hex());
+        else schedule(row, { ends_on, state: ends_on <= date ? 'ended' : row.state });
+        const ended = row.state === 'ended';
+        return {
+            kind: 'subscription', row, reason: v.reason, event: ended ? 'subscription.ended' : 'subscription.end_set', data: { subscription: row.id, ends_on },
+        };
+    });
+}
+/** The void bill of a plan once more: a new draft for the same periods, at the prices of those days. */
+function rebill(invoice: Row, _v: Row, key: string, revision?: number): Row {
+    const account = get('account', invoice.account);
+    return once('invoice.created', account, key, ['rebill', invoice.id], () => {
+        check(invoice, revision, 'void');
+        if (!invoice.recurring_on) refuse('wrong_state', 'Only the bill of a plan can be made again');
+        const old = linesOf(invoice).filter((line) => line.subscription);
+        if (db.line!.some((line) => old.some((one) => line.subscription === one.subscription && line.period_start === one.period_start)
+            && get('invoice', line.invoice).state !== 'void')) refuse('wrong_state', 'These periods are on another invoice');
+        const made = old.map((line) => planLine(get('subscription', line.subscription), line.period_start)).filter((line) => line.part[0] > 0);
+        if (!made.length) refuse('wrong_state', 'Nothing is left to bill');
+        for (const { subscription, period_start, period_end } of made) {
+            const row = get('subscription', subscription);
+            if (row.period_start === period_start && row.period_end !== period_end) schedule(row, { period_end });
+        }
+        const row = build(account, { include_pending: true }, made, invoice.recurring_on);
+        return { kind: 'invoice', row, data: { total_amount: row.total_amount, recurring_on: row.recurring_on, rebill_of: invoice.id } };
+    });
+}
+
+// ── Automatic payment ─────────────────────────────────────────────────
+
+/** The words a customer agrees to, and their version. */
+function consent(account: Row): { text: string; version: string } {
+    const words = `I allow ${get('issuer', account.issuer).legal_name} to charge my default payment method for each recurring invoice on its due date. `
+        + 'If a payment fails, it may be tried again within about a week. A charge above my limit, or much larger than usual, waits for my approval. '
+        + 'I can turn this off at any time.';
+    const hash = [...words].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 2 ** 44, 7);
+    return { text: words, version: hash.toString(16).padStart(12, '0') };
+}
+const defaultMethod = (account: Row): Row | null => account.default_payment_method == null ? null : get('method', account.default_payment_method);
+function autopayOf(account: Row): Row {
+    const { max_amount = null, starts_on = null } = account.autopay ?? {}, method = defaultMethod(account);
+    return { enabled: account.autopay != null, max_amount, starts_on, method: method && show('method', method, 'mine'), ...consent(account) };
+}
+const isCovered = (invoice: Row, { autopay }: Row) => invoice.recurring_on != null && autopay != null && invoice.due_on >= autopay.starts_on;
+/** Above the customer's limit the charge waits for them. */
+function review(invoice: Row) {
+    const account = get('account', invoice.account);
+    if (invoice.autopay_state && invoice.autopay_state !== 'held') return;
+    const { max_amount = null } = account.autopay ?? {};
+    const held = isCovered(invoice, account) && !signUpsOn(invoice).length && max_amount != null && invoice.balance_amount > max_amount;
+    if (held && !invoice.autopay_state) record('autopay.held', { ...ofInvoice(invoice), data: { amount: invoice.balance_amount, why: 'limit' } });
+    invoice.autopay_state = held ? 'held' : '';
+}
+const ofInvoice = (invoice: Row) => ({ issuer: invoice.issuer, account: invoice.account, invoice: invoice.id });
+const openBills = (account: Row) => where('invoice', 'account', account.id).filter((row) => row.recurring_on && row.state === 'issued' && row.balance_amount);
+function setAutopay(account: Row, autopay: Row | null): Row {
+    if (!autopay) openBills(account).filter((row) => row.autopay_state !== 'failed').forEach((row) => { row.autopay_state = ''; });
+    bump(account, { autopay });
+    openBills(account).forEach(review);
+    return account;
+}
+/** The due date, or three days after a try that failed. null: it is not charged by itself. */
+function chargeOn(invoice: Row): string | null {
+    const account = get('account', invoice.account), zone = zoneOf(account), tries = where('attempt', 'invoice', invoice.id);
+    if (invoice.state !== 'issued' || !invoice.balance_amount || !isCovered(invoice, account) || !['', 'approved'].includes(invoice.autopay_state)
+        || defaultMethod(account)?.status !== 'active' || tries.some((row) => OPEN.includes(row.status)) || signUpsOn(invoice).length) return null;
+    const failed = tries.filter((row) => row.source === 'autopay' && row.status === 'failed').at(-1);
+    const date = failed ? addDays(dayOf(failed.created, zone), 3) : invoice.due_on;
+    return date < today(zone) ? today(zone) : date;
+}
+
+/** One email to each address of an account. */
+function mail(kind: string, account: Row, invoice: Row | null) {
+    for (const recipient of [account.email, ...account.extra_emails].filter(Boolean)) {
+        add('notice', { account: account.id, invoice: invoice?.id ?? null, kind, recipient, sent_at: now() });
+    }
+}
 
 /** The cost and the date of a plan change. More money applies now, anything else at the period end. */
 function planChange(row: Row, v: Row): Row {
     const plan = v.plan == null ? get('plan', row.plan) : planOf(v.plan);
     const quantity = v.quantity == null ? row.quantity : whole(v.quantity, 'quantity');
-    const next = priceOf(plan, row.currency) * quantity;
-    const last = (WORKED.subscription!.unit_amount!(row) as number) * row.quantity;
+    const next = (priceOf(plan, row.currency) ?? 0) * quantity;
+    const last = unitAmount(row) * row.quantity;
     const up = next > last && plan.interval === get('plan', row.plan).interval;
     return {
         kind: up ? 'upgrade' : plan.interval === get('plan', row.plan).interval ? 'downgrade' : 'interval',
-        plan: plan.id, quantity, amount: up ? next - last : 0, currency: row.currency, effective_on: up ? today() : row.period_end,
+        plan: plan.id, quantity, amount: up ? next - last : 0, currency: row.currency, effective_on: up ? today() : row.period_end ?? row.starts_on,
     };
 }
 const previewOf = ({ amount, currency, effective_on }: Row) => ({ amount, currency, effective_on });
@@ -961,7 +1206,13 @@ function mine(permission: string): Row[] {
 
 const VIEW = 'view_billing manage_billing';
 const MONEY_VIEW = `${VIEW} record_payments`;
-interface Action { perm: string; takes: string; run: (row: Row, v: Row, key: string, revision: number) => Row | { reply: Row } }
+interface Action {
+    perm: string;
+    takes: string;
+    run: (row: Row, v: Row, key: string, revision: number) => Row | { reply: Row };
+    /** Sent as `true`, without a request ID. */
+    plain?: true;
+}
 interface Kind {
     view: string;
     search: string;
@@ -996,6 +1247,8 @@ const known = (body: Row, names: string) => Object.fromEntries(names.split(' ').
 
 const ISSUER_FIELDS = `slug legal_name ${Object.keys(EMPTY.issuer).join(' ')}`;
 const ACCOUNT_FIELDS = 'name email extra_emails billing_address shipping_address terms_days po_number internal_notes';
+const PLAN_FIELDS = 'slug name description tax_category is_active accounting_code';
+const LINE_FIELDS = 'description quantity unit_amount tax_category detail accounting_code reason';
 const SHIPPING_FIELDS = `${SHIPPING} description tax_category`;
 const PAYMENT_FIELDS = 'amount method_kind received_on reference hold_until invoices reason';
 
@@ -1010,7 +1263,7 @@ const STAFF: Record<string, Kind> = {
         },
     },
     account: {
-        view: MONEY_VIEW, save: 'manage_billing', search: 'name email po_number', edits: `${ACCOUNT_FIELDS} customer_can_change_plan customer_can_cancel`,
+        view: MONEY_VIEW, save: 'manage_billing', search: 'name email po_number', edits: ACCOUNT_FIELDS,
         create: (body) => {
             // `group` also names a request's group, so `only` leaves it out.
             const v = only(body, `user issuer currency mode ${ACCOUNT_FIELDS}`);
@@ -1029,13 +1282,15 @@ const STAFF: Record<string, Kind> = {
         actions: {
             hold: step('account.hold', 'reason', (_row, v) => ({ on_hold: true, hold_reason: text(v.reason, 'reason') })),
             release_hold: step('account.release_hold', 'reason', () => ({ on_hold: false, hold_reason: '' })),
-            close: step('account.close', 'reason', () => ({ status: 'closed' })),
-            stop_autopay: step('account.stop_autopay', 'reason', () => ({ autopay: false })),
-            set_parent_access: step('account.set_parent_access', 'parent allowed', () => undefined),
+            stop_autopay: manage('reason', (row, v, key, revision) => once('autopay.turned_off', row, key, [row.id, v], () => {
+                const reason = text(v.reason, 'reason');
+                check(row, revision);
+                return { kind: 'account', row: setAutopay(row, null), reason };
+            })),
         },
     },
     invoice: {
-        view: MONEY_VIEW, save: 'manage_billing', search: 'number reference po_number', edits: INVOICE_TEXT,
+        view: MONEY_VIEW, save: 'manage_billing', search: 'number reference po_number account__name', edits: INVOICE_TEXT,
         create: (body) => {
             const account = accountFor(body, 'manage_billing');
             const { account: _account, idempotency_key, ...v } = only(body, `account idempotency_key ${NEW_INVOICE}`);
@@ -1047,7 +1302,7 @@ const STAFF: Record<string, Kind> = {
             write_off: manage('reason', writeOff),
             use_credit: manage('amount', useCredit),
             credit: manage('reason lines customer_note', (row, v, key, revision) => get('invoice', runOrAsk('credit_note', row, v, key, revision).invoice)),
-            add_line: manage('kind description quantity unit_amount tax_category detail reason', (row, v, key, revision) => {
+            add_line: manage(`kind ${LINE_FIELDS}`, (row, v, key, revision) => {
                 const { reason, ...line } = v;
                 text(reason, 'reason');
                 return editDraft('invoice.line_added', row, v, key, revision, () => {
@@ -1074,19 +1329,30 @@ const STAFF: Record<string, Kind> = {
                     else setShipping(row, v, v.ship_to);
                 });
             }),
-            rebill: step('invoice.rebill', 'reason', () => ({ rebill_allowed: true })),
-            send: step('invoice.send', 'recipient', (row, v) => {
-                add('notice', { account: row.account, invoice: row.id, kind: 'invoice', recipient: v.recipient ?? get('account', row.account).email });
-            }),
-            create_link: manage('recipient', (row, _v, _key, revision) => {
+            rebill: manage('', rebill),
+            // These three say something about the invoice and do not change it.
+            send: manage('', (row, _v, key, revision) => once('invoice.send_requested', get('account', row.account), key, [row.id], () => {
                 check(row, revision, 'issued');
-                return { reply: { url: `https://billing.example.com/pay#${hex()}`, expires_at: now() + 30 * DAY } };
+                const account = get('account', row.account);
+                if (!account.email && !account.extra_emails.length) refuse('invalid_field', 'This account has no email address');
+                mail('invoice', account, row);
+                return { kind: 'invoice', row };
+            })),
+            create_link: manage('', (row, _v, key, revision) => {
+                once('link.created', get('account', row.account), key, [row.id], () => {
+                    check(row, revision, 'issued');
+                    return { kind: 'invoice', row };
+                });
+                return { reply: link(Math.max(now(), Date.parse(row.due_on) / 1000) + 30 * DAY) };
             }),
-            revoke_links: step('invoice.revoke_links', 'reason', () => undefined),
+            revoke_links: manage('', (row, _v, key, revision) => once('link.revoked', get('account', row.account), key, [row.id], () => {
+                check(row, revision, 'issued');
+                return { kind: 'invoice', row };
+            })),
         },
     },
     payment: {
-        view: MONEY_VIEW, save: 'record_payments', search: 'reference',
+        view: MONEY_VIEW, save: 'record_payments', search: 'reference provider_ref account__name',
         create: (body) => {
             const account = accountFor(body, 'record_payments');
             const { account: _account, expected_revision, idempotency_key, ...v } = only(body, `account expected_revision idempotency_key ${PAYMENT_FIELDS}`);
@@ -1116,10 +1382,10 @@ const STAFF: Record<string, Kind> = {
     },
     event: { view: VIEW, search: 'kind' },
     discount: {
-        view: VIEW, save: 'manage_billing', search: 'name',
+        view: VIEW, save: 'manage_billing', search: 'name account__name',
         create: (body) => {
             const account = accountFor(body, 'manage_billing');
-            const { account: _account, idempotency_key, ...v } = only(body, `account idempotency_key ${TERMS} starts_on ends_on next_invoice_only`);
+            const { account: _account, idempotency_key, ...v } = only(body, `account idempotency_key ${TERMS} starts_on ends_on next_invoice_only subscription`);
             return runOrAsk('discount', account, v, requestKey(idempotency_key));
         },
         actions: {
@@ -1136,10 +1402,10 @@ const STAFF: Record<string, Kind> = {
         },
     },
     pending_item: {
-        view: VIEW, save: 'manage_billing', search: 'description',
+        view: VIEW, save: 'manage_billing', search: 'description account__name',
         create: (body) => {
             const account = accountFor(body, 'manage_billing');
-            const { account: _account, idempotency_key, ...v } = only(body, 'account idempotency_key description quantity unit_amount tax_category detail reason');
+            const { account: _account, idempotency_key, ...v } = only(body, `account idempotency_key ${LINE_FIELDS}`);
             return runOrAsk('pending_item', account, v, requestKey(idempotency_key));
         },
         actions: {
@@ -1158,9 +1424,9 @@ const STAFF: Record<string, Kind> = {
             return make('shipping_option', { currency: issuer.currency, ...known(body, SHIPPING_FIELDS), issuer: issuer.id });
         },
     },
-    credit_note: { view: VIEW, search: 'number' },
+    credit_note: { view: VIEW, search: 'number account__name' },
     approval: {
-        view: `${MONEY_VIEW} approve_money`, save: 'approve_money', search: 'kind reason',
+        view: `${MONEY_VIEW} approve_money`, save: 'approve_money', search: 'kind reason account__name',
         actions: {
             approve: manage('', (row, _v, _key, revision) => decide(row, null, revision), 'approve_money'),
             reject: manage('reason', (row, v, _key, revision) => decide(row, v.reason, revision), 'approve_money'),
@@ -1179,7 +1445,7 @@ const STAFF: Record<string, Kind> = {
         },
     },
     provider_event: { global: true, view: `${VIEW} configure_billing`, search: 'event_ref kind object_ref' },
-    attempt: { view: MONEY_VIEW, search: 'provider_ref' },
+    attempt: { view: MONEY_VIEW, search: 'uuid provider_ref account__name' },
     tax_exemption: {
         view: VIEW, save: 'manage_billing', search: 'region certificate_number',
         create: (body) => {
@@ -1198,38 +1464,37 @@ const STAFF: Record<string, Kind> = {
     dispute: { view: VIEW, search: 'reason provider_ref' },
     payout: { global: true, view: VIEW, search: 'provider_ref trace_ref' },
     plan: {
-        global: true, view: VIEW, save: 'manage_billing', search: 'slug name', edits: 'name description family tax_category is_public is_active metadata',
+        global: true, view: VIEW, save: 'manage_billing', search: 'slug name', edits: PLAN_FIELDS,
         create: (body) => {
-            const issuer = issuerFor(body.issuer);
-            if (where('plan', 'slug', text(body.slug, 'slug')).length) refuse('already_exists', 'That slug is taken');
-            return add('plan', { ...known(body, 'slug family name description interval tax_category is_public is_active metadata'), name: text(body.name, 'name'), issuer: issuer.id });
+            const issuer = issuerFor(body.issuer), { interval = 'month', calendar_month = false } = body;
+            if (where('plan', 'slug', text(body.slug, 'slug')).some((row) => row.issuer === issuer.id)) refuse('already_exists', 'That slug is taken');
+            text(body.name, 'name');
+            if (!['month', 'year'].includes(interval)) refuse('invalid_field', 'interval is not a valid choice');
+            if (calendar_month && interval !== 'month') refuse('invalid_field', 'Only a monthly plan can follow the calendar');
+            return make('plan', { ...known(body, PLAN_FIELDS), interval, calendar_month, issuer: issuer.id });
         },
         actions: {
-            add_price: step('plan.add_price', 'currency unit_amount starts_on', (row, v) => ({
+            add_price: step('plan.price_added', 'currency unit_amount starts_on', (row, v) => ({
                 prices: [...row.prices, {
                     id: row.prices.length + 1, currency: text(v.currency, 'currency'), unit_amount: whole(v.unit_amount, 'unit_amount'),
-                    starts_on: v.starts_on ?? today(),
+                    starts_on: day(v.starts_on, 'starts_on'),
                 }],
             })),
         },
     },
     subscription: {
-        view: VIEW, save: 'manage_billing', search: 'reference',
+        view: VIEW, save: 'manage_billing', search: 'reference account__name', edits: 'custom_unit_amount reference detail',
         create: (body) => {
             const account = accountFor(body, 'manage_billing');
-            const v = known(body, 'plan quantity custom_unit_amount starts_on reference detail');
-            return once('subscription.created', account, requestKey(body.idempotency_key), v, () => {
-                const plan = planOf(v.plan);
-                const starts_on = v.starts_on ?? today();
-                return {
-                    kind: 'subscription', row: add('subscription', {
-                        ...v, plan: plan.id, account: account.id, currency: account.currency, starts_on, period_start: starts_on,
-                        period_end: addDays(starts_on, plan.interval === 'year' ? 365 : 30),
-                    }),
-                };
-            });
+            const { account: _account, idempotency_key, ...v } = only(body, 'account idempotency_key plan quantity starts_on custom_unit_amount pay_first reference detail');
+            return subscribe(account, v, requestKey(idempotency_key));
         },
         actions: {
+            cancel: manage('reason ends_on', cancelPlan),
+            undo_cancel: manage('reason', (row, v, key, revision) => once('subscription.end_cleared', get('account', row.account), key, [row.id, v], () => {
+                check(row, revision, 'pending', 'active');
+                return { kind: 'subscription', row: schedule(row, { ends_on: null }), reason: v.reason, data: { subscription: row.id } };
+            })),
             change: manage('plan quantity preview reason', (row, { preview, ...v }, key, revision) => preview
                 ? { reply: previewOf(planChange(row, v)) }
                 : once('subscription.change', get('account', row.account), key, [row.id, v], () => {
@@ -1238,21 +1503,33 @@ const STAFF: Record<string, Kind> = {
                 })),
             force_change: step('subscription.force_change', 'plan quantity reason', (row, v) => { changePlan(row, v, true); }),
             cancel_change: step('subscription.cancel_change', 'reason', () => ({ scheduled_change: null })),
-            cancel: step('subscription.cancel', 'reason ends_on', (row, v) => ({ ends_on: v.ends_on ?? row.period_end, cancel_at_period_end: v.ends_on == null, end_reason: v.reason ?? '' })),
         },
     },
-    notice: { view: VIEW, search: 'kind recipient' },
+    notice: { view: VIEW, search: 'recipient' },
     accounting: {
-        global: true, view: 'manage_billing configure_billing', save: 'configure_billing', search: 'company_name',
-        edits: 'tax_mode clearing_account fee_account default_income_account deferred_account code_map closed_through',
-        create: (body) => add('accounting', { issuer: issuerFor(body.issuer).id, kind: text(body.kind, 'kind'), mode: body.mode ?? 'live' }),
-        actions: {
-            connect: manage('return_url', (row, v, _key, revision) => { check(row, revision); return { reply: { redirect_url: v.return_url ?? null } }; }, 'configure_billing'),
-            disconnect: step('accounting.disconnect', 'reason', () => ({ status: 'disconnected' }), 'configure_billing'),
+        global: true, view: `${VIEW} configure_billing`, save: 'configure_billing', search: 'kind', edits: 'starts_on is_active',
+        create: (body) => {
+            const v = only(body, 'issuer kind mode starts_on'), issuer = issuerFor(v.issuer).id, { kind, mode = 'live' } = v;
+            const starts_on = day(v.starts_on, 'starts_on');
+            if (kind !== 'fake' || mode !== 'test') refuse('not_supported', 'This accounting system is not available. `fake` is, for `test`.');
+            if (where('accounting', 'issuer', issuer).some((row) => row.kind === kind && row.mode === mode)) refuse('already_exists', 'This connection exists already');
+            return make('accounting', { issuer, kind, mode, starts_on });
         },
     },
-    accounting_link: { global: true, view: VIEW, search: 'source_kind remote_ref' },
+    accounting_link: {
+        global: true, view: VIEW, save: 'manage_billing', search: 'remote_ref',
+        actions: {
+            retry: {
+                perm: 'manage_billing', takes: '', plain: true,
+                run: (row) => row.status === 'failed' ? Object.assign(row, { status: 'unknown', tried_at: null, modified: now() })
+                    : refuse('wrong_state', `This document is ${row.status}`),
+            },
+        },
+    },
 };
+
+/** A page to pay on or to print. There is none behind the mock's address. */
+const link = (expires_at: number) => ({ url: `https://billing.example.com/api/billing/pay#${hex()}`, expires_at });
 
 function editRecord(name: string, row: Row, body: Row): Row {
     const changed = Object.entries(known(body, STAFF[name]!.edits ?? '')).filter(([field, value]) => JSON.stringify(row[field]) !== JSON.stringify(value));
@@ -1275,6 +1552,43 @@ function editRecord(name: string, row: Row, body: Row): Row {
     return row;
 }
 
+/** A filter that is not a stored field has no effect, as on the server. */
+const stored = (rows: Row[], params: Params): Params => Object.fromEntries(Object.entries(params).filter(([key]) =>
+    /^(start|size|sort|search|dr_\w+|download_format|filename)$/.test(key) || rows.some((row) => key !== 'group' && key.split('__')[0]! in row)));
+
+const ADD: Record<string, (values: number[]) => number | null> = {
+    count: (values) => values.length,
+    sum: (values) => values.length ? values.reduce((a, b) => a + b, 0) : null,
+    avg: (values) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
+    min: (values) => values.length ? Math.min(...values) : null,
+    max: (values) => values.length ? Math.max(...values) : null,
+};
+/** `_mode`: what a list adds up to, after its filters. django-mojo has this on every list. */
+function addUp(rows: Row[], params: Params, count: (rows: Row[], filters: Params) => number): Row {
+    const { _mode: mode, _field: field, _agg: agg = 'count', _agg_field: over = mode === 'summary' ? field : undefined } = params as Record<string, string>;
+    if (mode === 'count') {
+        const bundles: Record<string, Params> | undefined = typeof params._stats === 'string' ? JSON.parse(params._stats) : params._stats;
+        return { status: true, count: rows.length, ...(bundles ? { stats: Object.fromEntries(Object.entries(bundles).map(([name, filters]) => [name, count(rows, filters)])) } : {}) };
+    }
+    const add = ADD[agg] ?? refuse(400, `unknown _agg: ${agg}`);
+    if (agg !== 'count' && !over) refuse(400, `_agg_field required when _agg=${agg}`);
+    const column = field?.replace(/__id$/, '');
+    for (const name of [column, over]) if (name && rows.length && !(name in rows[0]!)) refuse(400, `_field='${name}' is not a field`);
+    const numbers = (found: Row[]) => agg === 'count' ? found.map(() => 1) : found.map((row) => row[over!]).filter((value) => value != null) as number[];
+    if (mode === 'summary') {
+        const values = numbers(rows);
+        return {
+            status: true, graph: 'summary', field: field ?? over, agg, value: add(values), n: rows.length,
+            ...(agg === 'count' ? {} : { min: ADD.min!(values), max: ADD.max!(values) }),
+        };
+    }
+    if (mode !== 'top' || !column) return refuse(400, `unknown _mode: ${mode}, or no _field`);
+    const size = Number(params._size ?? 10), groups = new Map<unknown, Row[]>();
+    for (const row of rows) groups.set(row[column], [...groups.get(row[column]) ?? [], row]);
+    const data = [...groups].map(([key, found]) => ({ key: String(key), value: add(numbers(found)) })).sort((a, b) => (b.value ?? 0) - (a.value ?? 0));
+    return { status: true, graph: 'top', field, agg, size, data: data.slice(0, size) };
+}
+
 function staff(name: string, id: number | null, method: string, body: Row, params: Params): unknown {
     const kind = STAFF[name]!;
     const groupOf = (row: Row) => kind.global ? null : accountOf(name, row)?.group ?? null;
@@ -1291,14 +1605,16 @@ function staff(name: string, id: number | null, method: string, body: Row, param
         const somewhere = everywhere(names) || (!kind.global && (group == null
             ? context.members.some((row) => row.user === me() && holds(row.group, names)) : may(kind.view, group)));
         if (!somewhere) refuse(403, 'permission denied');
-        // A filter that is not a stored field has no effect, as on the server.
-        const stored = Object.fromEntries(Object.entries(params).filter(([key]) =>
-            /^(start|size|sort|search|dr_\w+|download_format|filename)$/.test(key) || visible.some((row) => key !== 'group' && key.split('__')[0]! in row)));
-        const search = (row: Row) => kind.search.split(' ').map((field) => row[field] ?? '').join(' ');
+        // `account__mode` is the only filter on another record.
+        const shown = name === 'payment' ? visible.map((row) => ({ ...row, account: get('account', row.account) })) : visible;
+        const search = (row: Row) => kind.search.split(' ').map((field) => (field === 'account__name' ? accountOf(name, get(name, row.id))?.name : row[field]) ?? '').join(' ');
+        const find = (rows: Row[], asked: Params) => context.listRows(rows, { size: 10, ...stored(rows, asked) }, search, '-id');
+        const everything = { ...params, start: 0, size: visible.length };
+        if (params._mode && params._mode !== 'list') return addUp(find(shown, everything).data, params, (rows, asked) => find(rows, asked).count);
         const all = params.download_format != null;
-        const found = context.listRows(visible, { size: 10, ...stored, ...(all ? { start: 0, size: visible.length } : {}) }, search, '-id');
+        const found = find(shown, all ? everything : params);
         const graph = params.graph === 'default' ? 'full' : 'list';
-        const rows = found.data.map((row: Row) => show(name, row, graph));
+        const rows = found.data.map((row: Row) => show(name, get(name, row.id), graph));
         return all ? context.exportRows(rows, params, name) : { ...found, data: rows, graph: params.graph ?? 'list' };
     }
     const row = db[name]!.find((found) => found.id === id) ?? refuse(404, `${name} not found`);
@@ -1313,12 +1629,127 @@ function staff(name: string, id: number | null, method: string, body: Row, param
         need(kind.save!, groupOf(row));
         return { status: true, data: show(name, editRecord(name, row, body)), graph: 'default' };
     }
-    const { perm, takes, run } = kind.actions![action]!;
+    const { perm, takes, run, plain } = kind.actions![action]!;
     need(perm, groupOf(row));
     if (posted.length > 1) refuse('invalid_field', 'Send one action at a time, with no other fields');
+    if (plain) return { status: true, data: show(name, run(row, {}, '', 0)), graph: 'default' };
     const { idempotency_key, expected_revision, ...v } = only(body[action], `idempotency_key expected_revision ${takes}`.trim());
     const done = run(row, v, requestKey(idempotency_key), whole(expected_revision, 'expected_revision'));
     return { status: true, data: 'reply' in done ? done.reply : show(name, done), graph: 'default' };
+}
+
+// ── Accounting: each bill, credit and payment as one document ─────────
+
+/** The document an event makes, its sign, and the event that it undoes or reduces. */
+const DOCUMENTS: Record<string, { kind: string; sign: 1 | -1; corrects?: string }> = {
+    'invoice.issued': { kind: 'invoice', sign: 1 },
+    'invoice.voided': { kind: 'void', sign: -1, corrects: 'invoice.issued' },
+    'credit_note.issued': { kind: 'credit_note', sign: -1, corrects: 'invoice.issued' },
+    'payment.cleared': { kind: 'payment', sign: -1 },
+    'payment.returned': { kind: 'payment_return', sign: 1, corrects: 'payment.cleared' },
+    'credit.granted': { kind: 'goodwill', sign: -1 },
+    'credit.taken_back': { kind: 'goodwill_return', sign: 1, corrects: 'credit.granted' },
+};
+/** By the day it was recorded, both days included. A voided draft is no document. */
+function documents(issuer: Row, mode: string, since = '', until = '9999'): Row[] {
+    return db.event!.filter((event) => {
+        const date = dayOf(event.created, issuer.timezone);
+        return event.issuer === issuer.id && DOCUMENTS[event.kind] && get('account', event.account).mode === mode && date >= since && date <= until
+            && (event.kind !== 'invoice.voided' || get('invoice', event.invoice).number);
+    });
+}
+function queueOf(connection: Row): Row {
+    const links = where('accounting_link', 'connection', connection.id), count = (status: string) => links.filter((row) => row.status === status).length;
+    const all = documents(get('issuer', connection.issuer), connection.mode, connection.starts_on);
+    return { waiting: all.filter((event) => !links.some((row) => row.event === event.id)).length, unknown: count('unknown'), failed: count('failed') };
+}
+function totalOf(event: Row): number {
+    const { sign } = DOCUMENTS[event.kind]!;
+    if (event.payment) return sign * get('payment', event.payment).amount;
+    return sign * (event.data.credit_note ? get('credit_note', event.data.credit_note) : get('invoice', event.invoice)).total_amount;
+}
+/** One row for each line, with every value as text. Later columns go at the end. */
+function documentRows(event: Row): Row[] {
+    const { kind, sign, corrects } = DOCUMENTS[event.kind]!, issuer = get('issuer', event.issuer), account = get('account', event.account);
+    const payment: Row = event.payment ? get('payment', event.payment) : {}, invoice: Row = event.payment ? {} : get('invoice', event.invoice);
+    const note: Row = event.data.credit_note ? get('credit_note', event.data.credit_note) : {};
+    const recorded_on = dayOf(event.created, issuer.timezone), decimals = currencyDecimals(account.currency);
+    const plain = (amount: number | null | undefined) => amount == null ? '' : (amount / 10 ** decimals).toFixed(decimals);
+    const lineOf = (line: Row) => ({ line_kind: line.kind, description: line.description, accounting_code: line.accounting_code, period_start: line.period_start, period_end: line.period_end });
+    let lines: Row[];
+    if (note.id) {
+        lines = where('credit_note_line', 'credit_note', note.id).map((row) => ({ ...lineOf(get('line', row.invoice_line)), amount: -(row.net_amount + row.tax_amount) }));
+    } else if (invoice.id) {
+        lines = linesOf(invoice).map((line) => ({
+            ...lineOf(line), quantity: sign * line.quantity, unit_amount: plain(line.unit_amount), discounts: line.discounts.map((share: Row) => share.name).join('; '),
+            ...Object.fromEntries(['list_amount', 'discount_amount', 'waived_amount'].map((name) => [name, plain(sign * line[name])])),
+            amount: sign * (line.net_amount + line.tax_amount),
+        }));
+    } else if (kind === 'payment' || kind === 'goodwill') {
+        const parts = where('allocation', 'payment', payment.id).filter((part) => part.kind === 'payment' && part.amount > 0);
+        const rest = payment.amount - sum(parts, 'amount');
+        lines = [...parts.map((part) => ({ line_kind: 'payment', amount: -part.amount, invoice_number: get('invoice', part.invoice).number })),
+            ...(rest ? [{ line_kind: 'credit', amount: -rest }] : [])];
+    } else lines = [{ line_kind: kind, amount: payment.amount }];
+    const undone = corrects && db.event!.find((row) => row.kind === corrects && row.invoice === event.invoice && row.payment === event.payment);
+    return lines.map((line, i) => ({
+        mode: account.mode, kind, reference: event.uuid, recorded_on, date: note.issued_on ?? (kind === 'invoice' ? invoice.issued_on : sign < 0 && payment.id ? payment.received_on : recorded_on),
+        due_on: kind === 'invoice' ? invoice.due_on : '', number: note.number ?? invoice.number, invoice_number: line.invoice_number ?? (corrects ? invoice.number : ''),
+        corrects: undone ? undone.uuid : '', customer_ref: account.uuid, customer_name: invoice.bill_to?.name ?? account.name, currency: account.currency,
+        document_total: i ? '' : plain(totalOf(event)), line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_amount: line.unit_amount,
+        list_amount: line.list_amount, discount_amount: line.discount_amount, waived_amount: line.waived_amount, amount: plain(line.amount), discounts: line.discounts,
+        accounting_code: line.accounting_code, period_start: line.period_start, period_end: line.period_end, method_kind: payment.method_kind,
+        payment_reference: payment.reference, provider_ref: payment.provider_ref, po_number: invoice.po_number, project_reference: invoice.reference, reason: event.reason,
+    }));
+}
+/** What the CSV shows for a value. Text that a spreadsheet would read as a formula gets an apostrophe. */
+function cell(name: string, value: unknown): string {
+    const own = /amount|total|quantity/.test(name), shown = value == null ? '' : `${!own && /^[=+\-@\t\r]/.test(String(value)) ? "'" : ''}${value}`;
+    return /[",\n]/.test(shown) ? `"${shown.replace(/"/g, '""')}"` : shown;
+}
+
+/** Reads for the whole business: `summary`, `export` and `missing`. */
+function accounting(name: string, params: Params): unknown {
+    need(VIEW, null);
+    const issuer = issuerFor(params.issuer), mode = String(params.mode ?? '');
+    if (!['live', 'test'].includes(mode)) refuse('invalid_field', 'mode is live or test');
+    if (name === 'missing') {
+        const numbered = db.invoice!.filter((row) => row.issuer === issuer.id && row.mode === mode && row.number);
+        const missing = numbered.flatMap((row) => linesOf(row).filter((line) => line.net_amount > 0 && !line.accounting_code).map((line) => ({
+            invoice: row.id, number: row.number, line: line.id, kind: line.kind, description: line.description, net_amount: line.net_amount, currency: row.currency,
+        }))).sort((a, b) => a.line - b.line);
+        const start = Number(params.start ?? 0), size = Math.min(100, Number(params.size ?? 10));
+        return { status: true, count: missing.length, start, size, data: missing.slice(start, start + size) };
+    }
+    const starts_on = day(params.starts_on, 'starts_on'), ends_on = day(params.ends_on, 'ends_on');
+    if (ends_on < starts_on || daysBetween(starts_on, ends_on) >= 366) refuse('invalid_field', 'Choose at most 366 days');
+    const found = documents(issuer, mode, starts_on, ends_on);
+    if (name === 'summary') {
+        const totals = new Map<string, Row>();
+        for (const event of found) {
+            const { kind } = DOCUMENTS[event.kind]!, { currency } = get('account', event.account);
+            const row = totals.get(`${kind} ${currency}`) ?? { kind, currency, count: 0, total_amount: 0 };
+            totals.set(`${kind} ${currency}`, { ...row, count: row.count + 1, total_amount: row.total_amount + totalOf(event) });
+        }
+        return { status: true, data: [...totals.values()] };
+    }
+    const lines = found.flatMap(documentRows).map((row) => Object.entries(row).map(([column, value]) => cell(column, value)).join(','));
+    const content = `\uFEFF${[CSV.replaceAll(' ', ','), ...lines].join('\r\n')}\r\n`;
+    return { status: true, data: { filename: `accounting-${issuer.slug}-${mode}-${starts_on}-${ends_on}.csv`, content, mime: 'text/csv' } };
+}
+const CSV = 'mode kind reference recorded_on date due_on number invoice_number corrects customer_ref customer_name currency document_total line_kind description quantity '
+    + 'unit_amount list_amount discount_amount waived_amount amount discounts accounting_code period_start period_end method_kind payment_reference provider_ref '
+    + 'po_number project_reference reason';
+
+/** What an account can choose from, for whoever may bill it. */
+function choices(params: Params): Row {
+    const account = accountFor(params as Row, 'manage_billing'), { issuer, currency } = account, date = today(zoneOf(account));
+    const plans = db.plan!.filter((row) => row.issuer === issuer && row.is_active && priceOf(row, currency, date) != null)
+        .map((row) => ({ slug: row.slug, name: row.name, interval: row.interval, calendar_month: row.calendar_month, unit_amount: priceOf(row, currency, date) }));
+    const address = firstAddress(account.shipping_address, account.billing_address);
+    const shipping_options = db.shipping_option!.filter((row) => row.issuer === issuer && row.is_active && row.currency === currency && serves(row, address))
+        .map(({ slug, name, rule, amount, unit_amount }) => ({ slug, name, rule, amount, unit_amount }));
+    return { plans, shipping_options };
 }
 
 // ── What a customer sees and does ─────────────────────────────────────
@@ -1328,7 +1759,7 @@ const owned = (kind: string, uuid: unknown, permission: string) => {
     const accounts = mine(permission).map((row) => row.id);
     return db[kind]!.find((row) => row.uuid === uuid && accounts.includes(kind === 'account' ? row.id : row.account)) ?? GONE();
 };
-const CHANGES = 'change preview_change cancel_change cancel';
+const CHANGES = 'change preview_change cancel_change';
 
 function customer(path: string, method: string, body: Row, params: Params): unknown {
     const [name = '', uuid] = path.split('/');
@@ -1344,8 +1775,9 @@ function customer(path: string, method: string, body: Row, params: Params): unkn
     const of = (kind: string) => db[kind]!.filter((row) => ids.includes(row.account));
     const numbered = () => of('invoice').filter((row) => row.number);
     if (name === 'accounts') return page('account', mine(view));
-    if (name === 'invoices') return page('invoice', numbered());
-    if (name === 'subscriptions') return page('subscription', of('subscription').filter((row) => row.status !== 'ended'));
+    if (name === 'invoices') return page('invoice', numbered().filter((row) => !params.open || (row.state === 'issued' && row.balance_amount)));
+    if (name === 'subscriptions') return page('subscription', of('subscription'));
+    if (name === 'autopay') return { status: true, data: autopayOf(owned('account', params.account, view)) };
     if (name === 'methods') return page('method', of('method').filter((row) => row.status !== 'removed'), { can_save: accounts.some(takesOnline) });
     if (name === 'invoice') {
         const invoice = owned('invoice', uuid, view);
@@ -1363,21 +1795,21 @@ function customer(path: string, method: string, body: Row, params: Params): unkn
         // Plans that another account pays for a group this person belongs to.
         const covered = db.subscription!.filter((row) => row.beneficiary_group != null && (holds(row.beneficiary_group, [view])
             || accounts.some((account) => account.group === row.beneficiary_group || account.id === row.account)));
-        const data = covered.map((row) => ({ plan: { name: get('plan', row.plan).name }, status: row.status, billed_to: 'Your parent organization' }));
+        const data = covered.map((row) => ({ plan: { name: get('plan', row.plan).name }, status: WORKED.subscription!.status!(row), billed_to: 'Your parent organization' }));
         return { status: true, count: data.length, start: 0, size: 10, data };
     }
     if (name === 'overview') {
         const [account] = accounts;
         if (!account) return GONE();
         const open = numbered().filter((row) => row.account === account.id && row.state === 'issued');
-        const plans = where('subscription', 'account', account.id).filter((row) => row.status !== 'ended');
-        const next = plans.map((row) => show('subscription', row)).sort((a, b) => a.period_end.localeCompare(b.period_end))[0];
+        const plans = where('subscription', 'account', account.id).filter((row) => row.bills_on);
+        const date = plans.map((row) => row.bills_on as string).sort()[0];
+        const lines = date ? plans.filter((row) => row.bills_on === date).map((row) => planLine(row, row.period_end ?? row.starts_on)) : [];
         return {
             status: true, data: {
                 balance_amount: sum(open, 'balance_amount'), overdue_amount: sum(open.filter((row) => statusOf(row) === 'overdue'), 'balance_amount'),
                 credit_amount: account.credit_amount, currency: account.currency,
-                next_invoice: next ? { date: next.period_end, estimated_amount: next.unit_amount * next.quantity } : null,
-                subscriptions: plans.map((row) => show('subscription', row, 'mine')),
+                next_invoice: date ? { date, estimated_amount: lines.reduce((total, line) => total + Math.round(line.unit_amount * line.quantity * line.part[0] / line.part[1]), 0) } : null,
             },
         };
     }
@@ -1419,8 +1851,20 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
     }
     if (name === 'approve_charge') {
         const invoice = owned('invoice', uuid, PAY);
-        read('');
-        return show('invoice', bump(invoice, { autopay_state: 'approved' }), 'one');
+        const { key, revision } = read('');
+        return show('invoice', once('autopay.approved', get('account', invoice.account), key, [invoice.id], () => {
+            check(invoice, revision, 'issued');
+            if (invoice.autopay_state !== 'held') refuse('wrong_state', 'This charge does not wait for an answer');
+            return { kind: 'invoice', row: bump(invoice, { autopay_state: 'approved' }), data: { amount: invoice.balance_amount } };
+        }), 'one');
+    }
+    if (name === 'print') {
+        // Both are allowed and neither has an effect.
+        only(body, 'idempotency_key expected_revision');
+        const invoice = owned('invoice', uuid, 'view_account_billing');
+        if (!invoice.number) return GONE();
+        check(invoice, undefined, 'issued');
+        return link(now() + 900);
     }
     if (name === 'save_method') {
         const { v } = read('account return_url');
@@ -1439,18 +1883,33 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
         return show('method', method, 'mine');
     }
     if (name === 'autopay') {
-        const { v } = read('account enabled method max_amount consent_version');
+        const { v, key } = read('account enabled version max_amount');
         const account = owned('account', v.account, PAY);
-        return show('account', bump(account, { autopay: v.enabled === true, autopay_max_amount: v.max_amount ?? null }), 'mine');
+        return autopayOf(once(v.enabled ? 'autopay.turned_on' : 'autopay.turned_off', account, key, v, () => {
+            if (!v.enabled) return { kind: 'account', row: setAutopay(account, null) };
+            const max_amount = v.max_amount == null ? null : whole(v.max_amount, 'max_amount');
+            if (max_amount != null && max_amount < 1) refuse('invalid_field', 'max_amount: Ensure this value is greater than or equal to 1.');
+            if (v.version !== consent(account).version) refuse('record_changed', 'The wording changed. Read it again.');
+            if (defaultMethod(account)?.status !== 'active') refuse('wrong_state', 'Add a payment method first');
+            // A new limit keeps the day it started.
+            const starts_on = account.autopay?.starts_on ?? today(zoneOf(account));
+            return { kind: 'account', row: setAutopay(account, { max_amount, starts_on }), data: { max_amount } };
+        }));
+    }
+    if (name === 'cancel') {
+        const row = owned('subscription', uuid, 'change_account_plan');
+        const { v, key, revision } = read('reason');
+        if (!get('issuer', get('account', row.account).issuer).customer_can_cancel) refuse('not_supported', 'Ask the business to end this plan');
+        return show('subscription', cancelPlan(row, v, key, revision), 'mine');
     }
     if (CHANGES.split(' ').includes(name)) {
         const row = owned('subscription', uuid, 'change_account_plan');
-        const { v, key, revision } = read(name.includes('cancel') ? '' : 'plan quantity');
+        const { v, key, revision } = read(name === 'cancel_change' ? '' : 'plan quantity');
         if (name === 'preview_change') return previewOf(planChange(row, v));
         return show('subscription', once(`subscription.${name}`, get('account', row.account), key, [row.id, v], () => {
             check(row, revision);
             if (name === 'change') changePlan(row, v);
-            else bump(row, name === 'cancel' ? { ends_on: row.period_end, cancel_at_period_end: true } : { scheduled_change: null });
+            else bump(row, { scheduled_change: null });
             return { kind: 'subscription', row };
         }), 'mine');
     }
@@ -1472,6 +1931,7 @@ function seed() {
         slug: 'northwind', legal_name: 'Northwind Services LLC', email: 'billing@northwind.example', timezone: 'America/New_York', second_approval_amount: 500_000,
         address: { line1: '10 Harbor Way', city: 'Portland', region: 'ME', postal_code: '04101', country: 'US' },
         payment_instructions: 'Pay by bank transfer. Put the invoice number in the reference.', return_origins: ['https://portal.example.com'],
+        auto_issue_days: 3, customer_can_cancel: true, brand_color: '#0b5cad',
     });
     const sakura = add('issuer', { slug: 'sakura', legal_name: 'Sakura Trading KK', email: 'billing@sakura.example', timezone: 'Asia/Tokyo', currency: 'JPY', invoice_prefix: 'SK-' });
 
@@ -1487,7 +1947,7 @@ function seed() {
     const person = accountFor({ user: 14, name: 'Showcase Operator', email: 'showcase.operator@nativemojo.com' });
 
     const draft = (account: Row, days: number, unit_amount: number, description: string, more: Row = {}) => at(days, () => createInvoice(account, {
-        lines: [{ description, quantity: 1, unit_amount }], ...more,
+        lines: [{ description, quantity: 1, unit_amount, accounting_code: '4000-SERVICES' }], ...more,
     }, null));
     const bill = (...args: Parameters<typeof draft>) => { const row = draft(...args); return at(args[1], () => issue(row, {}, hex())); };
     const pay = (account: Row, days: number, amount: number, invoices: Row[] = [], more: Row = {}) => at(days, () => recordPayment(account, {
@@ -1518,11 +1978,12 @@ function seed() {
     at(-16, () => creditInvoice(partly, { reason: 'Shorter run than quoted', lines: [{ line: linesOf(partly)[0]!.id, amount: 15_000 }] }, hex()));
     pay(branch, -12, 5_000, [], { method_kind: 'goodwill', reference: '', reason: 'Late delivery' });
 
-    bill(trial, -3, 1_000, 'Test order');
+    pay(trial, -2, 1_000, [bill(trial, -3, 1_000, 'Test order')]);
+    bill(trial, -2, 2_500, 'Second test order');
     pay(yen, -2, 200_000, [bill(yen, -4, 350_000, 'Import handling')]);
     bill(person, -5, 4_900, 'Personal plan');
 
-    add('shipping_option', { issuer: north.id, slug: 'ground', name: 'Ground', currency: 'USD', amount: 1_500, free_over_amount: 200_000, min_days: 3, max_days: 6 });
+    add('shipping_option', { issuer: north.id, slug: 'ground', name: 'Ground', currency: 'USD', amount: 1_500, free_over_amount: 200_000, min_days: 3, max_days: 6, accounting_code: '4100-SHIPPING' });
     add('shipping_option', { issuer: north.id, slug: 'freight', name: 'Freight', speed: 'expedited', currency: 'USD', rule: 'quoted', min_days: 1, max_days: 2, regions: ['US'] });
     draft(main, -1, 24_900, 'Badge printer', {
         lines: [{ description: 'Badge printer', quantity: 2, unit_amount: 24_900 }, { kind: 'charge', description: 'Setup', quantity: 1.5, unit_amount: 9_000 }],
@@ -1530,8 +1991,6 @@ function seed() {
     });
     draft(main, -1, 73_000, 'Tax service is down').tax_fails = true;
     at(-60, () => createDiscount(branch, { name: 'Partner', percent_bps: 500, reason: 'Partner program' }, hex()));
-    at(-7, () => createPending(branch, { description: 'Extra visit', unit_amount: 12_500, reason: 'Asked for on site' }, hex()));
-
     const provider = add('provider', { issuer: north.id, kind: 'fake', mode: 'live', has_keys: true, account_ref: `acct_${hex()}` });
     const card = add('method', { account: main.id, provider: provider.id, kind: 'card', brand: 'visa', last4: '4242', exp_month: 8, exp_year: 2029 });
     const bank = add('method', { account: main.id, provider: provider.id, kind: 'bank', brand: 'First Bank', last4: '6789' });
@@ -1540,10 +1999,16 @@ function seed() {
         account: main.id, invoice: invoice.id, provider: provider.id, payment_method: bank.id, amount: invoice.total_amount, currency: 'USD', status,
         provider_ref: `pi_${hex()}`, expires_at: now() + 1800, ...more,
     });
-    tried(waiting, 'failed', { failure_code: 'declined', payment_method: card.id });
+    tried(waiting, 'failed', { failure_code: 'declined', payment_method: null, source: 'guest' });
     tried(waiting, 'submitted');
     waiting.pending_amount = waiting.balance_amount; // processing
-    add('provider_event', { provider: provider.id, event_ref: `evt_${hex()}`, kind: 'payment.updated', object_kind: 'payment', object_ref: db.attempt!.at(-1)!.provider_ref, status: 'done', error: '' });
+    // The provider says something else than the attempt does: a person has to look.
+    const unclear = bill(main, -9, 52_000, 'Projector', { lines: [{ description: 'Projector', quantity: 1, unit_amount: 52_000 }] });
+    const heard = (attempt: Row, status: string, error = '') => add('provider_event', {
+        provider: provider.id, event_ref: `evt_${hex()}`, kind: 'payment.updated', object_kind: 'payment', object_ref: attempt.provider_ref, status, error,
+    });
+    heard(tried(unclear, 'held', { payment_method: null }), 'held', 'The amount at the provider is 25.00, not 520.00');
+    heard(db.attempt!.find((row) => row.status === 'submitted')!, 'done');
 
     // A payment that came through the provider, with money left to refund.
     const online = pay(main, -35, 40_000, [], { method_kind: 'other', reference: '' });
@@ -1556,21 +2021,67 @@ function seed() {
     recountAccount(main);
     add('dispute', { ...back, amount: 5_000, fee_amount: 1_500, reason: 'not_recognized', status: 'won', provider_ref: `dp_${hex()}`, evidence_due_at: now() - 5 * DAY, opened_at: now() - 20 * DAY, closed_at: now() - 4 * DAY });
 
-    const plan = (slug: string, name: string, unit_amount: number, interval = 'month') => add('plan', {
-        issuer: north.id, slug, name, interval, family: 'support', prices: [{ id: 1, currency: 'USD', unit_amount, starts_on: '2026-01-01' }],
-    });
-    const basic = plan('basic', 'Basic', 9_900), pro = plan('pro', 'Pro', 14_900);
-    plan('pro-year', 'Pro, yearly', 149_000, 'year');
-    const started = addDays(today(), -12);
-    const subscribed = { account: main.id, currency: 'USD', starts_on: addDays(started, -90), period_start: started, period_end: addDays(started, 30) };
-    // Moves to the smaller plan when the period ends.
-    changePlan(add('subscription', { ...subscribed, plan: pro.id, quantity: 2 }), { plan: basic.id });
-    add('subscription', { ...subscribed, plan: basic.id, beneficiary_group: team.id });
+    // Plans. Bills are three days old when they issue themselves, so a newer one is still a draft.
+    const plan = (slug: string, name: string, unit_amount: number, more: Row = {}) => at(-200, () => add('plan', {
+        issuer: north.id, slug, name, accounting_code: '4200-PLANS', prices: [{ id: 1, currency: 'USD', unit_amount, starts_on: '2020-01-01' }], ...more,
+    }));
+    const basic = plan('basic', 'Basic', 9_900, { description: 'One kiosk, support by email' });
+    plan('pro', 'Pro', 14_900, { description: 'One kiosk, support by phone' });
+    plan('kiosk', 'Kiosk', 7_900, { description: 'Billed on the 1st', calendar_month: true });
+    plan('pro-year', 'Pro, yearly', 149_000, { interval: 'year', accounting_code: '' });
+    basic.prices.push({ id: 2, currency: 'USD', unit_amount: 10_900, starts_on: addDays(today(), 60) });
+    const date = today(north.timezone);
+    const start = (account: Row, days: number, slug: string, reference: string, more: Row = {}) => at(days, () => subscribe(account, { plan: slug, reference, ...more }, hex()));
+    /** Every bill of a plan until today, as the server makes them by itself. */
+    const run = (row: Row) => {
+        const by = context;
+        context = { ...by, user: undefined };
+        while (row.bills_on && row.bills_on <= date) {
+            const days = daysBetween(date, row.bills_on), invoice = at(days, () => billPlans(get('account', row.account), [row], row.bills_on));
+            if (days <= -3) at(days + 3, () => issue(invoice, {}, hex()));
+        }
+        if (row.ends_on && row.ends_on <= date) row.state = 'ended';
+        context = by;
+        return where('invoice', 'account', row.account).filter((invoice) => invoice.recurring_on);
+    };
+    at(-54, () => setAutopay(main, { max_amount: 20_000, starts_on: today(north.timezone) }));
+    const kiosk = start(main, -53, 'basic', 'Kiosk K-1042');
+    kiosk.beneficiary_group = team.id;
+    at(-53, () => createDiscount(main, { name: 'First month', percent_bps: 2000, reason: 'Agreed at sign-up', subscription: kiosk.id, ends_on: addDays(date, -40) }, hex()));
+    // Its first charge failed for good. The second bill is charged when it is due.
+    const failed = run(kiosk)[0]!;
+    at(-20, () => tried(failed, 'failed', { source: 'autopay', failure_code: 'insufficient_funds', payment_method: card.id }));
+    at(-17, () => tried(failed, 'canceled', { source: 'autopay', failure_code: 'action_required', payment_method: card.id }));
+    at(-17, () => record('payment.action_required', { ...ofInvoice(failed), user: null, data: { amount: failed.balance_amount } }));
+    at(-17, () => mail('payment_failed', main, failed));
+    failed.autopay_state = 'failed';
+    // Above the limit, so it waits for the customer. Moves to the smaller plan when the period ends.
+    const office = start(main, -6, 'pro', 'Head office', { quantity: 2 });
+    run(office);
+    changePlan(office, { plan: basic.id });
+    start(main, 0, 'basic', 'Kiosk K-1077', { pay_first: true });
+    // An agreed price and a last day.
+    const agreed = start(branch, -40, 'kiosk', 'Kiosk K-2001', { custom_unit_amount: 6_900 });
+    at(-2, () => cancelPlan(agreed, { reason: 'Moves to another office', ends_on: addDays(date, 40) }, hex()));
+    run(agreed);
+    const cut = start(branch, -25, 'basic', 'Kiosk K-2002');
+    const wrongPrice = run(cut).at(-1)!;
+    at(-20, () => voidInvoice(wrongPrice, { reason: 'Wrong price' }, hex()));
+    start(branch, 0, 'pro', 'New branch', { starts_on: addDays(date, 14) });
+    const over = start(branch, -33, 'basic', 'Pop-up store');
+    const last = run(Object.assign(over, { ends_on: addDays(date, -5) })).at(-1)!;
+    pay(branch, -8, last.balance_amount, [last]);
+    at(-7, () => createPending(branch, { description: 'Extra visit', unit_amount: 12_500, reason: 'Asked for on site' }, hex()));
 
     add('tax_exemption', { account: main.id, region: 'US-TX', reason: 'Resale', certificate_number: 'TX-88-1204', starts_on: '2026-01-01', expires_on: '2027-12-31' });
-    add('notice', { account: main.id, invoice: waiting.id, kind: 'invoice', recipient: main.email });
-    const books = add('accounting', { issuer: north.id, kind: 'quickbooks', mode: 'live', status: 'connected', company_name: 'Northwind Services', company_ref: '9130354', clearing_account: 'Undeposited Funds' });
-    add('accounting_link', { connection: books.id, source_kind: 'invoice', source_id: paid.id, remote_kind: 'Invoice', remote_ref: '1187', status: 'sent', error: '', sent_at: now() - 30 * DAY });
+    // The mail service gave no clear answer about this one.
+    where('notice', 'invoice', waiting.id).at(-1)!.sent_at = null;
+    const books = at(-30, () => make('accounting', { issuer: north.id, kind: 'fake', mode: 'test', starts_on: today(north.timezone) }));
+    const [first, second, third] = documents(north, 'test');
+    const posted = (event: Row, status: string, more: Row) => add('accounting_link', { connection: books.id, event: event.id, status, tried_at: now() - DAY, ...more });
+    posted(first!, 'sent', { remote_ref: 'FAKE-1' });
+    posted(second!, 'failed', { error: 'This customer is closed in the accounting system' });
+    posted(third!, 'unknown', {});
 
     // Above the limit, so it waits for someone else.
     try {
@@ -1599,6 +2110,8 @@ export function billingMock(path: string, options: Request, from: Context): unkn
             db = before; // it saves nothing
             return { status: true, data };
         }
+        if (name === 'options' && method === 'GET') return { status: true, data: choices(params) };
+        if (name === 'accounting' && method === 'GET' && ['summary', 'export', 'missing'].includes(rest ?? '')) return accounting(rest!, params);
         if (!STAFF[name] || more.length || (rest != null && !/^\d+$/.test(rest))) refuse(404, 'Not found');
         return structuredClone(staff(name, rest == null ? null : Number(rest), method, body, params));
     } catch (error) {

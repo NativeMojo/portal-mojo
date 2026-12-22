@@ -18,7 +18,7 @@ export type BillingErrorCode =
     | 'not_supported' | 'payment_in_progress' | 'payment_refused' | 'provider_unavailable' // #14831
     | 'tax_unavailable' | 'address_incomplete' // #14832
     | 'dispute_open' // #14833
-    | 'hold_active'; // #14834
+    | 'hold_active'; // #14837
 
 export interface BillingAddress {
     line1?: string;
@@ -39,7 +39,9 @@ export interface InvoiceIssuer {
     email?: string;
     timezone?: string;
     tax_ids?: string[]; // #14832
-    logo?: string | null; // #14832
+    /** Empty when it has none. Also on invoices from before these two existed. */
+    logo_url?: string; // #14836
+    brand_color?: string; // #14836
 }
 
 export type LineKind = 'item' | 'subscription' | 'charge' | 'shipping';
@@ -86,9 +88,9 @@ export interface MyAccount {
     currency: string;
     credit_amount: number;
     /** What this person may do on this account. #14834 */
-    can?: { view: boolean; pay: boolean; change_plan: boolean; cancel: boolean };
-    autopay?: boolean; // #14834
-    autopay_max_amount?: number | null; // #14834
+    can?: { pay: boolean; cancel: boolean };
+    /** null on a person's own account. #14834 */
+    group?: number | null;
 }
 
 /** An invoice in a list. A `test` one is not a real bill: mark it clearly. */
@@ -104,6 +106,10 @@ export interface MyInvoiceRow {
     due_on: BillingDate;
     revision: number;
     disputed?: boolean; // #14833
+    /** An automatic charge waits for this person: `approve_charge`. #14834 */
+    needs_approval?: boolean;
+    /** The day it is charged by itself, or null. #14834 */
+    charge_on?: BillingDate | null;
 }
 
 export interface MyInvoiceLine {
@@ -120,6 +126,7 @@ export interface MyInvoiceLine {
     taxes?: LineTax[]; // #14832
     zero_tax_reason?: string; // #14832
     period_start?: BillingDate | null; // #14834
+    /** The first day after the period. */
     period_end?: BillingDate | null; // #14834
 }
 
@@ -131,7 +138,6 @@ export interface MyInvoicePayment {
     currency: string;
     method_kind: PaymentMethodKind;
     received_on: BillingDate;
-    last4?: string; // #14836
 }
 
 export interface MyCreditNote {
@@ -162,10 +168,8 @@ export interface MyInvoice extends MyInvoiceRow {
     can_pay_online?: boolean; // #14831
     tax_amount?: number; // #14832
     tax_notes?: string[]; // #14832
-    /** An automatic charge waits for this person. #14834 */
-    needs_approval?: boolean;
-    period_start?: BillingDate | null; // #14834
-    period_end?: BillingDate | null; // #14834
+    /** The account's `uuid`. #14834 */
+    account?: string;
 }
 
 /** #14831. `pending`: the money is on its way, for example a bank debit. */
@@ -196,22 +200,48 @@ export interface MyPaymentMethod {
 }
 export interface MyPaymentMethods { rows: MyPaymentMethod[]; can_save: boolean }
 
+/** #14834. The words to agree to before an automatic payment is turned on. */
+export interface MyAutopay {
+    enabled: boolean;
+    /** A larger charge waits for the customer. null: no limit. */
+    max_amount: number | null;
+    /** Bills due from this day are charged. */
+    starts_on: BillingDate | null;
+    /** The default method, which is what is charged. */
+    method: MyPaymentMethod | null;
+    /** The current words, and their version, which is sent back with a yes. */
+    text: string;
+    version: string;
+}
+
+/** #14836. A page to print or share, and until when it opens. */
+export interface MyPrintLink { url: string; expires_at: BillingTime }
+
 /** #14834 */
+export interface MyPlan { name: string; description: string; interval: PlanInterval }
+/** #14834. `period_end` and `ends_on` are the first day after. */
 export interface MySubscription {
     uuid: string;
-    plan: { uuid: string; name: string; interval: PlanInterval };
+    revision: number;
+    plan: MyPlan;
     quantity: number;
     unit_amount: number;
     currency: string;
     status: SubscriptionStatus;
-    period_start: BillingDate;
-    period_end: BillingDate;
+    reference: string;
+    starts_on: BillingDate;
+    /** The last period that was billed. null before the first one. */
+    period_start: BillingDate | null;
+    period_end: BillingDate | null;
+    bills_on: BillingDate | null;
     ends_on: BillingDate | null;
-    scheduled_change: MyScheduledChange | null;
-    revision: number;
+    /** `uuid` of the invoice to pay before it starts. */
+    pay_invoice: string | null;
+    scheduled_change?: MyScheduledChange | null; // #14835
 }
+/** #14835 */
 export interface MyScheduledChange {
-    plan: { uuid: string; name: string; interval: PlanInterval };
+    plan: MyPlan;
     quantity: number;
     effective_on: BillingDate;
     /** `uuid` of the invoice to pay before an upgrade starts. */
@@ -226,7 +256,6 @@ export interface MyOverview {
     credit_amount: number;
     currency: string;
     next_invoice: { date: BillingDate; estimated_amount: number } | null;
-    subscriptions: MySubscription[];
 }
 
 /** A plan that a parent organization pays for. #14834 */

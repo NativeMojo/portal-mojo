@@ -99,7 +99,11 @@ try {
     // models, types, hooks and docs add 10 files, and the stateful billing mock
     // one of 101 KB: 683 files / 7,025,491 bytes (npm pack --dry-run). No
     // generated or dependency payload. The same 0.55% headroom: 7.065 MB.
-    assert.ok(artifact.unpackedSize <= 7_065_000, `unpacked package exceeds 7.065 MB budget (${artifact.unpackedSize})`);
+    // Billing staff pages #14842, their mock and types: main 5ec6cc4 packs 683 files /
+    // 7,032,312 bytes. Plans, automatic payment, emails and accounting add 36 KB to the
+    // billing mock, the rest is types and docs: 7,077,240 bytes in the same files. No
+    // generated or dependency payload. The same 0.55% headroom: 7.116 MB.
+    assert.ok(artifact.unpackedSize <= 7_116_000, `unpacked package exceeds 7.116 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).

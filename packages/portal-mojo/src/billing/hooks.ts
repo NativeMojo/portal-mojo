@@ -111,9 +111,10 @@ export function useMyPayment(uuid: string | null) {
 
 /**
  * One customer action: `pay`, `use_credit`, `save_method`, `default_method`,
- * `remove_method`, `autopay`, `approve_charge`, `preview_change`, `change`,
- * `cancel_change` or `cancel`. The answer is always `result`, because these
- * rows have no `id`. A plan change also sends the `revision` it was made from.
+ * `remove_method`, `autopay`, `approve_charge`, `print`, `preview_change`,
+ * `change`, `cancel_change` or `cancel`. The answer is always `result`, because
+ * these rows have no `id`. `approve_charge`, a plan change and `cancel` also send
+ * the `revision` they were made from.
  */
 export function useMyBillingAction(name: string) {
     return useBillingWrite<{ uuid?: string; revision?: number; values?: Record<string, unknown> }>(({ uuid, revision, values }) => {

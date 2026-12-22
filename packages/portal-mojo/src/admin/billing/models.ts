@@ -1,10 +1,11 @@
 import { defineModel, mojoCall, type ModelActionDef, type Params } from '../../client/runtime';
 import { requireRow, type BillingModel } from '../../billing/request';
 import type {
-    AccountingConnection, AccountingLink, Approval, ApprovalRow, BillingAccount, BillingAccountRow, BillingEvent,
-    BillingEventRow, BillingNotice, BillingPlan, BillingProvider, BillingProviderRow, CreditNote, CreditNoteRow, Discount,
-    DiscountRow, Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment, PaymentAttempt, PaymentAttemptRow,
-    PaymentRow, Payout, PendingItem, PendingItemRow, ProviderEvent, ProviderEventRow, Refund, ShippingOption, ShippingOptionRow, Subscription, TaxExemption,
+    AccountingConnection, AccountingConnectionRow, AccountingLink, AccountingLinkRow, Approval, ApprovalRow, BillingAccount,
+    BillingAccountRow, BillingEvent, BillingEventRow, BillingNotice, BillingPlan, BillingPlanRow, BillingProvider, BillingProviderRow,
+    CreditNote, CreditNoteRow, Discount, DiscountRow, Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment,
+    PaymentAttempt, PaymentAttemptRow, PaymentRow, Payout, PendingItem, PendingItemRow, ProviderEvent, ProviderEventRow, Refund,
+    ShippingOption, ShippingOptionRow, Subscription, SubscriptionRow, TaxExemption,
 } from './types';
 
 // An account's records take a permission held on its group, so these are bare
@@ -55,7 +56,10 @@ export const IssuerModel = billingModel<IssuerRow, Issuer>('issuer', {
 
 export const BillingAccountModel = billingModel<BillingAccountRow, BillingAccount>('account', {
     view: VIEW_MONEY, manage: MANAGE,
-    actions: rows(MANAGE, 'hold', 'release_hold', 'close', 'stop_autopay', 'set_parent_access'), // #14834
+    actions: {
+        ...rows(MANAGE, 'stop_autopay'), // #14834
+        ...rows(MANAGE, 'hold', 'release_hold'), // #14837
+    },
 });
 
 export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
@@ -65,6 +69,7 @@ export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
         ...rows(MANAGE, 'add_line', 'remove_line', 'add_discount', 'remove_discount', 'set_shipping'), // #14830
         // Answers with the invoice. The note itself is in `credit_notes`.
         ...rows(MANAGE, 'credit'), // #14830
+        // A void bill of a plan: answers with the new draft, not with this invoice.
         ...rows(MANAGE, 'rebill'), // #14834
         ...rows(MANAGE, 'send', 'revoke_links'), // #14836
         create_link: { permissions: MANAGE, response: 'payload' }, // #14836
@@ -119,30 +124,33 @@ export const DisputeModel = billingModel<Dispute>('dispute', { view: VIEW });
 export const PayoutModel = billingModel<Payout>('payout', { view: SYS_VIEW });
 
 // #14834
-export const BillingPlanModel = billingModel<BillingPlan>('plan', {
+export const BillingPlanModel = billingModel<BillingPlanRow, BillingPlan>('plan', {
     view: SYS_VIEW, manage: SYS_MANAGE, actions: rows(SYS_MANAGE, 'add_price'),
 });
-export const SubscriptionModel = billingModel<Subscription>('subscription', {
+/** Filter lists on `state`, not `status`. */
+export const SubscriptionModel = billingModel<SubscriptionRow, Subscription>('subscription', {
     view: VIEW, manage: MANAGE,
     actions: {
-        ...rows(MANAGE, 'change', 'force_change', 'cancel_change', 'cancel'),
+        ...rows(MANAGE, 'cancel', 'undo_cancel'),
+        ...rows(MANAGE, 'change', 'force_change', 'cancel_change'), // #14835
         /** Sent as `change` with `preview: true`, which `useBillingAction` adds. It answers with the cost and changes nothing. */
-        preview_change: { key: 'change', permissions: MANAGE, response: 'payload' },
+        preview_change: { key: 'change', permissions: MANAGE, response: 'payload' }, // #14835
     },
+    normalizeListParams: dropShown,
 });
 
 // #14836
-export const BillingNoticeModel = billingModel<BillingNotice>('notice', { view: VIEW });
+/** Filter lists on `sent_at__isnull`, not `status`. */
+export const BillingNoticeModel = billingModel<BillingNotice>('notice', { view: VIEW, normalizeListParams: dropShown });
 
 // #14838
-export const AccountingConnectionModel = billingModel<AccountingConnection>('accounting', {
-    view: [...SYS_MANAGE, ...SYS_CONFIGURE], manage: SYS_CONFIGURE,
-    actions: {
-        connect: { permissions: SYS_CONFIGURE, response: 'payload' },
-        ...rows(SYS_CONFIGURE, 'disconnect'),
-    },
+export const AccountingConnectionModel = billingModel<AccountingConnectionRow, AccountingConnection>('accounting', {
+    view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE,
 });
-export const AccountingLinkModel = billingModel<AccountingLink>('accounting_link', { view: SYS_VIEW });
+/** `retry` takes no request ID: `useAction('retry')` with `payload: true`, then `invalidateBilling`. */
+export const AccountingLinkModel = billingModel<AccountingLinkRow, AccountingLink>('accounting_link', {
+    view: SYS_VIEW, manage: SYS_MANAGE, actions: rows(SYS_MANAGE, 'retry'),
+});
 
 /**
  * What an invoice would cost. Takes the same body as a new invoice, saves

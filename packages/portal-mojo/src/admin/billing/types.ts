@@ -31,17 +31,18 @@ export interface Issuer extends IssuerRow {
     /** At or above this amount someone else must approve. null: never. #14830 */
     second_approval_amount?: number | null;
     return_origins?: string[]; // #14831
-    trading_name?: string; // #14832
-    phone?: string; // #14832
-    logo?: string | null; // #14832
-    footer?: string; // #14832
     tax_ids?: string[]; // #14832
     card_max_amount?: number | null; // #14833
     ach_hold_days?: number; // #14833
-    autopay_max_amount?: number | null; // #14834
-    upgrade_when?: 'paid' | 'now'; // #14834
-    change_timing?: 'now' | 'next_period'; // #14834
-    reminder_days?: number[]; // #14834
+    /** Days that the draft of a plan waits before it issues itself. null: staff issue it. #14834 */
+    auto_issue_days?: number | null;
+    customer_can_cancel?: boolean; // #14834
+    upgrade_when?: 'paid' | 'now'; // #14835
+    change_timing?: 'now' | 'next_period'; // #14835
+    logo_url?: string; // #14836
+    /** `#` and six hex digits, or empty. #14836 */
+    brand_color?: string;
+    reminder_days?: number[]; // #14837
 }
 
 // ── Accounts: who pays ────────────────────────────────────────────────
@@ -81,13 +82,10 @@ export interface BillingAccount extends Omit<BillingAccountRow, 'issuer_id' | 'g
     contact_name?: string; // #14832
     phone?: string; // #14832
     tax_ids?: string[]; // #14832
-    status?: 'active' | 'closed'; // #14834
-    on_hold?: boolean; // #14834
-    hold_reason?: string; // #14834
-    customer_can_change_plan?: boolean; // #14834
-    customer_can_cancel?: boolean; // #14834
-    autopay?: boolean; // #14834
-    autopay_max_amount?: number | null; // #14834
+    /** Only the customer can turn it on. null: off. #14834 */
+    autopay?: { max_amount: number | null; starts_on: BillingDate } | null;
+    on_hold?: boolean; // #14837
+    hold_reason?: string; // #14837
 }
 
 // ── Invoices ──────────────────────────────────────────────────────────
@@ -128,9 +126,10 @@ interface InvoiceBase {
     /** `pending`: issued, and the tax record is not confirmed yet. #14832 */
     tax_status?: 'none' | 'pending' | 'done' | 'failed';
     disputed?: boolean; // #14833
-    kind?: 'purchase' | 'recurring' | 'change'; // #14834
-    period_start?: BillingDate | null; // #14834
-    period_end?: BillingDate | null; // #14834
+    /** The billing date of a bill for plans. null on any other. #14834 */
+    recurring_on?: BillingDate | null;
+    /** `held`: too large to charge without the customer's yes. `failed`: no more tries. #14834 */
+    autopay_state?: '' | 'held' | 'approved' | 'failed';
 }
 
 export interface InvoiceRow extends InvoiceBase {
@@ -155,9 +154,6 @@ export interface Invoice extends InvoiceBase {
     /** The shipping choice, with the price rule it had. Empty without shipping. #14830 */
     shipping?: DraftShipping | Record<string, never>;
     credit_notes?: CreditNoteRef[]; // #14830
-    autopay_state?: 'allowed' | 'held' | 'approved' | 'blocked'; // #14834
-    autopay_reason?: string; // #14834
-    rebill_allowed?: boolean; // #14834
 }
 
 /** `net = list - discount - waived`. `waived_amount` is shipping that became free. */
@@ -179,8 +175,12 @@ export interface InvoiceLine {
     tax_amount?: number; // #14832
     taxes?: LineTax[]; // #14832
     zero_tax_reason?: string; // #14832
+    subscription_id?: number | null; // #14834
     period_start?: BillingDate | null; // #14834
-    period_end?: BillingDate | null; // #14834
+    /** The first day after the period. #14834 */
+    period_end?: BillingDate | null;
+    /** Staff only. #14838 */
+    accounting_code?: string;
 }
 
 /** Money moved between a payment and an invoice. A negative amount was taken back. */
@@ -204,6 +204,10 @@ export interface DraftDiscount {
     fixed_amount: number | null;
     covers: LineKind[];
     reason: string;
+    /** The plan it is for, and its dates. Only on the discount of one plan. #14834 */
+    subscription?: number;
+    starts_on?: BillingDate | null;
+    ends_on?: BillingDate | null;
 }
 
 /** #14830 */
@@ -220,6 +224,7 @@ export interface DraftShipping {
     max_days: number | null;
     tax_category: string;
     weight?: string;
+    accounting_code?: string; // #14838
 }
 
 /** What an invoice would cost: the reply of `previewInvoice`. Nothing is saved. #14830 */
@@ -232,7 +237,7 @@ export interface InvoicePreview {
     ship_to: BillingAddress;
     discounts: DraftDiscount[];
     shipping: DraftShipping | Record<string, never>;
-    lines: Omit<InvoiceLine, 'id'>[];
+    lines: Omit<InvoiceLine, 'id' | 'subscription_id' | 'period_start' | 'period_end'>[];
 }
 
 // ── Payments and events ───────────────────────────────────────────────
@@ -283,6 +288,8 @@ export interface BillingEventRow {
     kind: string;
     user_id: number | null;
     reason: string;
+    /** The person or the API key. Empty when billing did it by itself. #14834 */
+    actor_name?: string;
 }
 
 export interface BillingEvent {
@@ -302,6 +309,7 @@ export interface BillingEvent {
     data: Record<string, unknown>;
     /** #14831. When the project's own code heard of it. */
     sent_at?: BillingTime | null;
+    actor_name?: string; // #14834
 }
 
 // ── #14830: discounts, waiting charges, shipping, credit notes, approvals ─
@@ -323,9 +331,14 @@ interface DiscountBase {
     used_on_id: number | null;
     reason: string;
     is_active: boolean;
+    /** Only for this plan: percent, without `covers`. #14834 */
+    subscription_id?: number | null;
 }
 /** A discount an account keeps. New drafts copy it. */
-export interface DiscountRow extends DiscountBase { account_id: number }
+export interface DiscountRow extends DiscountBase {
+    account_id: number;
+    account?: BillingAccountRef; // #14834
+}
 export interface Discount extends DiscountBase { modified: BillingTime; account: BillingAccountRef }
 
 interface PendingItemBase {
@@ -340,9 +353,13 @@ interface PendingItemBase {
     /** The invoice line it became. */
     line_id: number | null;
     is_active: boolean;
+    accounting_code?: string; // #14838
 }
-/** A charge that waits for the next invoice made with `include_pending`. */
-export interface PendingItemRow extends PendingItemBase { account_id: number }
+/** A charge that waits for the next invoice made with `include_pending`, or for the next bill of a plan. */
+export interface PendingItemRow extends PendingItemBase {
+    account_id: number;
+    account?: BillingAccountRef; // #14834
+}
 export interface PendingItem extends PendingItemBase {
     modified: BillingTime;
     account: BillingAccountRef;
@@ -368,6 +385,7 @@ interface ShippingOptionBase {
     /** `US` or `US-CA`. Empty: everywhere. */
     regions: string[];
     is_active: boolean;
+    accounting_code?: string; // #14838
 }
 export interface ShippingOptionRow extends ShippingOptionBase { issuer_id: number }
 export interface ShippingOption extends ShippingOptionBase {
@@ -389,9 +407,13 @@ export interface CreditNoteRef {
     total_amount: number;
     issued_on: BillingDate;
 }
-export interface CreditNoteRow extends CreditNoteRef { created: BillingTime; reason: string }
+export interface CreditNoteRow extends CreditNoteRef {
+    created: BillingTime;
+    reason: string;
+    account?: BillingAccountRef; // #14834
+}
 /** The only way to reduce an issued invoice. */
-export interface CreditNote extends CreditNoteRow {
+export interface CreditNote extends Omit<CreditNoteRow, 'account'> {
     modified: BillingTime;
     issuer: IssuerRef;
     customer_note: string;
@@ -404,8 +426,12 @@ export interface ApprovalRow extends BillingApproval {
     reason: string;
     decided_by_id: number | null;
     decided_at: BillingTime | null;
+    account?: BillingAccountRef | null; // #14834
+    invoice_number?: string | null; // #14834
+    requested_by_name?: string; // #14834
+    decided_by_name?: string; // #14834
 }
-export interface Approval extends Omit<ApprovalRow, 'issuer_id'> {
+export interface Approval extends Omit<ApprovalRow, 'issuer_id' | 'account'> {
     modified: BillingTime;
     issuer: IssuerRef;
     /** What was asked, as it was typed. */
@@ -448,12 +474,17 @@ export interface PaymentAttemptRow {
     currency: string;
     status: AttemptStatus;
     provider_ref: string;
-    failure_code: '' | 'declined' | 'insufficient_funds' | 'expired_card' | 'canceled' | 'other';
+    /** `action_required`: the bank wants the customer, so nothing was charged without them. #14834 */
+    failure_code: '' | 'declined' | 'insufficient_funds' | 'expired_card' | 'canceled' | 'other' | 'action_required';
     expires_at: BillingTime;
     /** When the server last asked the provider about it. */
     checked_at: BillingTime | null;
+    account?: BillingAccountRef; // #14834
+    invoice_number?: string | null; // #14834
+    /** `autopay`: by itself. `guest`: through a link, without signing in (#14836). Empty: the customer. #14834 */
+    source?: '' | 'autopay' | 'guest';
 }
-export interface PaymentAttempt extends PaymentAttemptRow {
+export interface PaymentAttempt extends Omit<PaymentAttemptRow, 'account'> {
     modified: BillingTime;
     payment_method: PaymentMethodRef | null;
 }
@@ -572,29 +603,71 @@ export interface PayoutItem {
     net_amount: number;
 }
 
-/** #14834. `add_price` never changes a price that is in use: it adds the next one. */
-export interface BillingPlan {
+// ── #14834: plans ─────────────────────────────────────────────────────
+
+/** A plan inside a subscription. */
+export interface PlanRef {
+    id: number;
+    revision: number;
+    issuer_id: number;
+    slug: string;
+    name: string;
+    interval: PlanInterval;
+    /** Billed on the 1st of each month. Otherwise from the day it started. */
+    calendar_month: boolean;
+    /** Off: no new subscriptions. Those that run go on. */
+    is_active: boolean;
+}
+export interface BillingPlanRow extends PlanRef {
+    created: BillingTime;
+    /** What it costs today, once for each currency. */
+    current_prices: { currency: string; unit_amount: number }[];
+    accounting_code?: string; // #14838
+}
+export interface BillingPlan extends BillingPlanRow {
+    modified: BillingTime;
+    issuer: IssuerRef;
+    description: string;
+    tax_category: string;
+    /** `add_price` never changes a price that is in use: it adds the next one. */
+    prices: { id: number; currency: string; unit_amount: number; starts_on: BillingDate }[];
+}
+
+/** `period_end` and `ends_on` are the first day after. */
+export interface SubscriptionRow {
     id: number;
     uuid: string;
     revision: number;
     created: BillingTime;
-    modified: BillingTime;
-    issuer: IssuerRef;
-    slug: string;
-    family: string;
-    name: string;
-    description: string;
-    interval: PlanInterval;
-    tax_category: string;
-    is_public: boolean;
-    is_active: boolean;
-    metadata: Record<string, unknown>;
-    prices: { id: number; currency: string; unit_amount: number; starts_on: BillingDate }[];
+    account_id: number;
+    plan_id: number;
+    quantity: number;
+    state: 'pending' | 'active' | 'ended';
+    /** `past_due`: active, with an overdue invoice. Worked out for each reply: filter lists on `state`. */
+    status: SubscriptionStatus;
+    reference: string;
+    account: BillingAccountRef;
+    plan: PlanRef;
+    /** What it costs today. */
+    unit_amount: number;
+    /** An agreed price, in place of the plan's. */
+    custom_unit_amount: number | null;
+    currency: string;
+    starts_on: BillingDate;
+    /** The last period that was billed. null before the first one. */
+    period_start: BillingDate | null;
+    period_end: BillingDate | null;
+    bills_on: BillingDate | null;
+    ends_on: BillingDate | null;
+    scheduled_change?: ScheduledChange | null; // #14835
 }
-
-/** #14834 */
-export interface PlanRef { id: number; slug: string; name: string; interval: PlanInterval }
-/** #14834 */
+export interface Subscription extends SubscriptionRow {
+    modified: BillingTime;
+    detail: Record<string, unknown>;
+    /** `uuid` of the invoice to pay before it starts. */
+    pay_invoice: string | null;
+}
+/** #14835 */
 export interface ScheduledChange {
     id: number;
     kind: 'upgrade' | 'downgrade' | 'interval' | 'forced';
@@ -606,79 +679,93 @@ export interface ScheduledChange {
     invoice_id: number | null;
     expires_at: BillingTime | null;
 }
-/** #14834 */
-export interface Subscription {
-    id: number;
-    uuid: string;
-    revision: number;
-    created: BillingTime;
-    modified: BillingTime;
-    account_id: number;
-    plan: PlanRef;
-    quantity: number;
-    custom_unit_amount: number | null;
-    unit_amount: number;
-    currency: string;
-    status: SubscriptionStatus;
-    beneficiary_group: number | null;
-    starts_on: BillingDate;
-    period_start: BillingDate;
-    period_end: BillingDate;
-    ends_on: BillingDate | null;
-    cancel_at_period_end: boolean;
-    end_reason: string;
-    reference: string;
-    detail: Record<string, unknown>;
-    scheduled_change: ScheduledChange | null;
+
+/** What one account can choose from: `GET options?account=<id>`. Prices are in its currency. */
+export interface BillingOptions {
+    plans: { slug: string; name: string; interval: PlanInterval; calendar_month: boolean; unit_amount: number }[];
+    shipping_options: { slug: string; name: string; rule: ShippingRule; amount: number; unit_amount: number }[];
 }
 
-/** #14836. One email about billing. `unknown` is never sent again by itself. */
+/** #14836. One email about billing. `unknown`: no known result, and never sent again by itself. */
 export interface BillingNotice {
     id: number;
     created: BillingTime;
-    modified: BillingTime;
-    account_id: number;
-    invoice_id: number | null;
-    subscription_id: number | null;
-    kind: string;
+    kind: 'invoice' | 'receipt' | 'payment_failed';
     recipient: string;
-    due_on: BillingDate | null;
-    status: 'queued' | 'sending' | 'sent' | 'failed' | 'unknown';
+    status: 'sent' | 'unknown';
+    /** null when the result is unknown. Lists filter on this one. */
+    sent_at: BillingTime | null;
+    /** null when one payment paid several invoices, or none. */
+    invoice_id: number | null;
+    invoice_number: string | null;
+    account: BillingAccountRef;
 }
 
-/** #14838 */
-export interface AccountingConnection {
+// ── #14838: accounting ────────────────────────────────────────────────
+
+/** An issuer's books in one accounting system. */
+export interface AccountingConnectionRow {
     id: number;
     revision: number;
+    issuer_id: number;
+    /** `fake` is for trying it out, and only with `test`. */
+    kind: string;
+    mode: BillingMode;
+    /** What was recorded on or after this day is sent. */
+    starts_on: BillingDate;
+    is_active: boolean;
     created: BillingTime;
+}
+export interface AccountingConnection extends AccountingConnectionRow {
     modified: BillingTime;
     issuer: IssuerRef;
-    kind: 'quickbooks' | 'export';
-    company_ref: string;
-    company_name: string;
-    mode: BillingMode;
-    status: 'connected' | 'disconnected';
-    tax_mode: string;
-    clearing_account: string;
-    fee_account: string;
-    default_income_account: string;
-    deferred_account: string;
-    code_map: Record<string, string>;
-    /** Nothing dated on or before this day is changed. */
-    closed_through: BillingDate | null;
+    /** Documents that were not sent. `failed` needs a person. */
+    queue: { waiting: number; unknown: number; failed: number };
 }
 
-/** #14838. One record that was sent to accounting. */
-export interface AccountingLink {
+/** The bill, credit or payment that a document is about. */
+export interface AccountingEvent {
+    id: number;
+    uuid: string;
+    created: BillingTime;
+    /** Such as `invoice.issued` or `payment.cleared`. */
+    kind: string;
+    reason: string;
+    account: BillingAccountRef;
+    invoice: Omit<InvoiceRow, 'created' | 'account' | 'recurring_on' | 'autopay_state'> | null;
+    payment: Omit<PaymentRow, 'created' | 'account'> | null;
+}
+/** One document at one connection. */
+export interface AccountingLinkRow {
     id: number;
     created: BillingTime;
-    modified: BillingTime;
     connection_id: number;
-    source_kind: string;
-    source_id: number;
-    remote_kind: string;
+    /** `unknown`: being sent, or no answer. `failed`: refused, `retry` sends it again. */
+    status: 'unknown' | 'sent' | 'failed';
     remote_ref: string;
-    status: 'queued' | 'sent' | 'failed' | 'unknown' | 'needs_review';
     error: string;
-    sent_at: BillingTime | null;
+    /** The last try. */
+    tried_at: BillingTime | null;
+    event: AccountingEvent;
+}
+export interface AccountingLink extends AccountingLinkRow { modified: BillingTime }
+
+/** A row of `GET accounting/summary`. Positive: the customer owes more. */
+export interface AccountingTotal {
+    kind: 'invoice' | 'void' | 'credit_note' | 'payment' | 'payment_return' | 'goodwill' | 'goodwill_return';
+    currency: string;
+    count: number;
+    total_amount: number;
+}
+/** A row of `GET accounting/missing`: a line of a numbered invoice without a code. */
+export interface MissingCode {
+    /** The invoice's `id`. */
+    invoice: number;
+    number: string;
+    /** The line's `id`. */
+    line: number;
+    kind: LineKind;
+    description: string;
+    net_amount: number;
+    currency: string;
 }
