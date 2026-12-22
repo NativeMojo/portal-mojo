@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { AmountInput, money, useBillingEdit } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { Badge, DetailView, FlatRow, ModelTable, Select, type FilterDef } from '../../ui';
@@ -139,13 +139,13 @@ function OptionForm({ dialog, opened }: { dialog: FormDialog<ShippingOption>; op
                     {!row && <CurrencyField value={currency} onChange={(next) => { setCode(next); forget(); }} help="Only customers with this currency can choose it." />}
                     <Field label="Price">{(id) => <Select id={id} value={draft.rule} options={RULES} onChange={(rule) => set({ rule: rule as ShippingRule })} />}</Field>
                     {isCurrency(currency) && (
-                        <>
+                        <Fragment key={`${issuer?.id} ${currency}`}>
                             {draft.rule !== 'quoted' && price('amount', perUnit(draft.rule) ? 'Always' : 'Amount')}
                             {perUnit(draft.rule) && price('unit_amount', draft.rule === 'weight' ? 'For each unit of weight' : 'For each item')}
                             <Field label={`Free from (${currency})`} help="When the items, after discounts, reach this. Empty is never.">
                                 {(id) => <AmountInput id={id} currency={currency} value={draft.free_over_amount} onChange={(free_over_amount, error) => { set({ free_over_amount }); setWrong(error); }} />}
                             </Field>
-                        </>
+                        </Fragment>
                     )}
                     <Field label="Speed">{(id) => <Select id={id} value={draft.speed} options={SPEEDS} onChange={(speed) => set({ speed: speed as Draft['speed'] })} />}</Field>
                     <WholeField label="Days at least" value={draft.min_days} onChange={(min_days) => set({ min_days })} />
