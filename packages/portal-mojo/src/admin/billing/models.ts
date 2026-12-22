@@ -126,7 +126,7 @@ export const SubscriptionModel = billingModel<Subscription>('subscription', {
     view: VIEW, manage: MANAGE,
     actions: {
         ...rows(MANAGE, 'change', 'force_change', 'cancel_change', 'cancel'),
-        /** `change` with `preview: true`: it answers with the cost and changes nothing. */
+        /** Sent as `change` with `preview: true`, which `useBillingAction` adds. It answers with the cost and changes nothing. */
         preview_change: { key: 'change', permissions: MANAGE, response: 'payload' },
     },
 });

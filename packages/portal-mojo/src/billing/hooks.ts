@@ -5,9 +5,10 @@
 // Rows have a `uuid` and no `id`, so these are not models and `ModelTable`
 // does not take them. Every key holds the `uid`: two people who use one browser
 // never share a cache.
-import { useQuery } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { mojoCall, useAuthSnapshot, type Envelope, type Params } from '../client/runtime';
-import { useBillingWrite } from './request';
+import { invalidateBilling, useBillingWrite } from './request';
 import type {
     MyAccount, MyCoveredPlan, MyInvoice, MyInvoiceRow, MyOverview, MyPayment, MyPaymentMethod, MyPaymentMethods,
     MySubscription,
@@ -80,9 +81,12 @@ export function useMyCovered() {
     return useMy('covered', {}, page<MyCoveredPlan>);
 }
 
-/** #14831. `can_save` is false when no provider can keep a method. */
-export function useMyMethods(account: string | null) {
-    return useMy('methods', { account }, (body): MyPaymentMethods => ({
+/**
+ * #14831. `can_save` is false when no provider can keep a method. `refresh` makes
+ * the server read the provider again: use it when a person comes back from saving one.
+ */
+export function useMyMethods(account: string | null, { refresh = false }: { refresh?: boolean } = {}) {
+    return useMy('methods', { account, ...(refresh ? { refresh: 1 } : {}) }, (body): MyPaymentMethods => ({
         rows: (body.data ?? []) as MyPaymentMethod[],
         can_save: (body as { can_save?: boolean }).can_save === true,
     }), { enabled: account != null });
@@ -91,13 +95,18 @@ export function useMyMethods(account: string | null) {
 /**
  * #14831. Coming back from the provider proves nothing: this asks the server
  * until the payment is no longer `waiting`. The server reads the provider at
- * most every 3 seconds.
+ * most every 3 seconds. Once the payment moves, the invoice and the account on
+ * the same page are read again.
  */
 export function useMyPayment(uuid: string | null) {
-    return useMy(`payment/${uuid}`, {}, one<MyPayment>, {
+    const qc = useQueryClient();
+    const query = useMy(`payment/${uuid}`, {}, one<MyPayment>, {
         enabled: uuid != null,
         refetchInterval: (payment) => payment?.status === 'waiting' && 3000,
     });
+    const status = query.data?.status;
+    useEffect(() => { if (status && status !== 'waiting') void invalidateBilling(qc); }, [status, qc]);
+    return query;
 }
 
 /**

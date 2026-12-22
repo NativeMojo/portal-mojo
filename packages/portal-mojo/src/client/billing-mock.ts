@@ -313,10 +313,15 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         tax_notes: () => [],
         needs_approval: (row) => row.autopay_state === 'held',
         can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && providerOf(get('account', row.account)) != null,
-        payments: (row) => net('invoice', row).sort((a, b) => a.received_on.localeCompare(b.received_on)).map((part) => ({
-            uuid: part.uuid, status: part.state, amount: part.net, currency: part.currency, method_kind: part.method_kind,
-            received_on: part.received_on, last4: '',
-        })),
+        // One row for each payment, also when part of it came as credit later.
+        payments: (row) => {
+            const paid = new Map<number, Row>();
+            for (const part of net('invoice', row)) paid.set(part.payment, { ...part, net: part.net + (paid.get(part.payment)?.net ?? 0) });
+            return [...paid.values()].sort((a, b) => a.received_on.localeCompare(b.received_on) || a.payment - b.payment).map((part) => ({
+                uuid: part.uuid, status: part.state, amount: part.net, currency: part.currency, method_kind: part.method_kind,
+                received_on: part.received_on, last4: '',
+            }));
+        },
     },
     payment: { allocations: (row) => where('allocation', 'payment', row.id).map((move) => show('allocation', move)) },
     credit_note: { lines: (row) => where('credit_note_line', 'credit_note', row.id).map((line) => show('credit_note_line', line)) },
@@ -365,7 +370,9 @@ function net(side: 'invoice' | 'payment', row: Row): Row[] {
 const move = (payment: Row, invoice: Row, amount: number, kind: string) =>
     add('allocation', { payment: payment.id, invoice: invoice.id, amount, kind });
 function recountPayment(payment: Row) {
-    bump(payment, { unused_amount: payment.state === 'cleared' ? payment.amount - sum(net('payment', payment), 'net') : 0 });
+    const refunds = where('refund', 'payment', payment.id).filter((row) => row.status !== 'failed');
+    const spent = sum(net('payment', payment), 'net') + sum(refunds, 'amount');
+    bump(payment, { unused_amount: payment.state === 'cleared' ? payment.amount - spent : 0 });
 }
 function recountInvoice(invoice: Row) {
     let owed = 0;
@@ -471,7 +478,9 @@ const TERMS = 'name percent_bps fixed_amount covers reason';
 function readDiscount(values: Row): Row {
     const { percent_bps = null, fixed_amount = null, covers = [] } = values;
     if ((percent_bps == null) === (fixed_amount == null)) refuse('invalid_field', 'Send percent_bps or fixed_amount, not both');
-    whole(percent_bps ?? fixed_amount, percent_bps == null ? 'fixed_amount' : 'percent_bps');
+    const name = percent_bps == null ? 'fixed_amount' : 'percent_bps', value = whole(percent_bps ?? fixed_amount, name);
+    if (value < 1) refuse('invalid_field', `${name}: Ensure this value is greater than or equal to 1.`);
+    if (percent_bps != null && value > 10_000) refuse('invalid_field', 'percent_bps: Ensure this value is less than or equal to 10000.');
     if (covers.includes('shipping') && covers.length > 1) refuse('invalid_field', 'A shipping discount cannot cover anything else');
     return { name: text(values.name, 'name'), reason: text(values.reason, 'reason'), percent_bps, fixed_amount, covers };
 }
@@ -492,6 +501,10 @@ function setShipping(invoice: Row, values: Row, shipTo?: Row | null) {
     const option = db.shipping_option!.find((row) => row.issuer === account.issuer && row.slug === values.option && row.is_active);
     if (!option) return refuse('not_found', 'Shipping option not found');
     if (option.currency !== account.currency) refuse('invalid_field', 'This shipping option is in another currency');
+    const [country, region] = ['country', 'region'].map((name) => String(invoice.ship_to[name] ?? '').trim().toUpperCase());
+    if (option.regions.length && !option.regions.some((code: string) => code === country || code === `${country}-${region}`)) {
+        refuse('invalid_field', 'This shipping option does not serve that address');
+    }
     if ((values.amount != null) !== (option.rule === 'quoted')) refuse('invalid_field', 'amount is for a quoted option, which needs it');
     if ((values.weight != null) !== (option.rule === 'weight')) refuse('invalid_field', 'weight is for an option priced by weight, which needs it');
     const copied = 'name speed description rule amount unit_amount free_over_amount min_days max_days tax_category'.split(' ');
@@ -557,12 +570,24 @@ function nextNumber(issuer: Row, mode: string, kind: 'invoice' | 'credit_note'):
     return `${mode === 'test' ? 'TEST-' : ''}${prefix}${String(used + 1).padStart(5, '0')}`;
 }
 
+/** A one-time discount that took nothing off waits for the next invoice. */
+function keepUnused(invoice: Row) {
+    const used = linesOf(invoice).flatMap((line) => line.discounts.map((share: Row) => share.key));
+    for (const discount of where('discount', 'used_on', invoice.id)) {
+        const copy = invoice.discounts.find((row: Row) => row.discount === discount.id);
+        if (!copy || used.includes(copy.key)) continue;
+        bump(discount, { used_on: null });
+        invoice.discounts = invoice.discounts.filter((row: Row) => row !== copy);
+    }
+}
+
 function issue(invoice: Row, v: Row, key: string, revision?: number): Row {
     const account = get('account', invoice.account);
     return once('invoice.issued', account, key, [invoice.id, v], () => {
         check(invoice, revision, 'draft');
-        if (!linesOf(invoice).length) refuse('wrong_state', 'This invoice has no lines');
+        if (!linesOf(invoice).some((line) => line.kind !== 'shipping')) refuse('wrong_state', 'This invoice has no lines');
         if (invoice.tax_fails) refuse('tax_unavailable', 'Tax could not be worked out. Nothing was issued. Try again.');
+        keepUnused(invoice);
         const issuer = get('issuer', account.issuer);
         const issued_on = today(issuer.timezone);
         const due_on = v.due_on != null ? day(v.due_on, 'due_on') : invoice.due_on ?? addDays(issued_on, account.terms_days ?? issuer.terms_days);
@@ -643,17 +668,21 @@ function creditInvoice(invoice: Row, v: Row, key: string, revision?: number): Ro
     return once('credit_note.issued', account, key, [invoice.id, v], () => {
         const reason = text(v.reason, 'reason');
         check(invoice, revision, 'issued');
-        const left = new Map(linesOf(invoice).map((line) => [line.id, line.net_amount - sum(where('credit_note_line', 'invoice_line', line.id), 'net_amount')]));
-        const asked = new Map<number, number>();
-        for (const values of v.lines == null ? [...left].filter(([, amount]) => amount).map(([line]) => ({ line })) : rows(v.lines, 'lines')) {
-            const { line, amount } = only(values, 'line amount');
-            const rest = left.get(line) ?? refuse('not_found', 'Line not found on this invoice');
-            if (asked.has(line)) refuse('invalid_field', 'Name each line once');
-            const taken = amount == null ? rest : whole(amount, 'amount');
-            if (!(taken > 0 && taken <= rest)) refuse('over_limit', 'More than is left on this line');
-            asked.set(line, taken);
+        const lines = linesOf(invoice);
+        const credited = (line: Row, name: string) => sum(where('credit_note_line', 'invoice_line', line.id), name);
+        const left = (line: Row) => line.net_amount - credited(line, 'net_amount');
+        const asked = new Map<number, Row>();
+        for (const values of v.lines == null ? lines.filter(left).map((line) => ({ line: line.id })) : rows(v.lines, 'lines')) {
+            const { line: id, amount } = only(values, 'line amount');
+            const line = lines.find((row) => row.id === id) ?? refuse('not_found', 'Line not found on this invoice');
+            if (asked.has(id)) refuse('invalid_field', 'Name each line once');
+            const net_amount = amount == null ? left(line) : whole(amount, 'amount');
+            if (!(net_amount > 0 && net_amount <= left(line))) refuse('over_limit', 'More than is left on this line');
+            // Its tax goes back in proportion. The last credit on a line takes what is left of it.
+            const share = line.tax_amount * (credited(line, 'net_amount') + net_amount) / line.net_amount;
+            asked.set(id, { net_amount, tax_amount: Math.round(share) - credited(line, 'tax_amount') });
         }
-        const total = [...asked.values()].reduce((a, b) => a + b, 0);
+        const total = sum([...asked.values()], 'net_amount') + sum([...asked.values()], 'tax_amount');
         if (!total) refuse('over_limit', 'Nothing is left to credit');
         endAttempt(invoice);
         const issuer = get('issuer', account.issuer);
@@ -661,7 +690,7 @@ function creditInvoice(invoice: Row, v: Row, key: string, revision?: number): Ro
             account: account.id, issuer: issuer.id, invoice: invoice.id, mode: invoice.mode, currency: invoice.currency, reason,
             customer_note: v.customer_note ?? '', total_amount: total, issued_on: today(issuer.timezone), number: nextNumber(issuer, invoice.mode, 'credit_note'),
         });
-        asked.forEach((net_amount, invoice_line) => add('credit_note_line', { credit_note: note.id, invoice_line, net_amount }));
+        asked.forEach((taken, invoice_line) => add('credit_note_line', { credit_note: note.id, invoice_line, ...taken }));
         let release = Math.max(0, total - invoice.balance_amount - invoice.written_off_amount);
         const newest = net('invoice', invoice).sort((a, b) => Number(b.method_kind === 'goodwill') - Number(a.method_kind === 'goodwill')
             || b.received_on.localeCompare(a.received_on) || b.payment - a.payment);
@@ -712,7 +741,8 @@ function recordPayment(account: Row, v: Row, key: string, revision?: number): Ro
 
 function returnPayment(payment: Row, v: Row, key: string, revision?: number): Row {
     const account = get('account', payment.account);
-    return once('payment.returned', account, key, [payment.id, v], () => {
+    // Goodwill that is taken back is no returned money.
+    return once(payment.method_kind === 'goodwill' ? 'credit.taken_back' : 'payment.returned', account, key, [payment.id, v], () => {
         const reason = text(v.reason, 'reason');
         check(payment, revision, 'cleared');
         if (payment.attempt) refuse('wrong_state', 'This payment came through a provider. Refund it instead.');
@@ -832,7 +862,9 @@ function decide(approval: Row, reason: unknown, revision?: number): Row {
         return row;
     };
     if (reason !== null) return end(approval, 'rejected', { decision_reason: text(reason, 'reason') });
-    const worked = kind === 'invoice_issue' && db.event!.some((event) => event.invoice === invoice && event.user === me());
+    // Deciding an earlier request about a draft is not work on it.
+    const worked = kind === 'invoice_issue'
+        && db.event!.some((event) => event.invoice === invoice && event.user === me() && !event.kind.startsWith('approval.'));
     if (approval.requested_by === me() || worked) refuse('own_request', 'Someone who was not part of this must approve it');
     const call = MONEY[kind]!;
     const before = structuredClone(db);
@@ -1061,15 +1093,13 @@ const STAFF: Record<string, Kind> = {
                     if (!row.attempt) refuse('wrong_state', 'Only a payment through a provider can be refunded. Return it instead.');
                     const amount = v.amount == null ? row.unused_amount : whole(v.amount, 'amount');
                     if (!(amount > 0 && amount <= row.unused_amount)) refuse('over_limit', 'More than is left on this payment');
-                    bump(row, { unused_amount: row.unused_amount - amount });
+                    const made = add('refund', {
+                        account: account.id, payment: row.id, amount, currency: row.currency, reason: text(v.reason, 'reason'), source: 'staff',
+                        status: 'submitted', provider_ref: `re_${hex()}`,
+                    });
+                    recountPayment(row);
                     recountAccount(account);
-                    return {
-                        kind: 'refund', reason: v.reason, data: { amount },
-                        row: add('refund', {
-                            account: account.id, payment: row.id, amount, currency: row.currency, reason: text(v.reason, 'reason'), source: 'staff',
-                            status: 'submitted', provider_ref: `re_${hex()}`,
-                        }),
-                    };
+                    return { kind: 'refund', reason: v.reason, data: { amount }, row: made };
                 });
                 return { reply: show('refund', refund) };
             }, 'refund_payments'),
@@ -1087,7 +1117,12 @@ const STAFF: Record<string, Kind> = {
             end: step('discount.ended', 'reason ends_on', (row, v) => {
                 text(v.reason, 'reason');
                 if (!row.is_active) refuse('wrong_state', 'This discount has ended');
-                return v.ends_on == null ? { is_active: false } : { ends_on: day(v.ends_on, 'ends_on') };
+                if (v.ends_on == null) return { is_active: false };
+                const ends_on = day(v.ends_on, 'ends_on');
+                // A longer discount is a new one, with its own check.
+                if (row.ends_on && ends_on > row.ends_on) refuse('invalid_field', 'ends_on can only come sooner');
+                if (row.starts_on && ends_on < row.starts_on) refuse('invalid_field', 'ends_on is before starts_on');
+                return { ends_on };
             }),
         },
     },
@@ -1504,7 +1539,7 @@ function seed() {
     payout.items = [{ id: 1, kind: 'payment', payment_id: online.id, gross_amount: 40_000, fee_amount: 1_190, net_amount: 38_810 }];
     const back = { account: main.id, payment: online.id, currency: 'USD', reason: 'Ordered twice' };
     add('refund', { ...back, amount: 10_000, source: 'staff', status: 'succeeded', provider_ref: `re_${hex()}` });
-    online.unused_amount -= 10_000;
+    recountPayment(online);
     recountAccount(main);
     add('dispute', { ...back, amount: 5_000, fee_amount: 1_500, reason: 'not_recognized', status: 'won', provider_ref: `dp_${hex()}`, evidence_due_at: now() - 5 * DAY, opened_at: now() - 20 * DAY, closed_at: now() - 4 * DAY });
 

@@ -178,18 +178,20 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 // The mock keeps no bodies, so a transform puts a recorder in front of it. It
-// can also lose one reply after the work was done.
+// can also lose one reply after the work was done, or answer one write itself.
 const SRC = '/packages/portal-mojo/src';
-const wire = globalThis.__billing = { calls: [], lose: false };
+const wire = globalThis.__billing = { calls: [], lose: false, answer: null };
 const recorder = `export * from '${SRC}/client/mock.ts'; import { mockFetch as real } from '${SRC}/client/mock.ts';
 export const mockFetch = async (path, opts) => {
     const wire = globalThis.__billing;
     if (path.startsWith('/api/billing/')) wire.calls.push({ method: opts.method ?? 'GET', path, params: opts.params, body: structuredClone(opts.body) });
+    if (wire.answer && opts.method === 'POST') { const reply = wire.answer; wire.answer = null; return reply; }
     const reply = await real(path, opts);
     if (wire.lose && opts.method === 'POST') { wire.lose = false; throw new TypeError('Failed to fetch'); }
     return reply;
 };`;
-const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true }, plugins: [{
+// `watch: null`: a file saved during the run would load the mock again, with an empty state.
+const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, watch: null }, plugins: [{
     name: 'billing-recorder', enforce: 'pre',
     resolveId: (id) => id === '/__billing_mock.ts' ? id : null,
     load: (id) => id === '/__billing_mock.ts' ? recorder : null,
@@ -214,6 +216,12 @@ async function mount(hook) {
     return view;
 }
 const run = async (work) => React.act(async () => { const out = await work(); await new Promise((resolve) => setTimeout(resolve, 0)); return out; });
+const pause = () => run(() => new Promise((resolve) => setTimeout(resolve, 20)));
+/** Wait until something on screen is so. */
+async function wait(test, what) {
+    for (let tries = 0; tries < 500 && !test(); tries += 1) await pause();
+    assert(test(), what);
+}
 /** Mount a mutation hook, call it once and unmount it. */
 async function write(hook, vars) {
     const view = await mount(hook);
@@ -223,7 +231,7 @@ async function write(hook, vars) {
 async function read(hook, until = (query) => !query.isFetching) {
     const view = await mount(hook);
     try {
-        for (let tries = 0; tries < 500 && !until(view.now); tries += 1) await run(() => new Promise((resolve) => setTimeout(resolve, 20)));
+        for (let tries = 0; tries < 500 && !until(view.now); tries += 1) await pause();
         if (view.now.error) throw view.now.error;
         assert(until(view.now), 'the query did not answer in time');
         return view.now.data;
@@ -347,7 +355,8 @@ async function journey(group, me) {
 
     // What the person sees of their own account.
     const bill = await issued(9900, personal);
-    await create(PaymentModel, { ...received, amount: 4900, invoices: [{ invoice: bill.id }] }, await one(BillingAccountModel, personal.id));
+    await create(PaymentModel, { ...received, amount: 4900, invoices: [{ invoice: bill.id, amount: 2900 }] }, await one(BillingAccountModel, personal.id));
+    await action(InvoiceModel, 'use_credit', await one(InvoiceModel, bill.id), { amount: 2000 });
     const hidden = await draft(100, personal);
     const accounts = await read(() => billing.useMyAccounts());
     accounts.rows.forEach((row) => shaped('my account', row));
@@ -358,6 +367,7 @@ async function journey(group, me) {
     const mine = shaped('my invoice', await read(() => billing.useMyInvoice(bill.uuid)));
     shaped('my line', mine.lines[0]);
     shaped('my issuer', mine.issuer);
+    assert.equal(mine.payments.length, 1, 'a payment is one row, also when part of it came as credit');
     has(shaped('my payment line', mine.payments[0]), { status: 'cleared', amount: 4900, method_kind: 'bank' }, 'what was paid on it');
     for (const uuid of [hidden.uuid, '0'.repeat(32)]) {
         await refused(() => read(() => billing.useMyInvoice(uuid)), 404, 'not_found', 'a draft and an unknown invoice');
@@ -369,7 +379,7 @@ async function journey(group, me) {
 
 /** #14830: a draft that changes, credit notes, discounts and waiting charges. */
 async function pricing(account, slug) {
-    const { InvoiceModel, DiscountModel, PendingItemModel, ShippingOptionModel, CreditNoteModel } = admin;
+    const { InvoiceModel, DiscountModel, PendingItemModel, ShippingOptionModel, CreditNoteModel, PaymentModel, BillingAccountModel, BillingEventModel } = admin;
     const option = shaped('shipping_option', await save(ShippingOptionModel, { issuer: slug, slug: 'ground', name: 'Ground', amount: 1500, free_over_amount: 10_000 }));
     shaped('shipping_option list', (await list(ShippingOptionModel, { slug: option.slug, sort: '-id' }))[0]);
     const lines = [{ description: 'Item', quantity: 1, unit_amount: 12_000 }];
@@ -413,9 +423,104 @@ async function pricing(account, slug) {
     has((await action(DiscountModel, 'end', discount, { reason: 'Over' })).row, { is_active: false }, 'a discount ends');
     shaped('discount list', (await list(DiscountModel, { account: account.id }))[0]);
     has((await action(PendingItemModel, 'remove', await one(PendingItemModel, item.id), { reason: 'Free' })).row, { is_active: false }, 'a charge is taken off');
+
+    // The limits of a discount.
+    const terms = { account: account.id, name: 'Limits', reason: 'Check' };
+    for (const wrong of [{ fixed_amount: -500 }, { fixed_amount: 0 }, { percent_bps: 0 }, { percent_bps: 10_001 }]) {
+        await refused(() => create(DiscountModel, { ...terms, ...wrong }), 400, 'invalid_field', `a discount of ${JSON.stringify(wrong)}`);
+    }
+    await refused(() => create(InvoiceModel, { ...body, discounts: [{ name: 'More', fixed_amount: -500, reason: 'x' }] }), 400, 'invalid_field', 'a discount that adds money');
+    const { row: dated } = await create(DiscountModel, { ...terms, percent_bps: 500, starts_on: today(2), ends_on: today(6) });
+    await refused(() => action(DiscountModel, 'end', dated, { reason: 'Longer', ends_on: today(50) }), 400, 'invalid_field', 'a discount cannot be made longer');
+    await refused(() => action(DiscountModel, 'end', dated, { reason: 'Never', ends_on: today(1) }), 400, 'invalid_field', 'nor end before it starts');
+    has((await action(DiscountModel, 'end', dated, { reason: 'Sooner', ends_on: today(4) })).row, { ends_on: today(4), is_active: true }, 'it can end sooner');
+
+    // A one-time discount that took nothing off is not used up.
+    const { row: once } = await create(DiscountModel, { ...terms, name: 'Free shipping', percent_bps: 10_000, covers: ['shipping'], next_invoice_only: true });
+    ({ row } = await create(InvoiceModel, { account: account.id, lines, include_pending: true }));
+    assert.equal((await one(DiscountModel, once.id)).used_on_id, row.id, 'a draft takes a one-time discount');
+    ({ row } = await action(InvoiceModel, 'issue', row));
+    assert.deepEqual(row.discounts, [], 'it is not on the invoice, which has no shipping');
+    has(await one(DiscountModel, once.id), { used_on_id: null, is_active: true }, 'and waits for the next one');
+    ({ row } = await create(InvoiceModel, { ...body, discounts: [], lines: [{ description: 'Small', quantity: 1, unit_amount: 1000 }], include_pending: true }));
+    has((await action(InvoiceModel, 'issue', row)).row, { shipping_amount: 0, total_amount: 1000 }, 'where it takes the shipping off');
+    assert.equal((await one(DiscountModel, once.id)).used_on_id, row.id, 'and is used');
+
+    ({ row } = await create(InvoiceModel, body));
+    ({ row } = await action(InvoiceModel, 'remove_line', row, { line: row.lines[0].id }));
+    await refused(() => action(InvoiceModel, 'issue', row), 409, 'wrong_state', 'issuing shipping alone');
+    await save(ShippingOptionModel, { issuer: slug, slug: 'local', name: 'Local', amount: 900, regions: ['US', 'CA-ON'] });
+    const local = (ship_to) => create(InvoiceModel, { account: account.id, lines, shipping: { option: 'local' }, ship_to });
+    for (const ship_to of [{ country: 'MX' }, { country: 'CA', region: 'QC' }]) {
+        await refused(() => local(ship_to), 400, 'invalid_field', `shipping to ${JSON.stringify(ship_to)}`);
+    }
+    for (const ship_to of [{ country: 'US', region: 'TX' }, { country: 'CA', region: 'ON' }]) has((await local(ship_to)).row, { shipping_amount: 900 }, 'where it does ship');
+
+    // Goodwill that is taken back was never money.
+    const { row: gift } = await create(PaymentModel, { amount: 700, method_kind: 'goodwill', received_on: today(), reason: 'Sorry' }, await one(BillingAccountModel, account.id));
+    await action(PaymentModel, 'return_payment', gift, { reason: 'By mistake' });
+    assert.deepEqual((await list(BillingEventModel, { payment: gift.id, sort: 'id' })).map((event) => event.kind), ['credit.granted', 'credit.taken_back'], 'the history of goodwill');
 }
 
 // ── What only the mock can show ───────────────────────────────────────
+
+/** The type that describes each reply. */
+const TYPES = {
+    'billing/types.ts': {
+        BillingApproval: 'approval ref', InvoiceIssuer: 'my issuer', MyAccount: 'my account', MyInvoiceRow: 'my invoice list', MyInvoice: 'my invoice', MyInvoiceLine: 'my line',
+        MyInvoicePayment: 'my payment line', MyPayment: 'my payment', MyPaymentMethod: 'my method', MySubscription: 'my subscription', MyOverview: 'my overview', MyCoveredPlan: 'my covered',
+    },
+    'admin/billing/types.ts': {
+        IssuerRef: 'issuer ref', IssuerRow: 'issuer list', Issuer: 'issuer', BillingAccountRef: 'account ref', BillingAccountRow: 'account list', BillingAccount: 'account',
+        InvoiceRow: 'invoice list', Invoice: 'invoice', InvoiceLine: 'line', PaymentAllocation: 'allocation', InvoicePreview: 'preview', PaymentRow: 'payment list', Payment: 'payment',
+        BillingEventRow: 'event list', BillingEvent: 'event', DiscountRow: 'discount list', Discount: 'discount', PendingItemRow: 'pending_item list', PendingItem: 'pending_item',
+        ShippingOptionRow: 'shipping_option list', ShippingOption: 'shipping_option', CreditNoteRow: 'credit_note list', CreditNote: 'credit_note', ApprovalRow: 'approval list',
+        Approval: 'approval', PaymentAttempt: 'attempt', BillingProvider: 'provider', ProviderEvent: 'provider_event', TaxExemption: 'tax_exemption', Refund: 'refund', Dispute: 'dispute',
+        Payout: 'payout', BillingPlan: 'plan', Subscription: 'subscription', ScheduledChange: 'scheduled change', BillingNotice: 'notice', AccountingConnection: 'accounting',
+        AccountingLink: 'accounting_link',
+    },
+};
+/** The types name the same fields as REPLIES, so a page cannot read one that is never sent. */
+async function types() {
+    const { default: ts } = await import('typescript');
+    const files = Object.keys(TYPES).map((name) => `${process.cwd()}${SRC}/${name}`);
+    const program = ts.createProgram(files, { strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022 });
+    const checker = program.getTypeChecker();
+    Object.values(TYPES).forEach((names, i) => {
+        const found = checker.getExportsOfModule(checker.getSymbolAtLocation(program.getSourceFile(files[i])));
+        for (const [name, reply] of Object.entries(names)) {
+            const symbol = found.find((each) => each.name === name) ?? assert.fail(`${name} is not exported`);
+            const sent = Object.values(REPLIES[reply]).flatMap((list) => list.split(' ')).map((key) => key.split(':')[0]);
+            assert.deepEqual(checker.getDeclaredTypeOfSymbol(symbol).getProperties().map((field) => field.name).sort(), sent.sort(), `${name} must have the fields of "${reply}"`);
+        }
+    });
+    assert.deepEqual(Object.values(TYPES).flatMap(Object.values).sort(), Object.keys(REPLIES).sort(), 'every reply has a type');
+}
+
+// Who may read, write and do what, from the contract page and the plans of the
+// later tasks: view, manage, then each action. `sys.` needs a global permission.
+const LETTERS = { v: 'view_billing', m: 'manage_billing', r: 'record_payments', f: 'refund_payments', a: 'approve_money', c: 'configure_billing' };
+const ACCESS = {
+    issuer: 'sys.vmc sys.c',
+    account: 'vmr m hold=m release_hold=m close=m stop_autopay=m set_parent_access=m',
+    invoice: 'vmr m issue=m void=m write_off=m use_credit=m add_line=m remove_line=m add_discount=m remove_discount=m set_shipping=m credit=m rebill=m send=m '
+        + 'revoke_links=m create_link=m',
+    payment: 'vmr r return_payment=r refund=f',
+    event: 'vm -', discount: 'vm m end=m', pending_item: 'vm m remove=m', shipping_option: 'sys.vm sys.m', credit_note: 'vm -',
+    approval: 'vmra a approve=a reject=a',
+    attempt: 'vmr -', provider: 'sys.vmc sys.c set_keys=sys.c', provider_event: 'sys.vmc -',
+    tax_exemption: 'vm m approve=m reject=m', refund: 'vm -', dispute: 'vm -', payout: 'sys.vm -',
+    plan: 'sys.vm sys.m add_price=sys.m', subscription: 'vm m change=m force_change=m cancel_change=m cancel=m preview_change=m',
+    notice: 'vm -', accounting: 'sys.mc sys.c connect=sys.c disconnect=sys.c', accounting_link: 'sys.vm -',
+};
+const spelled = (code) => [...code.replace('sys.', '')].map((letter) => `${code.startsWith('sys.') ? 'sys.' : ''}${LETTERS[letter]}`).sort();
+function permitted(name, { permissions, actions }) {
+    const [view, manage, ...rest] = ACCESS[name].split(' ');
+    const shown = (perms) => perms && [...perms].sort();
+    assert.deepEqual([shown(permissions.view), shown(permissions.manage)], [spelled(view), manage === '-' ? undefined : spelled(manage)], `${name}: who may read and write`);
+    assert.deepEqual(Object.fromEntries(Object.entries(actions).map(([key, def]) => [key, shown(def.permissions)])),
+        Object.fromEntries(rest.map((part) => part.split('=')).map(([key, code]) => [key, spelled(code)])), `${name}: who may do what`);
+}
 
 const SHOWCASE = 'showcase.operator@nativemojo.com';
 const signIn = async (email) => { client.clearTokens({ silent: true }); await run(() => client.login(email, 'mojo', { remember: false })); qc.clear(); };
@@ -483,6 +588,7 @@ async function examples() {
     assert.deepEqual(Object.keys(names).sort(), Object.keys(admin).filter((name) => name.endsWith('Model')).sort(), 'every model is checked');
     for (const [model, name] of Object.entries(names)) {
         assert.equal(admin[model].endpoint, `/api/billing/${name}`);
+        permitted(name, admin[model]);
         const rows = await list(admin[model], {});
         assert(rows.length, `${name}: at least one example`);
         rows.forEach((row) => shaped(REPLIES[`${name} list`] ? `${name} list` : name, row));
@@ -501,7 +607,46 @@ async function examples() {
     const methods = await read(() => billing.useMyMethods(main.uuid));
     methods.rows.forEach((row) => shaped('my method', row));
     assert(methods.can_save && methods.rows.some((row) => row.is_default));
+    assert.equal(wire.calls.at(-1).params.refresh, undefined);
+    await read(() => billing.useMyMethods(main.uuid, { refresh: true }));
+    assert.equal(wire.calls.at(-1).params.refresh, 1, '`refresh` asks the server to read the provider again');
     shaped('my covered', (await read(() => billing.useMyCovered())).rows[0]);
+}
+
+/** Everything on screen follows a write, also one that was refused. */
+async function screen() {
+    const { InvoiceModel } = admin;
+    const [draft] = await list(InvoiceModel, { state: 'draft', total_amount: 73_000 });
+    const view = await mount(() => [InvoiceModel.useOne(draft.id).data, InvoiceModel.useList({ state: 'draft' }).data?.rows.find((row) => row.id === draft.id)]);
+    const shows = (revision, what) => wait(() => view.now.every((row) => row?.revision === revision), what);
+    await shows(draft.revision, 'the record and the list are on screen');
+    const { row } = await edit(InvoiceModel, draft, { reference: 'JOB-20' });
+    await shows(row.revision, 'both follow an edit');
+    // Someone else changes it, and this screen does not know.
+    await client.mojoCall(`${InvoiceModel.endpoint}/${draft.id}`, { method: 'POST', body: { reference: 'JOB-21', expected_revision: row.revision } });
+    assert.equal(view.now[0].revision, row.revision);
+    await refused(() => edit(InvoiceModel, row, { reference: 'JOB-22' }), 409, 'record_changed', 'an edit of what is on screen');
+    await shows(row.revision + 1, 'both show the current record after `record_changed`');
+    await view.close();
+
+    // With nothing mounted that could ask for it, the reply itself is kept.
+    qc.removeQueries({ queryKey: InvoiceModel.keys.root });
+    const { row: last } = await edit(InvoiceModel, { id: draft.id, revision: row.revision + 1 }, { reference: 'JOB-23' });
+    assert.deepEqual(qc.getQueryData(InvoiceModel.keys.one(draft.id)), last, 'the record in the reply goes into the cache');
+}
+
+/** Two people on one browser, and nobody empties the cache in between. */
+async function twoPeople() {
+    const seen = [];
+    const view = await mount(() => { seen.push([billing.useMyAccounts(), billing.useMyInvoices()].map((query) => query.data?.rows.length)); });
+    await wait(() => seen.at(-1).every((count) => count > 0), 'the first person sees their bills');
+    seen.length = 0;
+    client.clearTokens({ silent: true });
+    await run(() => client.login('groups.manager@nativemojo.com', 'mojo', { remember: false }));
+    await wait(() => seen.at(-1)?.every((count) => count === 0), 'the next person has none');
+    assert(seen.every((counts) => counts.every((count) => !count)), 'and never saw those of the first');
+    await view.close();
+    await signIn(SHOWCASE);
 }
 
 async function requestIds() {
@@ -520,6 +665,8 @@ async function requestIds() {
     wire.lose = true;
     await assert.rejects(() => send(), { message: 'Failed to fetch' });
     assert.equal(last(), kept, 'the ID survives a failure and an edit');
+    await refused(() => send({ amount: 0 }, other), 400, 'invalid_field', 'another account meanwhile');
+    assert.notEqual(last(), kept, 'which has its own ID');
     assert.equal(billing.billingErrorCode(form.now.error), null, 'a network failure has no billing reason');
     await refused(() => send({ amount: 200 }), 409, 'idempotency_conflict', 'an edited amount after a lost reply');
     await refused(() => send({ amount: 200 }), 409, 'idempotency_conflict', 'and a second click');
@@ -546,7 +693,7 @@ async function requestIds() {
     await refused(() => send({ amount: 0 }, current), 400, 'invalid_field', 'again');
     const before = last();
     await refused(() => send({ amount: 0 }, other), 400, 'invalid_field', 'for another account');
-    assert.notEqual(last(), before, 'a new ID for another account');
+    assert.notEqual(last(), before, 'another account has another ID');
     const held = last();
     await run(() => form.now.reset());
     assert.equal(form.now.error, null);
@@ -585,14 +732,22 @@ async function approvals() {
     account = await one(BillingAccountModel, account.id);
     const count = (await list(PaymentModel, { size: 100 })).length;
     const large = { amount: 600_000, method_kind: 'bank', received_on: today() };
-    const asked = await create(PaymentModel, large, account);
+    const form = await mount(() => billing.useBillingCreate(PaymentModel));
+    const click = () => run(() => form.now.mutateAsync({ values: large, account }));
+    const asked = await click();
     has(asked, { row: null, result: null }, 'only `approval` is filled');
     has(shaped('approval ref', asked.approval), { status: 'waiting', amount: 600_000 }, 'the request that waits');
     assert.equal((await list(PaymentModel, { size: 100 })).length, count, 'no payment was made');
+    has((await click()).approval, { id: asked.approval.id, status: 'waiting' }, 'a second click finds the same request');
+    assert.equal((await list(ApprovalModel, { state: 'waiting' })).length, 1, 'so nobody is asked twice');
     await refused(() => action(ApprovalModel, 'approve', { id: asked.approval.id, revision: 1 }), 403, 'own_request', 'approving your own request');
     await refused(() => action(ApprovalModel, 'reject', { id: asked.approval.id, revision: 1 }), 400, 'invalid_field', 'rejecting without a reason');
     has((await action(ApprovalModel, 'reject', { id: asked.approval.id, revision: 1 }, { reason: 'Not needed' })).row, { status: 'rejected' }, 'rejected');
     await refused(() => action(ApprovalModel, 'approve', { id: asked.approval.id, revision: 2 }), 409, 'wrong_state', 'approving a rejected request');
+    has((await click()).approval, { id: asked.approval.id, status: 'rejected' }, 'the next click learns that');
+    const { approval: anew } = await click();
+    assert(anew.id !== asked.approval.id && anew.status === 'waiting', 'and the one after it asks again');
+    await form.close();
     has(await create(PaymentModel, { ...large, amount: 499_999 }, account), { approval: null }, 'below the limit nobody is asked');
 
     // Through the stock hooks, on a record that is on screen.
@@ -632,6 +787,39 @@ async function approvals() {
     has(await post(), { id: agreedTo.result_id, amount: 600_000 }, 'and once it is approved, the payment');
     const kinds = (await list(BillingEventModel, { invoice: cut.id, sort: 'id' })).map((row) => row.kind);
     assert.deepEqual(kinds, ['invoice.created', 'approval.requested', 'approval.requested', 'invoice.updated', 'approval.failed'], 'the history of that draft');
+    // The second person decided about this draft before. That is not work on it.
+    const { approval: retried } = await action(InvoiceModel, 'issue', await one(InvoiceModel, cut.id));
+    await signIn('dns.platform@nativemojo.com');
+    has((await action(ApprovalModel, 'approve', retried)).row, { status: 'approved' }, 'whoever decided an earlier request can approve the next');
+    await signIn(SHOWCASE);
+}
+
+/** What is left of a payment after a refund, and of an invoice with tax after a credit. */
+async function books() {
+    const { PaymentModel, InvoiceModel, RefundModel, BillingAccountModel, CreditNoteModel } = admin;
+    const total = (rows, name) => rows.reduce((sum, row) => sum + row[name], 0);
+    const card = (await list(PaymentModel, { method_kind: 'card' }))[0];
+    const adds = async () => {
+        const row = await one(PaymentModel, card.id);
+        const refunds = (await list(RefundModel, { payment: card.id })).filter((refund) => refund.status !== 'failed');
+        assert(refunds.length, 'the example has a refund');
+        assert.equal(row.amount, total(row.allocations, 'amount') + row.unused_amount + total(refunds, 'amount'), 'a payment adds up');
+        return row.unused_amount;
+    };
+    const unused = await adds();
+    const { credit_amount } = await one(BillingAccountModel, card.account_id);
+    const part = (await list(InvoiceModel, { account: card.account_id, state: 'issued', size: 100 })).find((row) => row.status === 'part_paid');
+    await action(InvoiceModel, 'use_credit', part, { amount: 100 });
+    assert.equal(await adds(), unused - 100, 'the oldest payment gives the credit, and no refunded money comes back');
+    assert.equal((await one(BillingAccountModel, card.account_id)).credit_amount, credit_amount - 100);
+
+    let taxed = await one(InvoiceModel, (await list(InvoiceModel, { state: 'issued', tax_status: 'pending' }))[0].id);
+    has(taxed, { total_amount: 54_125, tax_amount: 4125 }, 'the example with tax');
+    ({ row: taxed } = await action(InvoiceModel, 'credit', taxed, { reason: 'Part', lines: [{ line: taxed.lines[0].id, amount: 20_000 }] }));
+    has(taxed, { credited_amount: 21_650, balance_amount: 32_475 }, 'a credit gives its tax back');
+    ({ row: taxed } = await action(InvoiceModel, 'credit', taxed, { reason: 'The rest' }));
+    has(taxed, { status: 'credited', credited_amount: 54_125, balance_amount: 0 }, 'and all of it can be credited');
+    assert.deepEqual((await list(CreditNoteModel, { invoice: taxed.id, sort: 'id' })).map((note) => note.total_amount), [21_650, 32_475]);
 }
 
 async function payloads() {
@@ -648,8 +836,9 @@ async function payloads() {
     await view.close();
 
     const plan = (await list(SubscriptionModel, {})).find((entry) => !entry.scheduled_change);
-    has((await action(SubscriptionModel, 'preview_change', plan, { plan: 'pro', preview: true })).result, { amount: 5000, currency: 'USD' }, 'a preview is a result');
+    has((await action(SubscriptionModel, 'preview_change', plan, { plan: 'pro' })).result, { amount: 5000, currency: 'USD' }, 'a preview is a result');
     assert.deepEqual(Object.keys(posts().at(-1).body), ['change'], 'and is sent as `change`');
+    assert.equal(posts().at(-1).body.change.preview, true, 'which the hook marks as a preview');
     assert.equal((await one(SubscriptionModel, plan.id)).revision, plan.revision, 'and changes nothing');
     has((await action(SubscriptionModel, 'change', plan, { plan: 'pro' })).row.scheduled_change, { kind: 'upgrade' }, 'the change itself is a row');
     const open = (await list(InvoiceModel, { state: 'issued' }))[0];
@@ -669,14 +858,26 @@ async function customerPays() {
     const bill = rows.find((row) => row.status === 'overdue');
     assert.equal((await read(() => billing.useMyInvoice(bill.uuid))).can_pay_online, true);
     wire.calls.length = 0;
-    const { result } = await my('pay', { uuid: bill.uuid, values: { return_url: 'https://portal.example.com/billing' } });
+    const button = await mount(() => billing.useMyBillingAction('pay'));
+    const press = () => run(() => button.now.mutateAsync({ uuid: bill.uuid, values: { return_url: 'https://portal.example.com/billing' } }));
+    wire.answer = { status: false, error: 'The payment was refused', code: 422, error_code: 'payment_refused' };
+    await refused(press, 422, 'payment_refused', 'a card that is declined');
+    const { result } = await press();
+    await button.close();
     assert.deepEqual(Object.keys(posts()[0].body).sort(), ['idempotency_key', 'return_url'], 'the request ID is at the top level');
+    assert.notEqual(keyOf(posts()[0]), keyOf(posts()[1]), 'trying again after a refused payment is a new one');
     has(shaped('my payment', result.payment), { status: 'waiting', amount: bill.balance_amount }, 'a payment that waits');
     assert.equal(result.redirect_url, 'https://portal.example.com/billing');
-    // Mounted once, the hook asks again by itself until the payment moves.
-    const ended = await read(() => billing.useMyPayment(result.payment.uuid), (query) => query.data && query.data.status !== 'waiting');
-    assert.equal(ended.status, 'pending');
-    has(await read(() => billing.useMyInvoice(bill.uuid)), { status: 'processing', can_pay_online: false }, 'the money is on its way');
+    // The page the person comes back to. Mounted once, it asks again by itself
+    // until the payment moves, and then the invoice beside it follows.
+    const back = await mount(() => ({ bill: billing.useMyInvoice(bill.uuid).data, payment: billing.useMyPayment(result.payment.uuid).data }));
+    await wait(() => back.now.payment && back.now.bill, 'both are on screen');
+    has(back.now.bill, { status: 'overdue', can_pay_online: true }, 'nothing has moved yet');
+    await wait(() => back.now.payment.status !== 'waiting', 'the payment moves');
+    assert.equal(back.now.payment.status, 'pending');
+    await wait(() => back.now.bill.status !== 'overdue', 'the invoice on screen follows the payment');
+    has(back.now.bill, { status: 'processing', can_pay_online: false }, 'the money is on its way');
+    await back.close();
     await refused(() => my('pay', { uuid: bill.uuid, values: { return_url: 'x' } }), 409, 'payment_in_progress', 'paying again meanwhile');
     const [plan] = (await read(() => billing.useMySubscriptions(account.uuid))).rows.filter((row) => row.scheduled_change);
     const { result: changed } = await my('cancel_change', { uuid: plan.uuid, revision: plan.revision });
@@ -754,7 +955,10 @@ try {
     await client.login(LIVE ? env('USER') : SHOWCASE, LIVE ? env('PASSWORD') : 'mojo', { remember: false });
     const me = (await client.mojoCall('/api/user/me')).data.id;
     if (!LIVE) {
+        await part('types', types);
         await part('examples', examples);
+        await part('screen', screen);
+        await part('two people', twoPeople);
         const accounts = await list(admin.BillingAccountModel, { size: 100 });
         const mine = (await read(() => billing.useMyAccounts())).rows;
         const row = accounts.find((account) => account.mode === 'live' && account.currency === 'USD' && account.group_id && mine.some((own) => own.uuid === account.uuid));
@@ -764,6 +968,7 @@ try {
         await part('request IDs', requestIds);
         await part('approvals', approvals);
         await part('payload actions', payloads);
+        await part('books', books);
         await part('access', access);
     }
     const group = LIVE ? Number(env('GROUP')) : mainAccount.group;

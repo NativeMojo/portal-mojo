@@ -3,12 +3,15 @@
 //  - A request ID (`idempotency_key`) belongs to what the person is doing, not
 //    to the values typed. It survives a failure, a lost reply, a 440 and edited
 //    input, so trying again can never move money twice. A new one is taken
-//    after a success, for another record, after a payment that was refused, or
-//    when the page calls `reset()` because it opened the form again.
+//    after a success, after a payment that was refused, or when the page calls
+//    `reset()` because it opened the form again.
 //  - It also survives `idempotency_conflict`. The first try worked, with other
 //    values: a new ID there would record the money a second time.
+//  - Each record has its own. Going to another record and back keeps it.
 //  - Above a set amount the server asks for a second person. That is an answer
-//    (`approval`), not an error, and nothing has moved.
+//    (`approval`), not an error, and nothing has moved. The ID stays while it
+//    waits, so a second click finds the same request. Once that was rejected,
+//    failed or expired, the next click asks again with a new one.
 import { useCallback, useRef } from 'react';
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { mojoCall, MojoError, withFreshAuth, type ModelDef } from '../client/runtime';
@@ -72,23 +75,24 @@ interface BillingWrite<Row> {
 /** The one sender. `plan` turns a call's variables into the request. */
 export function useBillingWrite<Vars, Row extends { id: number } = never>(plan: (vars: Vars) => BillingWrite<Row>) {
     const qc = useQueryClient();
-    const held = useRef<{ id: string; target: string } | null>(null);
+    /** The request ID of each target that is not finished. */
+    const held = useRef(new Map<string, string>());
     const mutation = useMutation({
         // `set_keys` sends provider keys: nothing of a finished call stays behind.
         gcTime: 0,
         mutationFn: async (vars: Vars): Promise<BillingOutcome<Row>> => {
             const { path, target, body, cacheKey } = plan(vars);
-            if (held.current?.target !== target) held.current = { id: newRequestId(), target };
-            const request = held.current;
+            const id = held.current.get(target) ?? newRequestId();
+            held.current.set(target, id);
             // A double click may finish after a newer ID was taken: drop only our own.
-            const drop = () => { if (held.current === request) held.current = null; };
+            const drop = () => { if (held.current.get(target) === id) held.current.delete(target); };
             // Built once, so the retry after a 440 sends the same ID.
-            const sent = body(request.id);
+            const sent = body(id);
             try {
                 const { data } = await withFreshAuth(() => mojoCall(path, { method: 'POST', body: sent, unscoped: true }));
                 const outcome = readReply<Row>(data, cacheKey != null);
                 if (outcome.row && cacheKey) qc.setQueryData(cacheKey(outcome.row), outcome.row);
-                drop();
+                if (outcome.approval?.status !== 'waiting') drop();
                 return outcome;
             } catch (error) {
                 // That payment ended, so trying again is a new one.
@@ -100,7 +104,7 @@ export function useBillingWrite<Vars, Row extends { id: number } = never>(plan: 
         onSettled: () => { void invalidateBilling(qc); },
     });
     const { reset: clear } = mutation;
-    const reset = useCallback(() => { held.current = null; clear(); }, [clear]);
+    const reset = useCallback(() => { held.current.clear(); clear(); }, [clear]);
     return { ...mutation, reset };
 }
 
@@ -123,7 +127,15 @@ export function useBillingAction<Row extends { id: number }, Full extends { id: 
     return useBillingWrite<{ row: Revised; values?: Record<string, unknown> }, Full>(({ row, values }) => ({
         path: `${model.endpoint}/${row.id}`,
         target: `${model.endpoint}/${row.id} ${key}`,
-        body: (requestId) => ({ [key]: { ...values, idempotency_key: requestId, expected_revision: row.revision } }),
+        body: (requestId) => ({
+            [key]: {
+                ...values,
+                // Without this it would be the change itself.
+                ...(action === 'preview_change' ? { preview: true } : {}),
+                idempotency_key: requestId,
+                expected_revision: row.revision,
+            },
+        }),
         cacheKey: def.response === 'payload' ? undefined : (full) => model.keys.one(full.id),
     }));
 }

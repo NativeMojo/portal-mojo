@@ -84,6 +84,9 @@ The answer has three fields, and one is filled:
 | `approval` | Nothing moved. A second person must approve it. It is an answer, not an error. |
 | `result` | The action does not answer with its record: `refund`, `preview_change`, `create_link`, `connect`, and every customer action |
 
+`preview_change` takes the same values as `change` and changes nothing. The hook
+marks it as a preview.
+
 An account, issuer, plan or shipping option takes no request ID. Create those
 with the model's own `useSave`. Do not use the stock `useSave` or `useAction` for
 anything else. They would be refused without a request ID, and they reject an
@@ -97,8 +100,16 @@ A request ID belongs to what the person is doing, not to the values typed.
   Trying again can then never move money twice. It also stays after
   `idempotency_conflict`: the first try worked, with other values. Close the
   form and show the current record.
-- **It is replaced** after a success, for another record, after a payment that
-  was refused, and by `reset()`. Call `reset()` when the form opens.
+- **It stays while a request waits for approval.** A second click finds the same
+  request, or the record itself once someone has approved it. If a draft was
+  changed after its `issue` was sent for approval, call `reset()` to ask again:
+  what waits is the draft as it was.
+- **Each record has its own.** One form or action can serve several records.
+  Going to another one and back keeps the ID of the first.
+- **It is replaced** after a success, after a payment that was refused, and by
+  `reset()`. Call `reset()` when the form opens. It is also replaced once the
+  answer is an `approval` whose `status` is not `waiting`: that request was
+  rejected, failed or expired, and the next click asks again.
 
 ### Errors
 
@@ -144,8 +155,10 @@ const { payment, redirect_url } = result as unknown as MyPayResult;
 ```
 
 Coming back from the provider proves nothing. `useMyPayment(uuid)` asks the server
-every three seconds until the payment is no longer `waiting`. A plan change also
-sends the `revision` it was made from.
+every three seconds until the payment is no longer `waiting`, and then reads the
+invoice and the account on the page again. After someone saved a payment method,
+`useMyMethods(account, { refresh: true })` makes the server ask the provider for it.
+A plan change also sends the `revision` it was made from.
 
 ## The mock
 
@@ -176,9 +189,9 @@ An app's own mock routes for `/api/billing/` run first, so they still win.
 
 ## Checking it
 
-`npm run verify:billing` runs one journey and compares every reply with a table
-of fields. `npm run verify:billing -- --live` runs the same journey against a
-local django-mojo:
+`npm run verify:billing` runs one journey and compares every reply, and every
+type, with a table of fields. `npm run verify:billing -- --live` runs the same
+journey against a local django-mojo:
 
 ```
 BILLING_LIVE_API=http://localhost:<port> BILLING_LIVE_USER=… BILLING_LIVE_PASSWORD=… \
