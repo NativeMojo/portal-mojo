@@ -654,8 +654,10 @@ autosave editing, permission-gated UI, live metrics dashboard.
   the bar are skipped or replaced with a documented pattern, and the skip is
   recorded.
 - **Maestro integration** (live 2026-08-05): workspace **17** (NativeMojo) ·
-  board **47** "portal-mojo" · project **45**; `.claude/maestro.json` checked
-  in; dev skill pack synced at `.claude/skills/` (maestro-task/-scope/-build/
+  board **310** "Bugs" · project **45** (its own board 47 is archived; features
+  and chores that fit no open project go to the Intake, 309, and security to
+  37); `.claude/maestro.json` checked in; dev skill pack synced at
+  `.claude/skills/` (maestro-task/-scope/-build/
   -vibe/-auto + sites-verify — slash commands from the next session). Remaining
   work is **board-backed** (one work record: PLAN keeps architecture + history;
   the board carries the queue). New work files via `/maestro-task`; builds
