@@ -755,6 +755,12 @@
       "fingerprint": "ea3cf3aa8203bf305065",
       "category": "action",
       "purpose": "Select one completed media file from the current workspace and attach a project-local snapshot after confirmation."
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling:modal.open:0",
+      "fingerprint": "ee774f61df751f24ab3b",
+      "category": "editor",
+      "purpose": "A billing form: makes or changes one record, with a guardrail before money moves"
     }
   ],
   "lifecycle": [

@@ -121,6 +121,7 @@
         "verify:admin-deployments-setup-mounted": "node scripts/verify-admin-deployments-setup-mounted.mjs",
         "verify:admin-webapp-inspection-mounted": "node scripts/verify-admin-webapp-inspection-mounted.mjs",
         "verify:admin-presentation": "node scripts/verify-admin-presentation.mjs",
+        "verify:admin-billing": "node scripts/verify-admin-billing.mjs",
         "verify:admin-assistant-pages": "node scripts/verify-admin-assistant-pages.mjs",
         "verify:maplibre": "node scripts/verify-maplibre.mjs",
         "verify:customer-assistant": "node scripts/verify-customer-assistant.mjs && node scripts/verify-customer-assistant-mounted.mjs",

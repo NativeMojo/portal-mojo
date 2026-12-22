@@ -103,7 +103,9 @@ try {
     // 7,032,312 bytes. Plans, automatic payment, emails and accounting add 36 KB to the
     // billing mock, the rest is types and docs: 7,077,240 bytes in the same files. No
     // generated or dependency payload. The same 0.55% headroom: 7.116 MB.
-    assert.ok(artifact.unpackedSize <= 7_116_000, `unpacked package exceeds 7.116 MB budget (${artifact.unpackedSize})`);
+    // The frame of those pages, the overview, the invoices and their forms add 32 files:
+    // 715 files / 7,180,841 bytes. The same 0.55% headroom: 7.22 MB.
+    assert.ok(artifact.unpackedSize <= 7_220_000, `unpacked package exceeds 7.22 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
@@ -119,7 +121,7 @@ try {
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
         'src/admin/core/index.ts', 'src/admin/registry.ts',
-        'src/billing/index.ts', 'src/admin/public/billing.ts', 'docs/billing.md',
+        'src/billing/index.ts', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md',
         'src/admin/public/identity.ts', 'src/admin/public/assistant-launcher.ts',
         'src/styles/index.css', 'src/styles/required-tokens.json', ...styleFiles,
     ]) {
@@ -205,11 +207,11 @@ try {
         "import { CustomerAssistantLauncher, type CustomerAssistantLauncherProps } from 'portal-mojo/assistant';",
         "import { CustomerAssistantLauncher as CustomerLauncher } from 'portal-mojo/assistant/launcher';",
         "import { money, useMyInvoices, type MyInvoice } from 'portal-mojo/billing';",
-        "import { InvoiceModel, type Invoice } from 'portal-mojo/admin/billing';",
+        "import { BILLING_ADMIN_SECTION, InvoiceModel, billingPortalPages, type Invoice } from 'portal-mojo/admin/billing';",
         "const owed = (invoice: Invoice | MyInvoice) => money(invoice.balance_amount, invoice.currency);",
         "const customerProps: CustomerAssistantLauncherProps = { ownerId: 7, profile: 'kiosk_customer', groupId: 1, scopeStatus: 'ready', context: { type: 'kiosk', kiosk: 123 } };",
         "const routes: AdminRoute[] = USERS_ADMIN_SECTION.routes;",
-        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal, useMyInvoices, InvoiceModel, owed].length + [MediaProjects, createMediaEditorTransport, mountProjectEditor, fixture].length);",
+        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal, useMyInvoices, InvoiceModel, owed, BILLING_ADMIN_SECTION, billingPortalPages({ basePath: '/billing' })].length + [MediaProjects, createMediaEditorTransport, mountProjectEditor, fixture].length);",
         '',
     ].join('\n'));
 

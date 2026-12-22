@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import { OPERATOR, VIEWER, at, click, list, main, money, open, rows, sent, wait } from './harness.mjs';
+
+const day = (days = 0) => { const at = new Date(Date.now() + days * 86_400_000); return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}`; };
+const card = (label) => [...main().querySelectorAll('.billing-admin-cards > *')].find((found) => found.textContent.startsWith(label));
+const shown = async (label) => { const found = await wait(() => card(label)?.querySelector('a') && card(label), `the figure "${label}"`); return [...found.querySelectorAll('a')].map((link) => link.textContent).sort(); };
+/** One sum for each currency, as text. */
+const sums = (rows, field, currency = (row) => row.currency) => {
+    const totals = {};
+    for (const row of rows) totals[currency(row)] = (totals[currency(row)] ?? 0) + row[field];
+    return Object.entries(totals).map(([code, amount]) => money(amount, code)).sort();
+};
+
+export default {
+    'every figure is the sum of the records it links to, for each currency, without test money or given credit': async () => {
+        await open('', OPERATOR);
+        const invoices = await list('invoice'), payments = await list('payment'), accounts = await list('account');
+        const issued = invoices.filter((row) => row.state === 'issued' && row.balance_amount > 0), owed = issued.filter((row) => row.mode === 'live');
+        const late = owed.filter((row) => row.due_on < day());
+        assert(new Set(owed.map((row) => row.currency)).size > 1 && issued.length > owed.length, 'the examples have two currencies and test bills');
+        const recent = payments.filter((row) => row.state === 'cleared' && row.received_on >= day(-30)), live = (row) => accounts.find((account) => account.id === row.account.id).mode === 'live';
+        const received = recent.filter((row) => row.method_kind !== 'goodwill' && live(row));
+        assert(recent.some((row) => row.method_kind === 'goodwill') && recent.some((row) => !live(row)), 'the examples have given credit and test payments');
+        assert.deepEqual(await shown('Owed'), sums(owed, 'balance_amount'));
+        assert.deepEqual(await shown('Overdue'), sums(late, 'balance_amount'));
+        assert.deepEqual(await shown('Received in 30 days'), sums(received, 'amount'));
+        assert.deepEqual(await shown('Overdue bills'), [String(late.length)]);
+        assert.deepEqual(await shown('Drafts'), [String(invoices.filter((row) => row.mode === 'live' && row.state === 'draft').length)]);
+        assert.deepEqual([await shown('Approvals waiting'), await shown('Payments that need a person'), await shown('Webhooks that need a person')], [['1'], ['1'], ['1']]);
+
+        const usd = owed.filter((row) => row.currency === 'USD');
+        await click(card('Owed').querySelector('a[href*="currency=USD"]'));
+        assert(at().startsWith('/billing/invoices?'));
+        await wait(() => rows().length === Math.min(10, usd.length) && main().textContent.includes(`of ${usd.length}`), 'the figure opens the list of exactly these bills');
+    },
+    'each figure is asked for once': async () => {
+        await open('', VIEWER);
+        await shown('Owed');
+        await shown('Webhooks that need a person');
+        const asked = sent('GET', /./).map((call) => JSON.stringify([call.path, call.params]));
+        assert.equal(new Set(asked).size, asked.length, 'no request is repeated');
+    },
+};
