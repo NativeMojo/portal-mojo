@@ -1,29 +1,107 @@
 import { money } from '../../billing';
-import type { GroupContextValue } from '../../client/runtime';
-import { DetailView, FlatRow } from '../../ui';
-import { BillingAccountModel } from './models';
-import { RecordPending, TEST_CHIP } from './parts';
-import { openBilling } from './scope';
+import { useCan, type GroupContextValue } from '../../client/runtime';
+import { DetailView, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
+import { openAccountEdit } from './AccountForms';
+import { methodText } from './AttemptDetail';
+import { DiscountList } from './Discounts';
+import { useCount, useSum } from './figures';
+import { History } from './History';
+import { openInvoice } from './InvoiceDetail';
+import { openInvoiceForm } from './InvoiceForm';
+import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel } from './models';
+import { openPaymentForm } from './PaymentForms';
+import { AttemptList, PaymentList } from './PaymentLists';
+import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText } from './parts';
+import { openBilling, useBillingScope } from './scope';
+import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
+import { WaitingCharges, billWaiting } from './WaitingCharges';
 
 export const openAccount = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <AccountDetail id={id} close={() => close(null)} />);
 
 function AccountDetail({ id, close }: { id: number; close: () => void }) {
+    const { context, ready } = useBillingScope();
     const { data: row, error } = BillingAccountModel.useOne(id);
     if (!row) return <RecordPending error={error} close={close} />;
+    // The full record holds whose it is without the `_id` that the forms read.
+    const account: BillingAccountRef = { ...row, issuer_id: row.issuer.id, group_id: row.group, user_id: row.user };
+    const { manage } = BillingAccountModel.permissions, record = PaymentModel.permissions.manage;
+    const newInvoice = async () => {
+        const draft = await openInvoiceForm(context, { account });
+        if (draft) void openInvoice(context, draft.id);
+    };
     return (
         <DetailView
             title={row.name} subtitle={row.email} icon="bi-person-vcard" onClose={close} chips={row.mode === 'test' ? [TEST_CHIP] : []}
-            sections={[{
-                key: 'account', label: 'Account', icon: 'bi-person-vcard',
-                render: () => (
-                    <div className="detail-section">
-                        <FlatRow label="Billed by">{row.issuer.legal_name}</FlatRow>
-                        <FlatRow label="Currency">{row.currency}</FlatRow>
-                        <FlatRow label="Credit">{money(row.credit_amount, row.currency)}</FlatRow>
-                    </div>
-                ),
-            }]}
+            contextMenu={[
+                { label: 'New invoice', icon: 'bi-receipt', permissions: manage, when: () => ready, onSelect: () => void newInvoice() },
+                { label: 'Record a payment', icon: 'bi-cash-coin', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account }) },
+                { label: 'Give credit', icon: 'bi-gift', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account, goodwill: true }) },
+                { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openAccountEdit(context, row) },
+            ]}
+            sections={[
+                { key: 'account', label: 'Account', icon: 'bi-person-vcard', render: () => <Facts row={row} account={account} /> },
+                { key: 'invoices', label: 'Invoices', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Invoices account={id} /> },
+                { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <><PaymentList account={id} /><AttemptList account={id} /></> },
+                { key: 'discounts', label: 'Discounts', icon: 'bi-tags', permissions: DiscountModel.permissions.view, render: () => <DiscountList account={account} /> },
+                { key: 'charges', label: 'Waiting charges', icon: 'bi-hourglass-split', permissions: PendingItemModel.permissions.view, render: () => <><BillNow account={account} /><WaitingCharges account={account} /></> },
+                { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ account: id }} /> },
+            ]}
+        />
+    );
+}
+
+function Facts({ row, account }: { row: BillingAccount; account: BillingAccountRef }) {
+    const scope = useBillingScope();
+    const owed = useSum('/api/billing/invoice', 'balance_amount', scope.params({ account: row.id, state: 'issued' }));
+    const amount = owed.isPending ? '…' : owed.isError ? 'Could not be read' : money(owed.data ?? 0, row.currency);
+    return (
+        <div className="detail-section">
+            <BillNow account={account} />
+            <Fact label="Owes">{amount}</Fact>
+            <Fact label="Credit">{money(row.credit_amount, row.currency)}</Fact>
+            <Fact label="Billed by">{row.issuer.legal_name}</Fact>
+            <Fact label="Currency">{row.currency}</Fact>
+            <Fact label="Days to pay">{row.terms_days == null ? 'What the company normally gives' : String(row.terms_days)}</Fact>
+            <Fact label="Order number">{row.po_number}</Fact>
+            {row.default_payment_method !== undefined && <Fact label="Pays with">{row.default_payment_method ? methodText(row.default_payment_method) : 'No saved card or bank account'}</Fact>}
+            <Fact label="More emails">{row.extra_emails.join('\n')}</Fact>
+            <Fact label="Billing address">{addressText(row.billing_address)}</Fact>
+            <Fact label="Shipping address">{addressText(row.shipping_address)}</Fact>
+            <Fact label="Notes">{row.internal_notes}</Fact>
+            <Fact label="Created">{fmt.datetime(row.created)}</Fact>
+        </div>
+    );
+}
+
+/** Without a plan, nothing else bills these charges. */
+function BillNow({ account }: { account: BillingAccountRef }) {
+    const scope = useBillingScope(), sees = useCan(PendingItemModel.permissions.view!).can, canBill = useCan(InvoiceModel.permissions.manage!).can && scope.ready;
+    const count = useCount('/api/billing/pending_item', sees ? scope.params({ account: account.id, is_active: true, line__isnull: true }) : null).data;
+    if (!count) return null;
+    return (
+        <StatusPanel
+            tone="info" state="Waiting" headline={count === 1 ? '1 charge is on no bill yet' : `${count} charges are on no bill yet`} meta="They wait for a bill that includes them."
+            actions={canBill && <button type="button" className="btn btn-primary" onClick={() => void billWaiting(scope.context, account)}>Bill now</button>}
+        />
+    );
+}
+
+const invoices: Column<InvoiceRow>[] = [
+    { key: 'number', label: 'Number', sortable: true, hideable: false, render: (row) => row.number ?? 'Draft' },
+    { key: 'status', label: 'Status', render: (row) => <StatusBadge of="invoice" status={row.status} /> },
+    { key: 'total_amount', label: 'Total', sortable: true, align: 'end', render: (row) => money(row.total_amount, row.currency) },
+    // A draft has a balance too, but nobody owes it yet.
+    { key: 'balance_amount', label: 'Owed', sortable: true, align: 'end', render: (row) => row.state === 'issued' ? money(row.balance_amount, row.currency) : '—' },
+    { key: 'due_on', label: 'Due', sortable: true, render: (row) => fmt.date(row.due_on) },
+];
+
+function Invoices({ account }: { account: number }) {
+    const scope = useBillingScope();
+    return (
+        <ModelTable
+            model={InvoiceModel} title="Invoices" embedded paramsMode="local" columns={invoices} fixedParams={scope.params({ account })} defaultSort="-created"
+            searchPlaceholder="Search number, order number or reference" onRowClick={(row) => void openInvoice(scope.context, row.id)}
         />
     );
 }

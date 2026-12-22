@@ -90,6 +90,7 @@ export default {
         await click('Approve');
         await said('Someone who was not part of this must approve it');
         assert.equal((await now(approval)).status, 'waiting');
+        await write('approval', approval, 'reject', { reason: 'Checked' });
     },
     'someone who may only approve sees all that the request holds, and opens nothing else': async () => {
         await open('/approvals', SUPERUSER);
@@ -112,6 +113,8 @@ export default {
         const approval = await asked(SUPERUSER);
         await show(approval, VIEWER);
         assert.equal(buttons('Approve').length + buttons('Reject').length, 0);
+        await open('/approvals', OPERATOR);
+        await write('approval', approval, 'reject', { reason: 'Checked' });
     },
     'a request that somebody else decided first is not decided again': async () => {
         const approval = await asked(SUPERUSER);

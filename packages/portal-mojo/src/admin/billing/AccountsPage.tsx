@@ -1,6 +1,42 @@
-import { BillingPage } from './parts';
+import { money } from '../../billing';
+import { ModelTable, fmt, type Column, type FilterDef, type Preset } from '../../ui';
+import { openAccount } from './AccountDetail';
+import { openNewAccount, useAccountPayers } from './AccountForms';
+import { BillingAccountModel } from './models';
+import { TestBadge } from './parts';
+import { useBillingScope } from './scope';
+import type { BillingAccountRow } from './types';
 
-// A stub: the page list already has it (#14842).
+const columns: Column<BillingAccountRow>[] = [
+    { key: 'name', label: 'Name', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{row.name} <TestBadge mode={row.mode} /></span> },
+    { key: 'email', label: 'Email', render: (row) => row.email || '—' },
+    { key: 'currency', label: 'Currency', sortable: true },
+    { key: 'credit_amount', label: 'Credit', sortable: true, align: 'end', render: (row) => row.credit_amount ? money(row.credit_amount, row.currency) : '—' },
+    { key: 'po_number', label: 'Order number', render: (row) => row.po_number || '—' },
+    { key: 'terms_days', label: 'Days to pay', align: 'end', render: (row) => row.terms_days ?? '—' },
+    { key: 'created', label: 'Created', sortable: true, render: (row) => fmt.date(row.created) },
+];
+const filters: FilterDef[] = [
+    { key: 'mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] },
+    { key: 'created', label: 'Created', type: 'daterange' },
+];
+const presets: Preset[] = [
+    { key: 'all', label: 'All', params: {} },
+    { key: 'credit', label: 'With credit', params: { credit_amount__gt: '0' } },
+    { key: 'test', label: 'Test', params: { mode: 'test' } },
+];
+
 export function AccountsPage() {
-    return <BillingPage title="Accounts" />;
+    const scope = useBillingScope(), { canCreate } = useAccountPayers();
+    const add = async () => {
+        const account = await openNewAccount(scope.context);
+        if (account) void openAccount(scope.context, account.id);
+    };
+    return (
+        <ModelTable
+            model={BillingAccountModel} eyebrow="Billing" title="Accounts" columns={columns} filters={filters} presets={presets} fixedParams={scope.params()}
+            defaultSort="name" searchPlaceholder="Search name, email or order number" columnChooser onRowClick={(row) => void openAccount(scope.context, row.id)}
+            addLabel={canCreate ? 'New account' : undefined} onAdd={canCreate ? () => void add() : undefined}
+        />
+    );
 }
