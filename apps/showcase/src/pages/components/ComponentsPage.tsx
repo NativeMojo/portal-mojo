@@ -110,6 +110,7 @@ const AdminMediaRenderingDemo = lazyDemo(() => import('./demos-admin-media-rende
 const AdminEdgeDemo = lazyDemo(() => import('./demos-admin-edge'), 'AdminEdgeDemo');
 const AdminShortlinksDemo = lazyDemo(() => import('./demos-admin-shortlinks'), 'AdminShortlinksDemo');
 const AdminMessagingDemo = lazyDemo(() => import('./demos-admin-messaging'), 'AdminMessagingDemo');
+const AdminBillingDemo = lazyDemo(() => import('./demos-admin-billing'), 'AdminBillingDemo');
 const AdminPhoneHubDemo = lazyDemo(() => import('./demos-admin-phonehub'), 'AdminPhoneHubDemo');
 const AdminPushDemo = lazyDemo(() => import('./demos-admin-push'), 'AdminPushDemo');
 const AdminAssistantDemo = lazyDemo(() => import('./demos-admin-assistant'), 'AdminAssistantDemo');
@@ -481,6 +482,11 @@ const GROUPS: DemoGroup[] = [
                 render: () => <AdminMessagingDemo />,
             },
             {
+                key: 'admin-billing', title: 'Billing', icon: 'bi-receipt',
+                blurb: 'Invoices, payments, approvals, discounts, shipping and setup for staff, for the whole company or inside the portal of one business.',
+                render: () => <AdminBillingDemo />,
+            },
+            {
                 key: 'admin-phonehub', title: 'Phone Hub', icon: 'bi-phone',
                 blurb: 'Global phone lookup, sanitized SMS audit history, and write-only Twilio, AWS, and Mojo provider configuration with exact operation gates.',
                 render: () => <AdminPhoneHubDemo />,
@@ -643,7 +649,7 @@ const groupOf = (key: string): string | undefined =>
 export function ComponentsPage() {
     const [sp, setSp] = useSearchParams();
     const { pathname } = useLocation(); const navigate = useNavigate();
-    const linkedDemo = pathname.startsWith('/dns/') ? 'admin-domains' : pathname.startsWith('/edge/') ? 'admin-edge' : pathname.startsWith('/jobs/') ? 'admin-jobs' : null;
+    const linkedDemo = pathname.startsWith('/dns/') ? 'admin-domains' : pathname.startsWith('/edge/') ? 'admin-edge' : pathname.startsWith('/jobs/') ? 'admin-jobs' : pathname.startsWith('/billing') ? 'admin-billing' : null;
     const activeKey = sp.get('demo') ?? linkedDemo ?? SECTIONS[0]!.key;
     const active = SECTIONS.find((s) => s.key === activeKey) ?? SECTIONS[0]!;
     const [remountNonce, setRemountNonce] = useState(0);
@@ -675,7 +681,8 @@ export function ComponentsPage() {
         });
 
     const pick = (key: string) => {
-        const next = new URLSearchParams(sp);
+        // The filters of a page on its own route are not for the next demo.
+        const next = new URLSearchParams(linkedDemo ? '' : sp);
         setMobileNavigationOpen(false);
         next.set('demo', key);
         if (linkedDemo) navigate(`/?${next}`, { replace: true });
@@ -719,7 +726,7 @@ export function ComponentsPage() {
                 </div>
             </nav>
             <div className="cmp-body">
-                {!new Set(['admin-geolocation', 'admin-operational-fleet', 'admin-maintenance', 'admin-deployments', 'admin-domains', 'admin-edge']).has(active.key) && <div className="panel panel-pad cmp-intro">
+                {!new Set(['admin-geolocation', 'admin-operational-fleet', 'admin-maintenance', 'admin-deployments', 'admin-domains', 'admin-edge', 'admin-billing']).has(active.key) && <div className="panel panel-pad cmp-intro">
                     <div className="eyebrow">Playground</div>
                     <h1 className="panel-title">{active.title}</h1>
                     <p className="dim cmp-blurb">{active.blurb}</p>
