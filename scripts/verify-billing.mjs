@@ -377,6 +377,7 @@ async function journey(group, me) {
     }
 
     if (landed(14830)) await pricing(account, slug);
+    if (landed(14831)) await online(issuer.id, slug, me);
     await edit(IssuerModel, await one(IssuerModel, issuer.id), { is_active: false });
 }
 
@@ -463,6 +464,69 @@ async function pricing(account, slug) {
     const { row: gift } = await create(PaymentModel, { amount: 700, method_kind: 'goodwill', received_on: today(), reason: 'Sorry' }, await one(BillingAccountModel, account.id));
     await action(PaymentModel, 'return_payment', gift, { reason: 'By mistake' });
     assert.deepEqual((await list(BillingEventModel, { payment: gift.id, sort: 'id' })).map((event) => event.kind), ['credit.granted', 'credit.taken_back'], 'the history of goodwill');
+}
+
+/** #14831: an issuer's provider, and a customer who starts to pay. Nobody finishes the provider's page here. */
+async function online(issuer, slug, me) {
+    const { IssuerModel, BillingAccountModel, InvoiceModel, BillingProviderModel, PaymentAttemptModel, BillingEventModel } = admin;
+    const account = await save(BillingAccountModel, { issuer: slug, name: 'Verify Online', user: me, mode: 'test' });
+    let { row: bill } = await create(InvoiceModel, { account: account.id, lines: [{ description: 'Service', quantity: 1, unit_amount: 4200 }] });
+    ({ row: bill } = await action(InvoiceModel, 'issue', bill));
+    const fresh = async (hook) => { qc.clear(); return read(hook); };
+    const button = async () => (await fresh(() => billing.useMyInvoice(bill.uuid))).can_pay_online;
+    assert.equal(await button(), false, 'nobody takes payments yet');
+
+    const wanted = { issuer: slug, kind: 'fake', mode: 'test' };
+    let provider = shaped('provider', await save(BillingProviderModel, wanted));
+    await refused(() => save(BillingProviderModel, wanted), 409, 'already_exists', 'a second provider for the same money');
+    const hex = (size) => Buffer.from(crypto.getRandomValues(new Uint8Array(size))).toString('hex');
+    const webhook_secret = hex(24);
+    ({ row: provider } = await action(BillingProviderModel, 'set_keys', provider, { api_key: `fk_test_${hex(12)}_${hex(24)}`, webhook_secret }));
+    has(provider, { has_keys: true, is_active: true }, 'its keys are set');
+    shaped('provider list', (await list(BillingProviderModel, { issuer }))[0]);
+    assert.equal(await button(), false, 'there is no address to come back to');
+    await edit(IssuerModel, await one(IssuerModel, issuer), { return_origins: ['https://portal.example.com'] });
+    assert.equal(await button(), true, 'now the customer can pay');
+
+    const return_url = 'https://portal.example.com/billing';
+    const pay = async (values) => (await my('pay', { uuid: bill.uuid, values: { return_url, ...values } })).result;
+    const status = async (payment) => shaped('my payment', await fresh(() => billing.useMyPayment(payment.uuid))).status;
+    await refused(() => pay({ amount: 4201 }), 422, 'over_limit', 'paying more than is owed');
+    const first = await pay();
+    has(shaped('my payment', first.payment), { status: 'waiting', amount: 4200, currency: 'USD' }, 'a payment that waits');
+    assert.match(first.redirect_url, /^https:/, 'and the page to pay on');
+    const second = await pay({ amount: 4000 });
+    assert.deepEqual([await status(first.payment), await status(second.payment)], ['canceled', 'waiting'], 'a new try closes the page before it');
+    const attempts = await list(PaymentAttemptModel, { invoice: bill.id, sort: 'id' });
+    assert.deepEqual(attempts.map((row) => shaped('attempt list', row).status), ['canceled', 'action_required'], 'what staff see');
+    has(shaped('attempt', await one(PaymentAttemptModel, attempts[1].id)), { amount: 4000, payment_method: null }, 'one attempt');
+
+    has(await fresh(() => billing.useMyMethods(account.uuid)), { rows: [], can_save: true }, 'no saved method yet');
+    assert.match((await my('save_method', { values: { account: account.uuid, return_url } })).result.redirect_url, /^https:/, 'the page to save one');
+
+    ({ row: bill } = await action(InvoiceModel, 'void', await one(InvoiceModel, bill.id), { reason: 'Not needed' }));
+    has(bill, { status: 'void', pending_amount: 0 }, 'staff can void it while the page is open');
+    assert.equal(await status(second.payment), 'canceled', 'which closes the page');
+    const kinds = (await list(BillingEventModel, { invoice: bill.id, sort: 'id' })).map((row) => row.kind);
+    assert.deepEqual(kinds, ['invoice.created', 'invoice.issued', 'payment.started', 'payment.started', 'invoice.voided'], 'the history of that invoice');
+    if (!LIVE) return;      // the mock takes any address, so that it works on every dev server
+    await refused(() => my('save_method', { values: { account: account.uuid, return_url: 'https://elsewhere.example.com/' } }), 400, 'invalid_field', 'another address to come back to');
+    await webhook(provider, webhook_secret, attempts[1].provider_ref);
+}
+
+/** Only a server receives webhooks. The fake provider signs `<time>.<body>`. */
+async function webhook(provider, secret, object_ref) {
+    const { createHmac } = await import('node:crypto');
+    const body = JSON.stringify({ id: `fevt_${Date.now()}`, type: 'payment.changed', object_kind: 'payment', object_ref, account: provider.account_ref, mode: 'test' });
+    const at = Math.floor(Date.now() / 1000);
+    const send = async (key) => (await fetch(new URL(provider.webhook_path, env('API')), {
+        method: 'POST', body, headers: { 'Content-Type': 'application/json', 'X-Fake-Signature': `t=${at},v1=${createHmac('sha256', key).update(`${at}.${body}`).digest('hex')}` },
+    })).status;
+    assert.equal(await send('wrong'), 400, 'a wrong signature is refused');
+    assert.equal(await send(secret), 200, 'a signed webhook is accepted');
+    const [event] = await list(admin.ProviderEventModel, { provider: provider.id });
+    has(shaped('provider_event list', event), { kind: 'payment.changed', object_ref }, 'and is on record');
+    shaped('provider_event', await one(admin.ProviderEventModel, event.id));
 }
 
 // ── What only the mock can show ───────────────────────────────────────

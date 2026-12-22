@@ -1168,7 +1168,11 @@ const STAFF: Record<string, Kind> = {
     },
     provider: {
         global: true, view: `${VIEW} configure_billing`, save: 'configure_billing', search: 'kind account_ref', edits: 'is_active',
-        create: (body) => add('provider', { issuer: issuerFor(body.issuer).id, kind: text(body.kind, 'kind'), mode: body.mode ?? 'live' }),
+        create: (body) => {
+            const issuer = issuerFor(body.issuer).id, mode = body.mode ?? 'live';
+            if (where('provider', 'issuer', issuer).some((row) => row.mode === mode && row.is_active)) refuse('already_exists', 'This issuer already has an active provider for this mode');
+            return add('provider', { issuer, kind: text(body.kind, 'kind'), mode });
+        },
         actions: {
             // The keys themselves are not kept.
             set_keys: step('provider.set_keys', 'api_key webhook_secret', (row) => ({ has_keys: true, account_ref: row.account_ref || `acct_${hex()}` }), 'configure_billing'),
