@@ -52,6 +52,7 @@
 @import "./components/admin-phonehub.css" layer(portal-mojo);
 @import "./components/admin-push.css" layer(portal-mojo);
 @import "./components/admin-signin.css" layer(portal-mojo);
+@import "./components/admin-billing.css" layer(portal-mojo);
 @import "./components/multiselect-dropdown.css" layer(portal-mojo);
 @import "./components/datepicker.css" layer(portal-mojo);
 @import "./components/formview.css" layer(portal-mojo);

@@ -12300,12 +12300,13 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         // demoable: user 1 (Ian, unprivileged) is GROUP ADMIN of odd-id
         // groups and a bare member of even ones — picking an odd group
         // lights up member-admin-gated UI; users-category holders manage
-        // their groups; superusers are group admins everywhere.
+        // their groups; superusers are group admins everywhere. Anyone else
+        // has what their stored membership says.
         const permissions =
             user.is_superuser ? { admin: 1 }
             : user.permissions['users'] ? { manage_group: true, view_members: true }
-            : user.id === 1 && groupId % 2 === 1 ? { admin: true }
-            : {};
+            : user.id === 1 ? (groupId % 2 === 1 ? { admin: true } : {})
+            : { ...db.members.find((row) => row.group === groupId && row.user === user.id && row.is_active)?.permissions };
         return {
             status: true,
             data: {

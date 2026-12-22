@@ -1,0 +1,68 @@
+// The lines of a new bill as a person types them: what, how many, at what price.
+import { useRef } from 'react';
+import { AmountInput } from '../../billing';
+
+export interface LineDraft {
+    key: number;
+    description: string;
+    /** As typed. */
+    quantity: string;
+    unit_amount: number | null;
+    /** What is wrong with the typed price. */
+    error: string | null;
+}
+
+let next = 0;
+export const newLine = (): LineDraft => ({ key: ++next, description: '', quantity: '1', unit_amount: null, error: null });
+
+/** Above zero with at most four decimals, or null. */
+export const readQuantity = (text: string): number | null =>
+    /^(\d+(\.\d{0,4})?|\.\d{1,4})$/.test(text.trim()) && Number(text) > 0 ? Number(text) : null;
+
+const untouched = (line: LineDraft) => !line.description.trim() && line.unit_amount == null && !line.error;
+const incomplete = (line: LineDraft) => !line.description.trim() || line.unit_amount == null || readQuantity(line.quantity) == null;
+
+/** The lines as the server takes them, or null while one is not finished. Rows nobody typed in are left out. */
+export function linesBody(lines: LineDraft[]): { description: string; quantity: number; unit_amount: number }[] | null {
+    const typed = lines.filter((line) => !untouched(line));
+    if (typed.some(incomplete)) return null;
+    return typed.map((line) => ({ description: line.description.trim(), quantity: readQuantity(line.quantity)!, unit_amount: line.unit_amount! }));
+}
+
+export function LineEditor({ lines, currency, onChange, fixed }: {
+    lines: LineDraft[];
+    currency: string;
+    onChange: (lines: LineDraft[]) => void;
+    /** Exactly these rows: no adding or removing. */
+    fixed?: boolean;
+}) {
+    const box = useRef<HTMLDivElement>(null);
+    const change = (key: number, patch: Partial<LineDraft>) => onChange(lines.map((line) => line.key === key ? { ...line, ...patch } : line));
+    const add = () => {
+        onChange([...lines, newLine()]);
+        // The new row is there after this click is done.
+        setTimeout(() => box.current?.querySelector<HTMLInputElement>('.billing-admin-line:last-of-type input')?.focus());
+    };
+    return (
+        <div className="billing-admin-lines" ref={box}>
+            <div className="billing-admin-line billing-admin-line-head" aria-hidden="true"><span>Description</span><span>Quantity</span><span>Price ({currency})</span></div>
+            {lines.map((line, index) => (
+                <div className="billing-admin-line" key={line.key} role="group" aria-label={`Line ${index + 1}`}>
+                    <input className="input" aria-label="Description" placeholder="What it is for" maxLength={500} value={line.description} onChange={(event) => change(line.key, { description: event.target.value })} />
+                    <input
+                        className={`input ${readQuantity(line.quantity) == null ? 'input-invalid' : ''}`} aria-label="Quantity" inputMode="decimal" autoComplete="off"
+                        aria-invalid={readQuantity(line.quantity) == null || undefined} title="Above zero, with at most 4 decimals"
+                        value={line.quantity} onChange={(event) => change(line.key, { quantity: event.target.value })}
+                    />
+                    <div><AmountInput aria-label={`Price in ${currency}`} currency={currency} value={line.unit_amount} onChange={(unit_amount, error) => change(line.key, { unit_amount, error })} /></div>
+                    {!fixed && (
+                        <button type="button" className="btn-icon" aria-label={`Remove line ${index + 1}`} title="Remove" onClick={() => onChange(lines.length > 1 ? lines.filter((found) => found !== line) : [newLine()])}>
+                            <i className="bi bi-x-lg" aria-hidden="true" />
+                        </button>
+                    )}
+                </div>
+            ))}
+            {!fixed && <button type="button" className="btn btn-compact" onClick={add}><i className="bi bi-plus-lg" aria-hidden="true" /> Add line</button>}
+        </div>
+    );
+}
