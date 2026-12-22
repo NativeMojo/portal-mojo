@@ -105,7 +105,10 @@ try {
     // generated or dependency payload. The same 0.55% headroom: 7.116 MB.
     // The frame of those pages, the overview, the invoices and their forms add 32 files:
     // 715 files / 7,180,841 bytes. The same 0.55% headroom: 7.22 MB.
-    assert.ok(artifact.unpackedSize <= 7_220_000, `unpacked package exceeds 7.22 MB budget (${artifact.unpackedSize})`);
+    // The accounts, payments, approvals, prices, setup and follow-up of those pages
+    // and their docs add 13 files: 728 files / 7,299,976 bytes (npm pack --dry-run).
+    // No generated or dependency payload. The same 0.55% headroom: 7.34 MB.
+    assert.ok(artifact.unpackedSize <= 7_340_000, `unpacked package exceeds 7.34 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
@@ -121,7 +124,7 @@ try {
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
         'src/admin/core/index.ts', 'src/admin/registry.ts',
-        'src/billing/index.ts', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md',
+        'src/billing/index.ts', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md', 'docs/admin-billing.md',
         'src/admin/public/identity.ts', 'src/admin/public/assistant-launcher.ts',
         'src/styles/index.css', 'src/styles/required-tokens.json', ...styleFiles,
     ]) {
