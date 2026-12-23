@@ -57,6 +57,7 @@ const AccessDemo = lazyDemo(() => import('./demos-display'), 'AccessDemo');
 const PopoverDemo = lazyDemo(() => import('./demos-popover'), 'PopoverDemo');
 const UserMenuDemo = lazyDemo(() => import('./demos-user-menu'), 'UserMenuDemo');
 const AccountDemo = lazyDemo(() => import('./demos-account'), 'AccountDemo');
+const BillingDemo = lazyDemo(() => import('./demos-billing'), 'BillingDemo');
 const TagInputDemo = lazyDemo(() => import('./demos-taginput'), 'TagInputDemo');
 const DrawerDemo = lazyDemo(() => import('./demos-drawer'), 'DrawerDemo');
 const CustomerAssistantDemo = lazyDemo(() => import('./demos-customer-assistant'), 'CustomerAssistantDemo');
@@ -451,6 +452,11 @@ const GROUPS: DemoGroup[] = [
                 blurb: 'The self-service My account modal (portal-mojo/account): Profile, Passkeys, Security, Sessions, Notifications, API keys on one rail — with CamActive notification kinds and an armed 440 step-up.',
                 render: () => <AccountDemo />,
             },
+            {
+                key: 'billing', title: 'Billing pages', icon: 'bi-wallet2',
+                blurb: 'BillingPages (portal-mojo/billing): what a customer owes, bills and receipts, paying and coming back, saved methods with automatic payment, and plans. On its own routes under /my-billing.',
+                render: () => <BillingDemo />,
+            },
         ],
     },
     {
@@ -649,7 +655,7 @@ const groupOf = (key: string): string | undefined =>
 export function ComponentsPage() {
     const [sp, setSp] = useSearchParams();
     const { pathname } = useLocation(); const navigate = useNavigate();
-    const linkedDemo = pathname.startsWith('/dns/') ? 'admin-domains' : pathname.startsWith('/edge/') ? 'admin-edge' : pathname.startsWith('/jobs/') ? 'admin-jobs' : pathname.startsWith('/billing') ? 'admin-billing' : null;
+    const linkedDemo = pathname.startsWith('/dns/') ? 'admin-domains' : pathname.startsWith('/edge/') ? 'admin-edge' : pathname.startsWith('/jobs/') ? 'admin-jobs' : pathname.startsWith('/billing') ? 'admin-billing' : pathname.startsWith('/my-billing') ? 'billing' : null;
     const activeKey = sp.get('demo') ?? linkedDemo ?? SECTIONS[0]!.key;
     const active = SECTIONS.find((s) => s.key === activeKey) ?? SECTIONS[0]!;
     const [remountNonce, setRemountNonce] = useState(0);
@@ -726,7 +732,7 @@ export function ComponentsPage() {
                 </div>
             </nav>
             <div className="cmp-body">
-                {!new Set(['admin-geolocation', 'admin-operational-fleet', 'admin-maintenance', 'admin-deployments', 'admin-domains', 'admin-edge', 'admin-billing']).has(active.key) && <div className="panel panel-pad cmp-intro">
+                {!new Set(['admin-geolocation', 'admin-operational-fleet', 'admin-maintenance', 'admin-deployments', 'admin-domains', 'admin-edge', 'admin-billing', 'billing']).has(active.key) && <div className="panel panel-pad cmp-intro">
                     <div className="eyebrow">Playground</div>
                     <h1 className="panel-title">{active.title}</h1>
                     <p className="dim cmp-blurb">{active.blurb}</p>
