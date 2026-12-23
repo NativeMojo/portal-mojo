@@ -11474,6 +11474,3732 @@
       "categories": [
         "record"
       ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling:modal.open:0",
+      "file": "packages/portal-mojo/src/admin/billing/scope.tsx",
+      "owner": "openBilling",
+      "launcher": "modal.open",
+      "body": [],
+      "category": "editor",
+      "parent": "openBilling",
+      "target": null,
+      "fingerprint": "ee774f61df751f24ab3b",
+      "categories": [
+        "editor"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling:modal.detail:0",
+      "file": "packages/portal-mojo/src/admin/billing/scope.tsx",
+      "owner": "openBilling",
+      "launcher": "modal.detail",
+      "body": [],
+      "category": "record",
+      "parent": "openBilling",
+      "target": null,
+      "fingerprint": "9ed7c5700f24ea1bbb3f",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/WriteForm.tsx",
+      "owner": "openBillingForm",
+      "launcher": "openBilling",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "openBillingForm",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "3a8927f5df44fa297eed",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/editing.tsx",
+      "owner": "openSwitch",
+      "launcher": "openBillingForm",
+      "body": [
+        "SwitchForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSwitch",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "09539e2e1ed0af9c8138",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openNewAccount:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountForms.tsx",
+      "owner": "openNewAccount",
+      "launcher": "openBillingForm",
+      "body": [
+        "NewAccount"
+      ],
+      "category": "nested-flow",
+      "parent": "openNewAccount",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "62aca17461ce0eb06a90",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openAccountEdit:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountForms.tsx",
+      "owner": "openAccountEdit",
+      "launcher": "openBillingForm",
+      "body": [
+        "EditAccount"
+      ],
+      "category": "nested-flow",
+      "parent": "openAccountEdit",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "d211bb36f482c44899fa",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openConfirmTaxNumber:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountForms.tsx",
+      "owner": "openConfirmTaxNumber",
+      "launcher": "openBillingForm",
+      "body": [
+        "ConfirmTaxNumber"
+      ],
+      "category": "nested-flow",
+      "parent": "openConfirmTaxNumber",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "07c768611427dceb7c07",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openStopAutopay:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountForms.tsx",
+      "owner": "openStopAutopay",
+      "launcher": "openBillingForm",
+      "body": [
+        "StopAutopay"
+      ],
+      "category": "nested-flow",
+      "parent": "openStopAutopay",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "8cc2756557d3ba3a5bc7",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceForm.tsx:openInvoiceForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceForm.tsx",
+      "owner": "openInvoiceForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "InvoiceForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openInvoiceForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "f2b837063d27a6e73653",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openIssue:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openIssue",
+      "launcher": "openBillingForm",
+      "body": [
+        "IssueForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openIssue",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "532af8d34da30916ca6d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openVoid:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openVoid",
+      "launcher": "openBillingForm",
+      "body": [
+        "VoidForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openVoid",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "9a24080a07ac4ca5244b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openWriteOff:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openWriteOff",
+      "launcher": "openBillingForm",
+      "body": [
+        "WriteOffForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openWriteOff",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "ab47e1d7ad0a43c82713",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openUseCredit:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openUseCredit",
+      "launcher": "openBillingForm",
+      "body": [
+        "UseCreditForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openUseCredit",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "808781ae92bfac83b342",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openCreditNote:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openCreditNote",
+      "launcher": "openBillingForm",
+      "body": [
+        "CreditNoteForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openCreditNote",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "02525d30606bdb6b7869",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openAddLine:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openAddLine",
+      "launcher": "openBillingForm",
+      "body": [
+        "AddLineForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openAddLine",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "c1cc06d2fcbdf0e1f47d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRemoveLine:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openRemoveLine",
+      "launcher": "openBillingForm",
+      "body": [
+        "RemoveForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRemoveLine",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "ea338aaedc708a17b674",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openAddDiscount:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openAddDiscount",
+      "launcher": "openBillingForm",
+      "body": [
+        "AddDiscountForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openAddDiscount",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "515bf44810e1333cbcba",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRemoveDiscount:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openRemoveDiscount",
+      "launcher": "openBillingForm",
+      "body": [
+        "RemoveForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRemoveDiscount",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "5b629550975591718c1b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openSetShipping:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openSetShipping",
+      "launcher": "openBillingForm",
+      "body": [
+        "SetShippingForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSetShipping",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "380bea72a69e13418015",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRebill:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openRebill",
+      "launcher": "openBillingForm",
+      "body": [
+        "RebillForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRebill",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "cea911a5a6aac87e9818",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openSend:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openSend",
+      "launcher": "openBillingForm",
+      "body": [
+        "SendForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSend",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "4f3aa7a020fe17740367",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRevokeLinks:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openRevokeLinks",
+      "launcher": "openBillingForm",
+      "body": [
+        "RevokeLinksForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRevokeLinks",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "3b455090d0c9116f0251",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openPayLink:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openPayLink",
+      "launcher": "openBillingForm",
+      "body": [
+        "PayLinkForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openPayLink",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "0f4c4bc839003e07240d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openPayLink:showSecretDialog:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openPayLink",
+      "launcher": "showSecretDialog",
+      "body": [],
+      "category": "action",
+      "parent": "openPayLink",
+      "target": "packages/portal-mojo/src/ui/secret-dialog.tsx:showSecretDialog",
+      "fingerprint": "1eac23b982790bfed187",
+      "categories": [
+        "action"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openInvoiceTexts:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx",
+      "owner": "openInvoiceTexts",
+      "launcher": "openBillingForm",
+      "body": [
+        "TextsForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openInvoiceTexts",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "3d99f9688c8569f85554",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/DraftTax.tsx:DraftTax:openSetShipping:0",
+      "file": "packages/portal-mojo/src/admin/billing/DraftTax.tsx",
+      "owner": "DraftTax",
+      "launcher": "openSetShipping",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DraftTax",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openSetShipping",
+      "fingerprint": "0e4bfb9048c830bd3a8a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/DraftTax.tsx:DraftTax:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/DraftTax.tsx",
+      "owner": "DraftTax",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DraftTax",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Emails.tsx:EmailsToCheck:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/Emails.tsx",
+      "owner": "EmailsToCheck",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "EmailsToCheck",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "ed4e9e7fe9801ab17a85",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Emails.tsx:EmailsToCheck:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/Emails.tsx",
+      "owner": "EmailsToCheck",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "EmailsToCheck",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "5870717bd0a82e004251",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeList:openDispute:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeList",
+      "launcher": "openDispute",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeList",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute",
+      "fingerprint": "7af9588ab29f62206c48",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "openDispute",
+      "launcher": "openBilling",
+      "body": [
+        "DisputeDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openDispute",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "88a331f2ecd64d5f99a5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "CustomerFact",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "DisputeDetail",
+      "target": null,
+      "fingerprint": "53f134bb4483ce5d2651",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:openChoosePayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "openChoosePayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openChoosePayment",
+      "fingerprint": "ddc216bd582fb73b2169",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "0262a4247cada9a02b8f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openChoosePayment:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "openChoosePayment",
+      "launcher": "openBillingForm",
+      "body": [
+        "ChoosePaymentForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openChoosePayment",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "967c133bde91a4052113",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx",
+      "owner": "openPaymentForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "PaymentForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openPaymentForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "0f1fa3176f7dba3245b0",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openReturnForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx",
+      "owner": "openReturnForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "ReturnForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openReturnForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "6305392adde6d7fbbce7",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:RefundList:openRefund:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "RefundList",
+      "launcher": "openRefund",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "RefundList",
+      "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefund",
+      "fingerprint": "ed17535c9fbc391bb32f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefund:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "openRefund",
+      "launcher": "openBilling",
+      "body": [
+        "RefundDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openRefund",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "a1c3e1e59bcf36c1b317",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:show:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "show",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "show",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "0262a4247cada9a02b8f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:RefundDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "RefundDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "CustomerFact",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "RefundDetail",
+      "target": null,
+      "fingerprint": "7197dfcea474ea76677e",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefundForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "openRefundForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "RefundForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRefundForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "d01e409def26af2a738e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:RefundDetail:handler:0",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "RefundDetail",
+      "launcher": "show",
+      "body": [
+        "show"
+      ],
+      "category": "nested-flow",
+      "parent": "onClick",
+      "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:show",
+      "fingerprint": "d91ea2d0870078af4909",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Refunds.tsx:RefundDetail:handler:1",
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "RefundDetail",
+      "launcher": "show",
+      "body": [
+        "show"
+      ],
+      "category": "nested-flow",
+      "parent": "onClick",
+      "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:show",
+      "fingerprint": "d91ea2d0870078af4909",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "openPayment",
+      "launcher": "openBilling",
+      "body": [
+        "PaymentDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openPayment",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "e13dd79e38eb88502633",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:PaymentDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "CustomerFact",
+        "Fact",
+        "MoneyBack",
+        "Paid",
+        "History"
+      ],
+      "category": "record",
+      "parent": "PaymentDetail",
+      "target": null,
+      "fingerprint": "10251eb381261e233863",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:PaymentDetail:openReturnForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "launcher": "openReturnForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PaymentDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openReturnForm",
+      "fingerprint": "68f58ca38b7b06f647d3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:PaymentDetail:openRefundForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "launcher": "openRefundForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PaymentDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefundForm",
+      "fingerprint": "15ec6129993fd51fbd9b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:MoneyBack:openRefund:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "MoneyBack",
+      "launcher": "openRefund",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MoneyBack",
+      "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefund",
+      "fingerprint": "594f7139ce715b5c4b44",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:MoneyBack:openDispute:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "MoneyBack",
+      "launcher": "openDispute",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MoneyBack",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute",
+      "fingerprint": "f74b304812e4e66ab93a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:Paid:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "Paid",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Paid",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "04e144a5f9fcb5663498",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:BillTransfers:openUseTransfer:0",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "BillTransfers",
+      "launcher": "openUseTransfer",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "BillTransfers",
+      "target": "packages/portal-mojo/src/admin/billing/Transfers.tsx:openUseTransfer",
+      "fingerprint": "fc3c4fd2459ef023cf5c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:BillTransfers:openUseTransfer:1",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "BillTransfers",
+      "launcher": "openUseTransfer",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "BillTransfers",
+      "target": "packages/portal-mojo/src/admin/billing/Transfers.tsx:openUseTransfer",
+      "fingerprint": "fc3c4fd2459ef023cf5c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:AccountTransfers:openUseTransfer:0",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "AccountTransfers",
+      "launcher": "openUseTransfer",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountTransfers",
+      "target": "packages/portal-mojo/src/admin/billing/Transfers.tsx:openUseTransfer",
+      "fingerprint": "e7657e3ef6408378e10b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:AccountTransfers:newInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "AccountTransfers",
+      "launcher": "newInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountTransfers",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:newInvoice",
+      "fingerprint": "a9ed4ddca4f6594fba9c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:Arrived:openDispute:0",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "Arrived",
+      "launcher": "openDispute",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Arrived",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute",
+      "fingerprint": "365bac9e19ff69833dd9",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Transfers.tsx:openUseTransfer:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Transfers.tsx",
+      "owner": "openUseTransfer",
+      "launcher": "openBillingForm",
+      "body": [
+        "UseTransferForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openUseTransfer",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "797eb9a78e1b9495c9a3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "openInvoice",
+      "launcher": "openBilling",
+      "body": [
+        "InvoiceDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openInvoice",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "443bf02917c3a5aa874f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:rebill:openRebill:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "rebill",
+      "launcher": "openRebill",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "rebill",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRebill",
+      "fingerprint": "ea0fd3778bc3013abac2",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:rebill:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "rebill",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "rebill",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "3ab42d90d737a33d7f37",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "DraftTax",
+        "InvoiceLines",
+        "InvoiceTotals",
+        "Eyebrow",
+        "FlatRow",
+        "span",
+        "Fact",
+        "InvoicePayments",
+        "CreditNotes",
+        "InvoiceEmails",
+        "History"
+      ],
+      "category": "record",
+      "parent": "InvoiceDetail",
+      "target": null,
+      "fingerprint": "6c394bb873eb78b2668e",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openInvoiceTexts:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openInvoiceTexts",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openInvoiceTexts",
+      "fingerprint": "ac5fbeffa76e54560789",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openSend:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openSend",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openSend",
+      "fingerprint": "35f5d097f1b942698f86",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openPayLink:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openPayLink",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openPayLink",
+      "fingerprint": "3db534bc1e63a27e32e6",
+      "categories": [
+        "action",
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openUseCredit:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openUseCredit",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openUseCredit",
+      "fingerprint": "fa40bacb15381b286645",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openCreditNote:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openCreditNote",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openCreditNote",
+      "fingerprint": "c3787168a49b0d13f88b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:rebill:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "rebill",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:rebill",
+      "fingerprint": "95843043557a14ff007c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openRevokeLinks:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openRevokeLinks",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRevokeLinks",
+      "fingerprint": "5d1bf8ea918509327d89",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openWriteOff:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openWriteOff",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openWriteOff",
+      "fingerprint": "a33b19f6a4942b8866c9",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openVoid:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openVoid",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openVoid",
+      "fingerprint": "ad27f2634784e0ed265d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openIssue:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openIssue",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openIssue",
+      "fingerprint": "c994fcab30b417f0bf48",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openPaymentForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openPaymentForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm",
+      "fingerprint": "6e5296466345d04eab7e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openRemoveLine:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openRemoveLine",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRemoveLine",
+      "fingerprint": "8a0c99d3264dd4ada071",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openAddLine:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openAddLine",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openAddLine",
+      "fingerprint": "d583060924f9e2409bd2",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openAddDiscount:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openAddDiscount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openAddDiscount",
+      "fingerprint": "18b387ed08af5266f069",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openSetShipping:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openSetShipping",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openSetShipping",
+      "fingerprint": "0e4bfb9048c830bd3a8a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openRemoveDiscount:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openRemoveDiscount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceActions.tsx:openRemoveDiscount",
+      "fingerprint": "98f2d71e8987348ba20d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoiceDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoiceDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:InvoicePayments:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoicePayments",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoicePayments",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "525ef38230f4d0aab6bd",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx:openAttempt:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx",
+      "owner": "openAttempt",
+      "launcher": "openBilling",
+      "body": [
+        "AttemptDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openAttempt",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "4aff3a79a4915752d2fe",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx:AttemptDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx",
+      "owner": "AttemptDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "Fact",
+        "button"
+      ],
+      "category": "record",
+      "parent": "AttemptDetail",
+      "target": null,
+      "fingerprint": "dd0a010d87ff9e392799",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx:AttemptDetail:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx",
+      "owner": "AttemptDetail",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AttemptDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "5870717bd0a82e004251",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx:AttemptDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx",
+      "owner": "AttemptDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AttemptDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "ed4e9e7fe9801ab17a85",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx",
+      "owner": "openSubscriptionForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "StartForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSubscriptionForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "0bb98e05e36acbede81a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionEdit:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx",
+      "owner": "openSubscriptionEdit",
+      "launcher": "openBillingForm",
+      "body": [
+        "EditForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSubscriptionEdit",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "4b1750c17256446249ea",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionEnd:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx",
+      "owner": "openSubscriptionEnd",
+      "launcher": "openBillingForm",
+      "body": [
+        "EndForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSubscriptionEnd",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "1cf54e2fbcdbcce987c5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionUndo:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx",
+      "owner": "openSubscriptionUndo",
+      "launcher": "openBillingForm",
+      "body": [
+        "UndoForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openSubscriptionUndo",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "f957ac2f86882da34113",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:create:openSubscriptionForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "create",
+      "launcher": "openSubscriptionForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionForm",
+      "fingerprint": "4a3681c95f0329f6921a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:create:openSubscription:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "create",
+      "launcher": "openSubscription",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:openSubscription",
+      "fingerprint": "ae80d84e492b13fb2aa3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionList:openSubscription:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionList",
+      "launcher": "openSubscription",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionList",
+      "target": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:openSubscription",
+      "fingerprint": "ae80d84e492b13fb2aa3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionList:create:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionList",
+      "launcher": "create",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionList",
+      "target": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:create",
+      "fingerprint": "da73b28054b799b0a6d6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:openSubscription:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "openSubscription",
+      "launcher": "openBilling",
+      "body": [
+        "SubscriptionDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openSubscription",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "e55b1dd602de04e80d53",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "FlatRow",
+        "button",
+        "FirstBill",
+        "span",
+        "Fact",
+        "DiscountList"
+      ],
+      "category": "record",
+      "parent": "SubscriptionDetail",
+      "target": null,
+      "fingerprint": "4f53e34737102dd4e4a7",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionDetail:openSubscriptionEdit:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "launcher": "openSubscriptionEdit",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionEdit",
+      "fingerprint": "fc9f9ec5d85e11fc6b2e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionDetail:openSubscriptionUndo:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "launcher": "openSubscriptionUndo",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionUndo",
+      "fingerprint": "c953be75b162b6432f3a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionDetail:openSubscriptionEnd:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "launcher": "openSubscriptionEnd",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/SubscriptionForms.tsx:openSubscriptionEnd",
+      "fingerprint": "179d72a7da677b1cc133",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:SubscriptionDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "SubscriptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:FirstBill:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "FirstBill",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "FirstBill",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "483eca8e98cbfb5a97f4",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountList:openDiscount:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountList",
+      "launcher": "openDiscount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountList",
+      "target": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openDiscount",
+      "fingerprint": "7f66da85d2dd7b4daa18",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountList:openDiscountForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountList",
+      "launcher": "openDiscountForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountList",
+      "target": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openDiscountForm",
+      "fingerprint": "121db6231790d6cbb3b9",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openDiscount:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "openDiscount",
+      "launcher": "openBilling",
+      "body": [
+        "DiscountDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openDiscount",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "5aa6901f14fed971d4d1",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "FlatRow",
+        "button",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "DiscountDetail",
+      "target": null,
+      "fingerprint": "d780168d24060315ced4",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountDetail:openEnd:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "launcher": "openEnd",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openEnd",
+      "fingerprint": "2e1e0614c84e274de2be",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountDetail:openSubscription:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "launcher": "openSubscription",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx:openSubscription",
+      "fingerprint": "a1e900305e3495898b5a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:DiscountDetail:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DiscountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "d3f1f7208e8b6b4905fe",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openEnd:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "openEnd",
+      "launcher": "openBillingForm",
+      "body": [
+        "EndForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openEnd",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "647dccf85456a44c1d69",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Discounts.tsx:openDiscountForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "openDiscountForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "DiscountForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openDiscountForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "a437466c614b8066449d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:ExemptionList:openExemption:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionList",
+      "launcher": "openExemption",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ExemptionList",
+      "target": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:openExemption",
+      "fingerprint": "5054c829b64a993ae273",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:ExemptionList:openExemptionForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionList",
+      "launcher": "openExemptionForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ExemptionList",
+      "target": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:openExemptionForm",
+      "fingerprint": "3fdfd598b5d5b0442eac",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:openExemption:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "openExemption",
+      "launcher": "openBilling",
+      "body": [
+        "ExemptionDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openExemption",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "7e8650498328738f41bf",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:ExemptionDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "CustomerFact",
+        "FlatRow",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "ExemptionDetail",
+      "target": null,
+      "fingerprint": "f47670ce76e1b4e96fc8",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:ExemptionDetail:openExemptionForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionDetail",
+      "launcher": "openExemptionForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ExemptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:openExemptionForm",
+      "fingerprint": "3c350aca09dfa707708a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:ExemptionDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ExemptionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "77c3b73d69aff4a41b14",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Exemptions.tsx:openExemptionForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "openExemptionForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "ExemptionForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openExemptionForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "cbd5960edda882a2ea5c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentLists.tsx:PaymentList:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentLists.tsx",
+      "owner": "PaymentList",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PaymentList",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "f38434a45fb90f1e6afc",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentLists.tsx:AttemptList:openAttempt:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentLists.tsx",
+      "owner": "AttemptList",
+      "launcher": "openAttempt",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AttemptList",
+      "target": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx:openAttempt",
+      "fingerprint": "264e3e2b3cc660560cf4",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:WaitingCharges:openCharge:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "WaitingCharges",
+      "launcher": "openCharge",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "WaitingCharges",
+      "target": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openCharge",
+      "fingerprint": "dc0cefb6183bbd325e24",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:WaitingCharges:openChargeForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "WaitingCharges",
+      "launcher": "openChargeForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "WaitingCharges",
+      "target": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openChargeForm",
+      "fingerprint": "861e5a07bda3b55f3400",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openCharge:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "openCharge",
+      "launcher": "openBilling",
+      "body": [
+        "ChargeDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openCharge",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "a387797dd7dd323b7fa1",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:billWaiting:openInvoiceForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "billWaiting",
+      "launcher": "openInvoiceForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "billWaiting",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceForm.tsx:openInvoiceForm",
+      "fingerprint": "eb7435846fc956169c9d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:billWaiting:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "billWaiting",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "billWaiting",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "9bc188265542de27b7c6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:ChargeDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "ChargeDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "FlatRow",
+        "button",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "ChargeDetail",
+      "target": null,
+      "fingerprint": "8df51e29ae6932f26b2c",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:ChargeDetail:billWaiting:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "ChargeDetail",
+      "launcher": "billWaiting",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ChargeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:billWaiting",
+      "fingerprint": "efe90524fc8190104dda",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:ChargeDetail:openRemove:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "ChargeDetail",
+      "launcher": "openRemove",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ChargeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openRemove",
+      "fingerprint": "a35252b0f82eed6b129e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:ChargeDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "ChargeDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ChargeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openRemove:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "openRemove",
+      "launcher": "openBillingForm",
+      "body": [
+        "RemoveForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openRemove",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "16f05d7d08f9f6b58499",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:openChargeForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "openChargeForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "ChargeForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openChargeForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "468fbfa2914f14042097",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "openAccount",
+      "launcher": "openBilling",
+      "body": [
+        "AccountDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openAccount",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "f81205c07b5fe13dcf86",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:CustomerFact:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "CustomerFact",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CustomerFact",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "5446a6600776591c773e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:newInvoice:openInvoiceForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "newInvoice",
+      "launcher": "openInvoiceForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "newInvoice",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceForm.tsx:openInvoiceForm",
+      "fingerprint": "af75d371664cd758bfa1",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:newInvoice:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "newInvoice",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "newInvoice",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "9bc188265542de27b7c6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "Facts",
+        "SubscriptionList",
+        "Invoices",
+        "div",
+        "Eyebrow",
+        "PaymentList",
+        "AttemptList",
+        "DiscountList",
+        "ExemptionList",
+        "BillNow",
+        "WaitingCharges",
+        "History"
+      ],
+      "category": "record",
+      "parent": "AccountDetail",
+      "target": null,
+      "fingerprint": "625873ce02b3c113ecbe",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:newInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "newInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:newInvoice",
+      "fingerprint": "a9ed4ddca4f6594fba9c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:openPaymentForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "openPaymentForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm",
+      "fingerprint": "796d2bdeecd1041124d1",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:openPaymentForm:1",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "openPaymentForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm",
+      "fingerprint": "e228b1264a868a886b4e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:openAccountEdit:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "openAccountEdit",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openAccountEdit",
+      "fingerprint": "b94d568b8815a452857d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:openConfirmTaxNumber:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "openConfirmTaxNumber",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openConfirmTaxNumber",
+      "fingerprint": "d6c9d28491c9b40911e8",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:AccountDetail:openStopAutopay:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "launcher": "openStopAutopay",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openStopAutopay",
+      "fingerprint": "1d975bfd4c6c82b85169",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:BillNow:billWaiting:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "BillNow",
+      "launcher": "billWaiting",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "BillNow",
+      "target": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx:billWaiting",
+      "fingerprint": "8f76e24bd9b46cdfed33",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:Invoices:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "Invoices",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Invoices",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "a90aaf0fa326860a0754",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:AccountingConnections:openConnection:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "AccountingConnections",
+      "launcher": "openConnection",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountingConnections",
+      "target": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:openConnection",
+      "fingerprint": "be9157d9a62e3c373657",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:AccountingConnections:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "AccountingConnections",
+      "launcher": "openBillingForm",
+      "body": [
+        "ConnectionForm"
+      ],
+      "category": "nested-flow",
+      "parent": "AccountingConnections",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "b7388620696cb62f4001",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:openConnection:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "openConnection",
+      "launcher": "openBilling",
+      "body": [
+        "ConnectionDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openConnection",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "ac8ed0c3d0335c9d9d1a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:ConnectionDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "ConnectionDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "FlatRow",
+        "Eyebrow"
+      ],
+      "category": "record",
+      "parent": "ConnectionDetail",
+      "target": null,
+      "fingerprint": "e8639c9c702e2faac1a4",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:ConnectionDetail:openFirstDay:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "ConnectionDetail",
+      "launcher": "openFirstDay",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ConnectionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:openFirstDay",
+      "fingerprint": "6bed6dfc4a213de13cd0",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:ConnectionDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "ConnectionDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ConnectionDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "ba57e44c62864926594d",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx:openFirstDay:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "openFirstDay",
+      "launcher": "openBillingForm",
+      "body": [
+        "FirstDayForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openFirstDay",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "c0179de93a736a61040b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingDocuments.tsx:AccountingDocuments:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingDocuments.tsx",
+      "owner": "AccountingDocuments",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountingDocuments",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "d8a3e2672d63672c1ae6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountingDocuments.tsx:AccountingDocuments:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountingDocuments.tsx",
+      "owner": "AccountingDocuments",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountingDocuments",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "8797bc4e77727f3ca19a",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:create:openPlanForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "create",
+      "launcher": "openPlanForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlanForm",
+      "fingerprint": "b34d574fe54568d185ef",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:create:openPlan:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "create",
+      "launcher": "openPlan",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlan",
+      "fingerprint": "77cf68993f77f4a16780",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanList:openPlan:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanList",
+      "launcher": "openPlan",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanList",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlan",
+      "fingerprint": "f316c0d76fa505fe893f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanList:create:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanList",
+      "launcher": "create",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanList",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:create",
+      "fingerprint": "da73b28054b799b0a6d6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlan:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "openPlan",
+      "launcher": "openBilling",
+      "body": [
+        "PlanDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openPlan",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "03a9dc49e6698d21ea06",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "Fact",
+        "FlatRow",
+        "code",
+        "Eyebrow",
+        "PriceBadge"
+      ],
+      "category": "record",
+      "parent": "PlanDetail",
+      "target": null,
+      "fingerprint": "38d6ca72fd71480f6a06",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanDetail:openPriceForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "launcher": "openPriceForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPriceForm",
+      "fingerprint": "7cdcd3713d1233690e34",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanDetail:openPlanForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "launcher": "openPlanForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlanForm",
+      "fingerprint": "f1b6f026569823f2828c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "68d77b4627707b3168b5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:PlanDetail:openPriceForm:1",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "launcher": "openPriceForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PlanDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPriceForm",
+      "fingerprint": "7cdcd3713d1233690e34",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPriceForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "openPriceForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "PriceForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openPriceForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "becbe21a05d6739d5bca",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlanForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "openPlanForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "PlanForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openPlanForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "6be1775d58107f698b65",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:ShippingPage:openShipping:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingPage",
+      "launcher": "openShipping",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ShippingPage",
+      "target": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShipping",
+      "fingerprint": "d713691a424fb02d6a51",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:ShippingPage:openShippingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingPage",
+      "launcher": "openShippingForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ShippingPage",
+      "target": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShippingForm",
+      "fingerprint": "a419295c5b4c3cc514c1",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShipping:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "openShipping",
+      "launcher": "openBilling",
+      "body": [
+        "ShippingDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openShipping",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "11d1210de2d00e0e6584",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:ShippingDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "FlatRow",
+        "Fact",
+        "code"
+      ],
+      "category": "record",
+      "parent": "ShippingDetail",
+      "target": null,
+      "fingerprint": "0c8d58c55e13f9f48e44",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:ShippingDetail:openShippingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingDetail",
+      "launcher": "openShippingForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ShippingDetail",
+      "target": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShippingForm",
+      "fingerprint": "0cc75ff6ccc699ce2579",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:ShippingDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ShippingDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "a0944424f01baadebd9c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShippingForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "openShippingForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "OptionForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openShippingForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "2972dc7b2b2c118bb0da",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx:MissingCodes:openPlan:0",
+      "file": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx",
+      "owner": "MissingCodes",
+      "launcher": "openPlan",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MissingCodes",
+      "target": "packages/portal-mojo/src/admin/billing/Plans.tsx:openPlan",
+      "fingerprint": "f316c0d76fa505fe893f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx:MissingCodes:openShipping:0",
+      "file": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx",
+      "owner": "MissingCodes",
+      "launcher": "openShipping",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MissingCodes",
+      "target": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx:openShipping",
+      "fingerprint": "d713691a424fb02d6a51",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx:MissingCodes:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/MissingCodes.tsx",
+      "owner": "MissingCodes",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MissingCodes",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "6db39eb8b87588a3fc34",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/TaxRecords.tsx:TaxRecords:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/TaxRecords.tsx",
+      "owner": "TaxRecords",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "TaxRecords",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "6fa25c2b45f491a8f71e",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx:add:openNewAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx",
+      "owner": "add",
+      "launcher": "openNewAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "add",
+      "target": "packages/portal-mojo/src/admin/billing/AccountForms.tsx:openNewAccount",
+      "fingerprint": "0f3ec9b3c6496927d976",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx:add:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx",
+      "owner": "add",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "add",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "8137a05cc0510402584b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx:AccountsPage:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx",
+      "owner": "AccountsPage",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountsPage",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "e68ad96779d3b6fbac54",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx:AccountsPage:add:0",
+      "file": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx",
+      "owner": "AccountsPage",
+      "launcher": "add",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "AccountsPage",
+      "target": "packages/portal-mojo/src/admin/billing/AccountsPage.tsx:add",
+      "fingerprint": "b400fd9acba0d3776cb8",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openApproval:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "openApproval",
+      "launcher": "openBilling",
+      "body": [
+        "ApprovalDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openApproval",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "33075d3abca2edeffae0",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "Fact",
+        "Asked",
+        "Eyebrow"
+      ],
+      "category": "record",
+      "parent": "ApprovalDetail",
+      "target": null,
+      "fingerprint": "2c81e86c5230bc77103e",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:openReject:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "openReject",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalDetail",
+      "target": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openReject",
+      "fingerprint": "0608e18f594584bab244",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:openApprove:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "openApprove",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalDetail",
+      "target": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openApprove",
+      "fingerprint": "3d1ff90a69c741472906",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:openAccount:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "openAccount",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalDetail",
+      "target": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx:openAccount",
+      "fingerprint": "b8c30f354fb550fb2dff",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalDetail",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "526ce6a4110a73927a56",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:ApprovalDetail:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "2a1ced8b87e56f650bc0",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openApprove:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "openApprove",
+      "launcher": "openBillingForm",
+      "body": [
+        "ApproveForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openApprove",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "fed8b14ea668edcd9880",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openReject:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "openReject",
+      "launcher": "openBillingForm",
+      "body": [
+        "RejectForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openReject",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "e0d5e04ecfd8ab2b3c7b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/ApprovalsPage.tsx:ApprovalsPage:openApproval:0",
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalsPage.tsx",
+      "owner": "ApprovalsPage",
+      "launcher": "openApproval",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ApprovalsPage",
+      "target": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openApproval",
+      "fingerprint": "bb7f41e79353586af872",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/CompanyTax.tsx:openCompanyTax:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/CompanyTax.tsx",
+      "owner": "openCompanyTax",
+      "launcher": "openBillingForm",
+      "body": [
+        "TaxForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openCompanyTax",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "1c132abb631eb011b0e9",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:Companies:openCompany:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "Companies",
+      "launcher": "openCompany",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Companies",
+      "target": "packages/portal-mojo/src/admin/billing/Companies.tsx:openCompany",
+      "fingerprint": "a5ff016800c5a4532f13",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:Companies:openCompanyForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "Companies",
+      "launcher": "openCompanyForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Companies",
+      "target": "packages/portal-mojo/src/admin/billing/Companies.tsx:openCompanyForm",
+      "fingerprint": "b7a82fe8f5866a652808",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:openCompany:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "openCompany",
+      "launcher": "openBilling",
+      "body": [
+        "CompanyDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openCompany",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "3c689610fa6d98af3a7b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "Fact",
+        "FlatRow",
+        "code",
+        "Eyebrow",
+        "ColorText",
+        "span",
+        "CompanyTax"
+      ],
+      "category": "record",
+      "parent": "CompanyDetail",
+      "target": null,
+      "fingerprint": "600dc73ad8f7bcd82867",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:openCompanyForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "openCompanyForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CompanyDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Companies.tsx:openCompanyForm",
+      "fingerprint": "3b60bdb6acb69c0387ef",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:openOnlinePayments:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "openOnlinePayments",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CompanyDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Companies.tsx:openOnlinePayments",
+      "fingerprint": "87712d674a98a5971da7",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:openCompanyTax:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "openCompanyTax",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CompanyDetail",
+      "target": "packages/portal-mojo/src/admin/billing/CompanyTax.tsx:openCompanyTax",
+      "fingerprint": "5b92708c9b60bfd4ad1f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:openLimit:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "openLimit",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CompanyDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Companies.tsx:openLimit",
+      "fingerprint": "26525be1b81f1cce8ce7",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:CompanyDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "CompanyDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "83cdb10d91c7679221b0",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:openLimit:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "openLimit",
+      "launcher": "openBillingForm",
+      "body": [
+        "LimitForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openLimit",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "027b476e6b063ba4edc6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:openOnlinePayments:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "openOnlinePayments",
+      "launcher": "openBillingForm",
+      "body": [
+        "OnlinePaymentsForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openOnlinePayments",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "0358448f18f4c03ba7e6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Companies.tsx:openCompanyForm:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "openCompanyForm",
+      "launcher": "openBillingForm",
+      "body": [
+        "CompanyForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openCompanyForm",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "00eff9dc9caa538171ef",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/FollowUpPage.tsx:Bills:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/FollowUpPage.tsx",
+      "owner": "Bills",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Bills",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "a90aaf0fa326860a0754",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/FollowUpPage.tsx:TaxDrafts:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/FollowUpPage.tsx",
+      "owner": "TaxDrafts",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "TaxDrafts",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "a90aaf0fa326860a0754",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx:create:openInvoiceForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx",
+      "owner": "create",
+      "launcher": "openInvoiceForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceForm.tsx:openInvoiceForm",
+      "fingerprint": "e22c0d858f6bae442901",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx:create:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx",
+      "owner": "create",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "create",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "a90aaf0fa326860a0754",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx:InvoicesPage:openInvoice:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx",
+      "owner": "InvoicesPage",
+      "launcher": "openInvoice",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoicesPage",
+      "target": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx:openInvoice",
+      "fingerprint": "a90aaf0fa326860a0754",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx:InvoicesPage:create:0",
+      "file": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx",
+      "owner": "InvoicesPage",
+      "launcher": "create",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "InvoicesPage",
+      "target": "packages/portal-mojo/src/admin/billing/InvoicesPage.tsx:create",
+      "fingerprint": "da73b28054b799b0a6d6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:PayoutList:openPayout:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutList",
+      "launcher": "openPayout",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PayoutList",
+      "target": "packages/portal-mojo/src/admin/billing/Payouts.tsx:openPayout",
+      "fingerprint": "e96ac36f37a68c85705c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:openPayout:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "openPayout",
+      "launcher": "openBilling",
+      "body": [
+        "PayoutDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openPayout",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "ddd6f439e0f44fc4d42b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:PayoutDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "Fact",
+        "Items"
+      ],
+      "category": "record",
+      "parent": "PayoutDetail",
+      "target": null,
+      "fingerprint": "09abd8c2adad7e1f50d6",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:Items:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "Items",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Items",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "2b914a7490011c22e0b3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx:PaymentsPage:openPaymentForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx",
+      "owner": "PaymentsPage",
+      "launcher": "openPaymentForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PaymentsPage",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm",
+      "fingerprint": "40efc55f023683bb12c5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx:PaymentsPage:openPaymentForm:1",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx",
+      "owner": "PaymentsPage",
+      "launcher": "openPaymentForm",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PaymentsPage",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm",
+      "fingerprint": "d95b98ebccca452a2eaf",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:Providers:openProvider:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "Providers",
+      "launcher": "openProvider",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Providers",
+      "target": "packages/portal-mojo/src/admin/billing/Providers.tsx:openProvider",
+      "fingerprint": "3caddc29f2a6bf5fc1b3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:Providers:addProvider:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "Providers",
+      "launcher": "addProvider",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Providers",
+      "target": "packages/portal-mojo/src/admin/billing/Providers.tsx:addProvider",
+      "fingerprint": "f5131b61fddb06f02761",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:openProvider:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "openProvider",
+      "launcher": "openBilling",
+      "body": [
+        "ProviderDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openProvider",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "8b42448f3041685b8d38",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:ProviderDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "ProviderDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "FlatRow",
+        "Fact",
+        "Eyebrow",
+        "p",
+        "SecretBox"
+      ],
+      "category": "record",
+      "parent": "ProviderDetail",
+      "target": null,
+      "fingerprint": "2e55bc05e8c78f3b4294",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:ProviderDetail:openKeys:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "ProviderDetail",
+      "launcher": "openKeys",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ProviderDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Providers.tsx:openKeys",
+      "fingerprint": "dbe7c5c31ff03869e6ab",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:ProviderDetail:openSwitch:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "ProviderDetail",
+      "launcher": "openSwitch",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "ProviderDetail",
+      "target": "packages/portal-mojo/src/admin/billing/editing.tsx:openSwitch",
+      "fingerprint": "382ef62614300f7149c6",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:addProvider:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "addProvider",
+      "launcher": "openBillingForm",
+      "body": [
+        "ProviderForm"
+      ],
+      "category": "nested-flow",
+      "parent": "addProvider",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "35970de5e8580aff01d5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:addProvider:openProvider:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "addProvider",
+      "launcher": "openProvider",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "addProvider",
+      "target": "packages/portal-mojo/src/admin/billing/Providers.tsx:openProvider",
+      "fingerprint": "3caddc29f2a6bf5fc1b3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Providers.tsx:openKeys:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "openKeys",
+      "launcher": "openBillingForm",
+      "body": [
+        "KeysForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openKeys",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "673a8eb65d35ea1c8879",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:0",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "0dacedfeb57b79ec7e23",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:1",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "b33fafaeb4bf8d380a95",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:2",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "41b29957d2e48517a903",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:3",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "4c42cc19d2e8d549304f",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:4",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "c5b06fe5957bca007b50",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:5",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "ba827ceb1f3d75855502",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:6",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "a121653a4547a7f86ff4",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:7",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "66231ae17d8d197c154a",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:8",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "84a906c7682ef728f69f",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:9",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "3370fbd995181e24f9ae",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/domains/billing.ts:<module>:import:10",
+      "file": "packages/portal-mojo/src/admin/domains/billing.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "71b33bff3b7f8be3137b",
+      "categories": [
+        "dependency"
+      ]
     }
   ],
   "sections": [
@@ -12568,6 +16294,237 @@
       "key": "'connection'",
       "label": "Connection",
       "fingerprint": "8c1a05c86bb3408b20ec"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "key": "'dispute'",
+      "label": "Dispute or return",
+      "fingerprint": "120a6e5b30a3990cdefb"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
+      "owner": "RefundDetail",
+      "key": "'refund'",
+      "label": "Refund",
+      "fingerprint": "60cf47792b7006cb6f3c"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "key": "'payment'",
+      "label": "Payment",
+      "fingerprint": "392537cfaf3a6bf2d8a0"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "key": "'back'",
+      "label": "Money back",
+      "fingerprint": "879e70ed1d8012086c2b"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "key": "'invoices'",
+      "label": "What it paid",
+      "fingerprint": "a5b2255390db3f51ed8e"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "PaymentDetail",
+      "key": "'history'",
+      "label": "History",
+      "fingerprint": "b7872b267335d232cda4"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'invoice'",
+      "label": "Invoice",
+      "fingerprint": "68e2462788dc0a27d4de"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'payments'",
+      "label": "Payments",
+      "fingerprint": "7ce68ef07d6a5c453674"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'credit_notes'",
+      "label": "Credit notes",
+      "fingerprint": "d8d72582ab7ca1d7629b"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'emails'",
+      "label": "Emails",
+      "fingerprint": "967859efc0c016de9a64"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'history'",
+      "label": "History",
+      "fingerprint": "71a44b126d7633a37292"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AttemptDetail.tsx",
+      "owner": "AttemptDetail",
+      "key": "'attempt'",
+      "label": "Online try",
+      "fingerprint": "044393fb65f53b1a6d5a"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "key": "'subscription'",
+      "label": "Subscription",
+      "fingerprint": "0fed418a54a0a68cb21b"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Subscriptions.tsx",
+      "owner": "SubscriptionDetail",
+      "key": "'discounts'",
+      "label": "Discounts",
+      "fingerprint": "1cea4071998a28d27106"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Discounts.tsx",
+      "owner": "DiscountDetail",
+      "key": "'discount'",
+      "label": "Discount",
+      "fingerprint": "82dec4b74524a8da71b7"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Exemptions.tsx",
+      "owner": "ExemptionDetail",
+      "key": "'exemption'",
+      "label": "Tax exemption",
+      "fingerprint": "79d0dcd4f252a0b6ce23"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
+      "owner": "ChargeDetail",
+      "key": "'charge'",
+      "label": "Charge",
+      "fingerprint": "12b041c7fd799310c365"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'account'",
+      "label": "Account",
+      "fingerprint": "d044854103f8f5dd6f84"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'subscriptions'",
+      "label": "Subscriptions",
+      "fingerprint": "df7442e2f4ad1e26b340"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'invoices'",
+      "label": "Invoices",
+      "fingerprint": "c34a7de49027b6f8e941"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'payments'",
+      "label": "Payments",
+      "fingerprint": "0cd6888a79c51a8a9418"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'discounts'",
+      "label": "Discounts",
+      "fingerprint": "a3572bf82d11ba569fe3"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'exemptions'",
+      "label": "Tax exemptions",
+      "fingerprint": "5224d7baf7a2c5fa56cf"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'charges'",
+      "label": "Waiting charges",
+      "fingerprint": "8d011ca3503a1b168ccd"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountDetail.tsx",
+      "owner": "AccountDetail",
+      "key": "'history'",
+      "label": "History",
+      "fingerprint": "879438a42a2afa1c0796"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/AccountingConnections.tsx",
+      "owner": "ConnectionDetail",
+      "key": "'connection'",
+      "label": "Connection",
+      "fingerprint": "55c7998b71d1752390c1"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Plans.tsx",
+      "owner": "PlanDetail",
+      "key": "'plan'",
+      "label": "Plan",
+      "fingerprint": "2d0de0291efee3c6352b"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/ShippingPage.tsx",
+      "owner": "ShippingDetail",
+      "key": "'shipping'",
+      "label": "Shipping",
+      "fingerprint": "9ee6ba42f3e0f6137f94"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx",
+      "owner": "ApprovalDetail",
+      "key": "'approval'",
+      "label": "Request",
+      "fingerprint": "527757c9a65165e67a99"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Companies.tsx",
+      "owner": "CompanyDetail",
+      "key": "'company'",
+      "label": "Company",
+      "fingerprint": "aabe8bb172b589f580d7"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "key": "'payout'",
+      "label": "Payout",
+      "fingerprint": "43c6a8193ddd053ac8d0"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "key": "'items'",
+      "label": "What is in it",
+      "fingerprint": "ffd9d8b8d529f7558069"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",
+      "owner": "ProviderDetail",
+      "key": "'provider'",
+      "label": "Provider",
+      "fingerprint": "0acc42c44337f3dbf526"
     }
   ],
   "reviewedMappings": []

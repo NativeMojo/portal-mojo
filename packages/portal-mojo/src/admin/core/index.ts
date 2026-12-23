@@ -22,6 +22,7 @@ export type AdminNavigationGroup =
     | 'storage'
     | 'configuration'
     | 'communications'
+    | 'billing'
     | 'assistant'
     | 'other';
 
@@ -38,6 +39,7 @@ export const ADMIN_NAVIGATION_GROUPS: Readonly<Record<AdminNavigationGroup, {
     storage: { id: 'admin:storage', label: 'Storage', icon: 'bi-hdd-stack', order: 55 },
     configuration: { id: 'admin:configuration', label: 'Configuration', icon: 'bi-sliders', order: 65 },
     communications: { id: 'admin:communications', label: 'Communications', icon: 'bi-chat-dots', order: 60 },
+    billing: { id: 'admin:billing', label: 'Billing', icon: 'bi-receipt', order: 62 },
     assistant: { id: 'admin:assistant', label: 'Assistant', icon: 'bi-stars', order: 70 },
     other: { id: 'admin:other', label: 'Other', icon: 'bi-grid', order: 80 },
 };

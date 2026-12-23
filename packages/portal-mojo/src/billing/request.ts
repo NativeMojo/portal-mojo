@@ -142,8 +142,9 @@ export function useBillingAction<Row extends { id: number }, Full extends { id: 
 
 /**
  * A new record that takes a request ID. Pass `account` when recording a payment:
- * the server compares its revision. An account, issuer, plan or shipping option
- * takes no ID, so those use the model's own `useSave`.
+ * the server compares its revision. An account, issuer, plan, shipping option, tax
+ * exemption, provider or accounting connection takes no ID, so those use the
+ * model's own `useSave`.
  */
 export function useBillingCreate<Row extends { id: number }, Full extends { id: number }>(model: BillingModel<Row, Full>) {
     return useBillingWrite<{ values: Record<string, unknown>; account?: Revised }, Full>(({ values, account }) => ({

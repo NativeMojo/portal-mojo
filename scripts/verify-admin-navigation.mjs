@@ -137,6 +137,14 @@ try {
         assert.equal(menus.itemVisible(setup, ctx({ admin: true, manage_settings: true, assistant: true }, { admin: true })), false);
         assert.equal(menus.itemVisible(setup, { me: { id: 1, is_superuser: true }, member: null, group: null }), true);
     }
+
+    // Billing is not in the package's own list: only a project that adds it has the group (#14842).
+    const { BILLING_ADMIN_SECTION: billing } = await server.ssrLoadModule('/packages/portal-mojo/src/admin/public/billing.ts');
+    assert(!packagedMenu.items.some((item) => item.id === 'admin:billing') && !admin.ADMIN_SECTIONS.some((section) => section.id === 'billing'));
+    const billingMenu = admin.adminSectionsMenu([...admin.ADMIN_SECTIONS, billing], { mount: '/system', grouped: true }).items.find((item) => item.id === 'admin:billing');
+    assert.deepEqual(billingMenu.children.map((item) => item.label), billing.routes.map((route) => route.label));
+    assert.equal(menus.itemVisible(billingMenu.children[0], ctx({ view_billing: true })), true);
+    assert.equal(menus.itemVisible(billingMenu.children[0], ctx({}, { view_billing: true })), false);
     console.log('admin navigation contract verified');
 } finally {
     await server.close();

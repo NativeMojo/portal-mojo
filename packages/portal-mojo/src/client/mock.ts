@@ -22,6 +22,7 @@ import { describeRenditions, validateRenditionSetting } from './renditions-mock'
 import { getDnsAdminIntegration, type ManagedDnsRecordInput } from '../admin/dns/dns-integration';
 import { markdownToHtml } from './markdown-parse';
 import type { Params, User } from './types';
+import type { MyPaymentStatus } from '../billing/types';
 import { mockRouteEntries, mockRouteNoticeOnce, type MockRouteContext, type MockRouteEntry, type MockRouteRequest } from './route-registry';
 
 // Deterministic dataset — same 57 users on every load so the demo is stable.
@@ -4487,6 +4488,19 @@ db.users.push({
     metadata: {},
 });
 
+// #14842: one person who may read every billing record, and one who bills the
+// first group only, through the membership.
+for (const [id, name, permissions] of [[59, 'Viewer', { view_billing: true }], [60, 'Member', {}]] as const) {
+    db.users.push({
+        ...users[56]!, id, is_active: true, is_superuser: false, username: `billing.${name.toLowerCase()}`, email: `billing.${name.toLowerCase()}@nativemojo.com`,
+        display_name: `Billing ${name}`, permissions, metadata: {},
+    });
+}
+members.push({
+    id: 193, created: groups[0]!.created, modified: groups[0]!.modified, is_active: true, permissions: { manage_billing: true }, metadata: {}, user: 60, group: 1,
+});
+groups[0]!.member_count += 1;
+
 let messagingManagedFault=false;
 /** Invoked through the synchronously installed DNS adapter only under the mock transport. */
 export function applyMockManagedDnsRecords(domainId: number, records: readonly ManagedDnsRecordInput[]): void {
@@ -6334,6 +6348,21 @@ let armedReauth: { method: string; path: string } | null = null;
 /** Mock-only one-shot fresh-auth challenge, matched by BOTH method and path. */
 export function armMockReauth(method: string, path: string): void {
     armedReauth = { method: method.toUpperCase(), path };
+}
+
+let armedPayment: MyPaymentStatus | null = null;
+
+/**
+ * Mock-only, one-shot: how the next payment that a customer starts will end. Without
+ * it the payment is `cleared`, and one from a saved bank account `pending`.
+ */
+export function armMockPayment(result: MyPaymentStatus): void {
+    armedPayment = result;
+}
+function takeArmedPayment(): MyPaymentStatus | null {
+    const result = armedPayment;
+    armedPayment = null;
+    return result;
 }
 
 interface MockOnceArm {
@@ -10437,7 +10466,7 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
     }
     if (path.startsWith('/api/billing/')) {
         const { billingMock } = await import('./billing-mock');
-        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, listRows, exportRows });
+        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, users: db.users, listRows, exportRows, takePayment: takeArmedPayment });
     }
     const pushResult = await pushFetch(path, opts);
     if (pushResult !== undefined) return pushResult;
@@ -12287,12 +12316,13 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         // demoable: user 1 (Ian, unprivileged) is GROUP ADMIN of odd-id
         // groups and a bare member of even ones — picking an odd group
         // lights up member-admin-gated UI; users-category holders manage
-        // their groups; superusers are group admins everywhere.
+        // their groups; superusers are group admins everywhere. Anyone else
+        // has what their stored membership says.
         const permissions =
             user.is_superuser ? { admin: 1 }
             : user.permissions['users'] ? { manage_group: true, view_members: true }
-            : user.id === 1 && groupId % 2 === 1 ? { admin: true }
-            : {};
+            : user.id === 1 ? (groupId % 2 === 1 ? { admin: true } : {})
+            : { ...db.members.find((row) => row.group === groupId && row.user === user.id && row.is_active)?.permissions };
         return {
             status: true,
             data: {
