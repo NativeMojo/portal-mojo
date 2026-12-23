@@ -2851,6 +2851,20 @@
       ]
     },
     {
+      "id": "packages/portal-mojo/src/admin/domains/observability.ts:<module>:import:5",
+      "file": "packages/portal-mojo/src/admin/domains/observability.ts",
+      "owner": "<module>",
+      "launcher": "import",
+      "body": [],
+      "category": "dependency",
+      "parent": "<module>",
+      "target": null,
+      "fingerprint": "b7c0567f7cf37651e7da",
+      "categories": [
+        "dependency"
+      ]
+    },
+    {
       "id": "packages/portal-mojo/src/admin/identity/members/MemberDetail.tsx:editRole:memberForm:0",
       "file": "packages/portal-mojo/src/admin/identity/members/MemberDetail.tsx",
       "owner": "editRole",
