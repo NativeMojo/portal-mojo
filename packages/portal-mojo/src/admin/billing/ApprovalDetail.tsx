@@ -5,7 +5,7 @@ import { DetailView, Eyebrow, StatusPanel, fmt } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { openInvoice } from './InvoiceDetail';
 import { ApprovalModel, BillingAccountModel, InvoiceModel, IssuerModel, PaymentModel } from './models';
-import { invoiceName, personName, useInvoiceNumbers } from './names';
+import { invoiceName, personName, useInvoiceNumbers, useSubscriptionName } from './names';
 import { openPayment } from './PaymentDetail';
 import { Fact, METHOD_LABELS, ReasonField, RecordPending, coversText, customerName, percent, sentence, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
@@ -84,6 +84,7 @@ const VALUES: Record<string, [label: string, read: Read]> = {
     percent_bps: ['Takes off', (value: number) => percent(value)],
     fixed_amount: ['Takes off', (value: number, amount) => amount(value)],
     covers: ['Applies to', (value: LineKind[]) => coversText(value)],
+    subscription: ['Applies to', (value: number) => <OneSubscription id={value} />],
     starts_on: ['From', day],
     ends_on: ['Until', day],
     next_invoice_only: ['How often', (value: boolean) => value && 'Only on the next invoice'],
@@ -116,6 +117,8 @@ function Asked({ row }: { row: Approval }) {
         </>
     );
 }
+
+const OneSubscription = ({ id }: { id: number }) => useSubscriptionName(id);
 
 interface PaidBill { invoice: number; amount?: number }
 function PaidBills({ bills, amount }: { bills: PaidBill[]; amount: (value: number) => string }) {

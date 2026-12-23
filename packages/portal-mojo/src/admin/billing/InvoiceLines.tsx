@@ -1,6 +1,7 @@
 // The lines and totals of a bill, saved or only previewed. Every amount is the server's.
 import { money } from '../../billing';
 import { fmt } from '../../ui';
+import { lastDay } from './parts';
 import type { Invoice, InvoiceLine, InvoicePreview } from './types';
 
 type Priced = InvoicePreview | Invoice;
@@ -23,6 +24,7 @@ export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (lin
                         <tr key={line.position}>
                             <td>
                                 {line.description || '—'}
+                                {'period_start' in line && line.period_start && <small>{fmt.date(line.period_start)} to {fmt.date(lastDay(line.period_end))}</small>}
                                 {detailText(line.detail) && <small>{detailText(line.detail)}</small>}
                                 {line.discounts?.map((discount) => <small key={discount.key}>{discount.name}: <Less amount={discount.amount} currency={currency} /></small>)}
                                 {!!line.waived_amount && <small>Free shipping: <Less amount={line.waived_amount} currency={currency} /></small>}

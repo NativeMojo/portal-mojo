@@ -35,16 +35,21 @@ export function discountBody(draft: DiscountDraft): Record<string, unknown> | nu
     return { name: name.trim(), reason: reason.trim(), ...size, ...(covers ? { covers: covers.split(',') as LineKind[] } : {}) };
 }
 
-export function DiscountFields({ value, currency, onChange }: { value: DiscountDraft; currency: string; onChange: (value: DiscountDraft) => void }) {
+/** `percentOnly`: for one subscription, which takes nothing else. */
+export function DiscountFields({ value, currency, onChange, percentOnly }: { value: DiscountDraft; currency: string; onChange: (value: DiscountDraft) => void; percentOnly?: boolean }) {
     const set = (patch: Partial<DiscountDraft>) => onChange({ ...value, ...patch });
     const wrong = value.kind === 'percent' && value.percent !== '' && readPercent(value.percent) == null;
     return (
         <div className="form-grid">
             <Field label="Name" required>{(id) => <input id={id} className="input" maxLength={128} value={value.name} onChange={(event) => set({ name: event.target.value })} />}</Field>
-            <Field label="Applies to" help="Shipping is only discounted when you choose it.">
-                {(id) => <Select id={id} value={value.covers} options={COVERS} onChange={(covers) => set({ covers: String(covers) })} />}
-            </Field>
-            <Field label="Type">{(id) => <Select id={id} value={value.kind} options={KINDS} onChange={(kind) => set({ kind: kind as DiscountDraft['kind'] })} />}</Field>
+            {!percentOnly && (
+                <>
+                    <Field label="Applies to" help="Shipping is only discounted when you choose it.">
+                        {(id) => <Select id={id} value={value.covers} options={COVERS} onChange={(covers) => set({ covers: String(covers) })} />}
+                    </Field>
+                    <Field label="Type">{(id) => <Select id={id} value={value.kind} options={KINDS} onChange={(kind) => set({ kind: kind as DiscountDraft['kind'] })} />}</Field>
+                </>
+            )}
             {value.kind === 'percent' ? (
                 <Field label="Percent" required>
                     {(id) => (

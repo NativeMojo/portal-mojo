@@ -71,7 +71,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                                     key={discount.key} label={discount.name} actionIcon="bi-x-lg" actionTitle={`Remove ${discount.name}`}
                                     action={draft && canManage ? () => void openRemoveDiscount(context, row, discount) : undefined}
                                 >
-                                    {discountText(discount, row.currency)} <span className="dim">{coversText(discount.covers)}{discount.reason && ` · ${discount.reason}`}</span>
+                                    {discountText(discount, row.currency)} <span className="dim">{coversText(discount.covers, discount.subscription)}{discount.reason && ` · ${discount.reason}`}</span>
                                 </FlatRow>
                             ))}
                             <Eyebrow>Details</Eyebrow>

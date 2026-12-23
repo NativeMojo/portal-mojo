@@ -1,7 +1,8 @@
 // Names for records that a reply only holds the id of.
 import { useCan } from '../../client/runtime';
-import { InvoiceModel } from './models';
+import { InvoiceModel, SubscriptionModel } from './models';
 import { useBillingScope } from './scope';
+import type { SubscriptionRow } from './types';
 
 /** The number of a bill. null is a draft, and some lists do not hold it before #14834. */
 export const invoiceName = (row: { invoice_id: number | null; invoice_number?: string | null }): string =>
@@ -16,4 +17,13 @@ export function useInvoiceNumbers(ids: number[]): (id: number) => string {
     const params = useBillingScope().params({ id__in: found.join(','), size: found.length });
     const { data, isLoading } = InvoiceModel.useList(params ?? {}, { enabled: can && params != null && found.length > 0 });
     return (id) => isLoading ? '…' : invoiceName({ invoice_id: id, invoice_number: data?.rows.find((row) => row.id === id)?.number ?? undefined });
+}
+
+/** `Basic: Kiosk K-1042`, as on its bills. */
+export const subscriptionName = ({ plan, reference }: Pick<SubscriptionRow, 'plan' | 'reference'>): string => reference ? `${plan.name}: ${reference}` : plan.name;
+
+/** The same from its id, for whoever may read it. */
+export function useSubscriptionName(id: number | null): string {
+    const { can } = useCan(SubscriptionModel.permissions.view!), row = SubscriptionModel.useOne(can ? id : null).data;
+    return row ? subscriptionName(row) : 'One subscription';
 }

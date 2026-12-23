@@ -63,9 +63,9 @@ export const customerName = (row: { account?: { name: string } | null; account_i
 export const percent = (bps: number): string => `${bps / 100}%`;
 export const discountText = (discount: { percent_bps: number | null; fixed_amount: number | null }, currency: string): string =>
     discount.percent_bps == null ? money(discount.fixed_amount, currency) : percent(discount.percent_bps);
-/** Empty covers items and plans. */
-export const coversText = (covers: LineKind[]): string =>
-    (covers.length ? covers : ['item', 'subscription'] as const).map((kind) => LINE_KIND_LABELS[kind]).join(', ');
+/** Empty covers items and plans. With a `subscription` it covers only that one. */
+export const coversText = (covers: LineKind[], subscription?: number | null): string => subscription != null ? 'One subscription'
+    : (covers.length ? covers : ['item', 'subscription'] as const).map((kind) => LINE_KIND_LABELS[kind]).join(', ');
 
 /** A calendar day some days away. */
 export function addDays(day: BillingDate, days: number): BillingDate {

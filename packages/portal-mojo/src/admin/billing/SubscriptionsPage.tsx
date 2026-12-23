@@ -1,6 +1,3 @@
-import { BillingPage } from './parts';
+import { SubscriptionList } from './Subscriptions';
 
-// A stub: the page list already has it (#14842).
-export function SubscriptionsPage() {
-    return <BillingPage title="Subscriptions" />;
-}
+export const SubscriptionsPage = () => <SubscriptionList />;
