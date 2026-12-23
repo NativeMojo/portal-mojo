@@ -86,9 +86,10 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
             {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : !bill.can_pay_online ? <p>This bill cannot be paid online now.</p> : (
                 <fieldset className="bill-ways">
                     <legend className="field-label">Pay with</legend>
+                    {/* Another way is another payment: the server closes the one before it, or refuses. */}
                     {ways.map(({ way, label, hint }) => (
                         <label key={way} className="check-row">
-                            <input type="radio" name="way" checked={chosen === way} onChange={() => setPicked(way)} />
+                            <input type="radio" name="way" checked={chosen === way} onChange={() => { setPicked(way); pay.reset(); }} />
                             <span>{label}{hint && <small>{hint}</small>}</span>
                         </label>
                     ))}

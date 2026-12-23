@@ -156,6 +156,7 @@ async function reading() {
     await shows('21–22 of 22');
     assert(at().endsWith('/invoices?start=20'));
     assert(buttons('Next page')[0].disabled);
+    for (const found of main().querySelectorAll('tbody tr')) assert.equal(found.querySelector('.chip-warning')?.textContent, 'Test', 'a test bill is marked in the list');
     await click(await row('TEST-INV-00001'));
     const [paid] = (await mine('invoices', { account: test.uuid })).filter((found) => found.number === 'TEST-INV-00001');
     await arrive(`/${test.uuid}/invoices/${paid.uuid}`);
@@ -215,7 +216,7 @@ async function editCompany(slug, changes) {
 }
 const status = () => main().querySelector('article header .chip').textContent;
 const isStatus = (word) => wait(() => status() === word, `the bill must be "${word}"`);
-const noBanner = () => assert.equal(main().querySelector('[role="status"]'), null);
+const noBanner = () => assert(!main().querySelector('[role="status"]'), 'no result of a payment is shown');
 const pays = () => sent('POST', /\/my\/pay\//);
 
 async function paying() {
@@ -224,7 +225,7 @@ async function paying() {
         ['cleared', 'Paid. Thank you.', 'Paid'], ['pending', 'Your payment is on its way. A bank payment can take days.', 'Processing'],
         ['failed', 'The payment did not go through.', 'To pay'], ['canceled', 'You did not pay.', 'To pay'], ['returned', 'The bank took this payment back.', 'To pay'],
     ]) {
-        const { uuid, path } = await openBill(acme);
+        const { uuid, number, path } = await openBill(acme);
         await click('Pay');
         await opened('Pay with');
         await click(input('Another way'));
@@ -240,9 +241,12 @@ async function paying() {
         assert(!('method' in body) && !('amount' in body));
         await shows(words);
         await isStatus(after);
-        assert.equal(buttons('Pay').length, after === 'To pay' ? 1 : 0, `${result}: may it be paid again`);
+        for (const way of ['Pay', 'Use $20.00 of credit']) assert.equal(buttons(way).length, after === 'To pay' ? 1 : 0, `${result}: "${way}" again`);
         assert.equal(pays().length, 1);
         assert.equal(sessionStorage.getItem(`mojo-billing-payment:${uuid}`)?.length, 32);
+        await open(path);
+        await shows(number);
+        noBanner();
     }
     // The address alone proves nothing.
     const { uuid, path } = await openBill(acme);
@@ -288,6 +292,28 @@ async function paying() {
         assert.equal(pays()[0].body.expected_revision, paid.revision, 'nobody pays an amount they did not see');
         assert.equal(buttons('Pay').length, 0);
     }
+    // One that needs attention is not offered.
+    await openBill(acme);
+    armMockResponseOnce('GET', '/api/billing/my/methods', { mapData: (rows) => rows.map((found) => ({ ...found, needs_action: found.uuid === card.uuid })) });
+    await click('Pay');
+    await opened('ending 6789');
+    assert(!dialog().textContent.includes('Visa ending 4242'), 'a card that cannot be charged is not offered');
+
+    // No answer came, and the person picks another way: that is a new payment.
+    const lost = await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    await click(input('Another way'));
+    armMockPayment('waiting');
+    armMockResponseOnce('POST', `/api/billing/my/pay/${lost.uuid}`, { mapData: () => { throw new Error('No answer'); } });
+    await click('Pay $20.00');
+    await refused('No answer');
+    await click(input('Visa ending 4242'));
+    await click('Pay $20.00');
+    await wait(() => pays().length === 2, 'it is sent again');
+    await shows('Paid. Thank you.');
+    await isStatus('Paid');
+
     // The card is refused, and then it is not.
     await openBill(acme);
     await click('Pay');
@@ -343,13 +369,14 @@ async function held() {
 }
 
 async function credit() {
-    const { uuid } = await openBill(acme);
+    const { uuid, revision } = await openBill(acme);
     await click('Use $20.00 of credit');
     await opened(`You have ${money(acme.credit_amount, 'USD')} of credit. The bill is then paid.`);
     await click('Use $20.00');
     await closed();
     await isStatus('Paid');
-    assert.equal(sent('POST', `/api/billing/my/use_credit/${uuid}`)[0].body.amount, 2000);
+    const [{ body }] = sent('POST', `/api/billing/my/use_credit/${uuid}`);
+    assert.deepEqual([body.amount, body.expected_revision], [2000, revision], 'the amount and the bill that they saw');
     await openBill(acme, { lines: [{ description: 'Repair', quantity: 1, unit_amount: 60_000 }] });
     await click('Use $530.00 of credit');
     await opened('$70.00 of this bill is then still to pay.');
@@ -576,7 +603,9 @@ async function plans() {
     assert.equal((await mine(`invoice/${signUp.pay_invoice}`)).status, 'void');
 
     await cancel('Truck 7', 'It will not start.');
+    assert.equal(dialog().querySelector('h2').textContent, 'Cancel Basic: Truck 7?', 'which of the two');
     await click('Cancel plan');
+    await said('Basic: Truck 7 was cancelled.');
     await wait(() => plan('Truck 7').textContent.includes('Ended'), 'it ended');
     assert.deepEqual([...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')).sort(), [...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')), 'what is over comes last');
     assert(!plan('Truck 7').textContent.includes('Last day'), 'it never ran');

@@ -34,14 +34,16 @@ function whatHappens({ status, pay_invoice, period_end }: MySubscription): strin
 function Plan({ row, base, can }: { row: MySubscription; base: string; can: MyAccount['can'] }) {
     const cancel = useMyBillingAction('cancel'), { plan, status, ends_on } = row;
     const [text, tone] = row.pay_invoice ? ['Waiting for payment', 'warning'] as const : STATUS[status];
+    // An account can have several of one plan.
+    const name = [plan.name, row.reference].filter(Boolean).join(': ');
     const price = row.unit_amount == null ? null : `${row.quantity === 1 ? '' : `${quantity(row.quantity)} × `}${money(row.unit_amount, row.currency)} per ${plan.interval}`;
 
     const end = async () => {
         const sure = await modal.confirm({
-            title: `Cancel ${plan.name}?`, confirmText: 'Cancel plan', cancelText: 'Keep plan', danger: true,
+            title: `Cancel ${name}?`, confirmText: 'Cancel plan', cancelText: 'Keep plan', danger: true,
             message: <div className="bill-lines"><p>{whatHappens(row)}</p><p><b>Only the business can undo this.</b></p></div>,
         });
-        if (sure) cancel.mutate({ uuid: row.uuid, revision: row.revision }, { onSuccess: () => { toast.success(`${plan.name} was cancelled.`); }, onError: sayError });
+        if (sure) cancel.mutate({ uuid: row.uuid, revision: row.revision }, { onSuccess: () => { toast.success(`${name} was cancelled.`); }, onError: sayError });
     };
     return (
         <section className="panel panel-pad bill-stack" aria-label={plan.name}>
