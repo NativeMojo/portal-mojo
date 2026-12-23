@@ -51,7 +51,9 @@ membership in that group is enough.
   accounts for a member (#14834).
 
 A page can also be given to a business that uses no personas: each entry has
-`path`, `label`, `icon`, `permissions` and `element`. Guard it with `Guarded`.
+`path`, `label`, `icon`, `permissions` and `element`. Guard it with `Guarded`, and
+put `RequiresGroup` inside it: without an active group the pages are about every
+business that the person may see.
 
 ## The pages
 
@@ -98,8 +100,8 @@ list it was made from.
 
 - There is one figure for each currency. They are never added together.
 - Test accounts are left out of the amounts, the drafts and the overdue bills.
-  Online tries and webhooks do not say whether they are a test, so those two
-  counts include them, and say so.
+  Approvals, online tries and webhooks do not say whether they are a test, so
+  those three counts include them, and say so.
 - Credit that was given is not money received.
 - "Today" is the day where the person is.
 
@@ -116,8 +118,9 @@ put right with a credit note, or by voiding it.
 
 Above the company's limit nothing happens yet. The form closes, says "Someone else
 must approve this first. Nothing has changed yet.", and the request is on the
-Approvals page. Whoever asked for it can take it back there, and cannot approve
-it. A request that was approved and could not be carried out says why.
+Approvals page. Whoever asked for it cannot approve it, but can take it back there
+if they have `approve_money`. A request that was approved and could not be carried
+out says why.
 
 A form that finds a newer version of its record shows that version and waits for
 another click. An edit sends only what was typed, so what someone else changed stays.
