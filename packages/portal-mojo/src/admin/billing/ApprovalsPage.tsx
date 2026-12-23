@@ -39,7 +39,7 @@ export function ApprovalsPage() {
                     { key: 'rejected', label: 'Rejected', params: { state: 'rejected' } }, { key: 'failed', label: 'Failed', params: { state: 'failed' } },
                     { key: 'expired', label: 'Expired', params: { state: 'waiting', expires_at__lte: now } }, { key: 'all', label: 'All', params: {} },
                 ]}
-                defaultSort="-created" searchPlaceholder="Search reason" columnChooser onRowClick={(row) => void openApproval(scope.context, row.id, row.account?.name)}
+                defaultSort="-created" searchPlaceholder="Search customer or reason" columnChooser onRowClick={(row) => void openApproval(scope.context, row.id, row.account?.name)}
             />
         </div>
     );

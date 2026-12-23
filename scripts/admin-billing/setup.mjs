@@ -139,7 +139,7 @@ export default {
             assert.deepEqual(await menuItems(), []);
         }
     },
-    'follow-up has the overdue bills, the oldest first': async () => {
+    'follow-up has the overdue bills, the oldest first, and what automatic payment and email left behind': async () => {
         await open('/follow-up', OPERATOR);
         await wait(() => rows().length, 'the bills');
         const { params } = sent('GET', '/api/billing/invoice').at(-1), today = params.due_on__lt;
@@ -151,6 +151,22 @@ export default {
         assert.match(rows()[0].textContent, new RegExp(`${days} days?`));
         await click(rows()[0]);
         await opened(late[0].number);
+        for (const [tab, state] of [['Charge failed', 'failed'], ["Waiting for the customer's OK", 'held']]) {
+            await open('/follow-up', OPERATOR);
+            forget();
+            await click(tab, main());
+            const found = (await list('invoice', { state: 'issued', mode: 'live', autopay_state: state })).filter((bill) => bill.balance_amount > 0);
+            await wait(() => found.length && rows().length === found.length && rows().every((shown) => found.some((bill) => shown.textContent.includes(bill.number))), `the bills under "${tab}"`);
+            const { params: asked } = sent('GET', '/api/billing/invoice').at(-1);
+            assert.deepEqual([asked.autopay_state, asked.state, Number(asked.balance_amount__gt), asked.mode, 'due_on__lt' in asked], [state, 'issued', 0, 'live', false]);
+        }
+        await click('Emails to check', main());
+        await wait(() => rows().length && rows().every((shown) => shown.textContent.includes('No known result')), 'the emails that nobody knows about');
+        assert.equal(String(sent('GET', '/api/billing/notice').at(-1).params.sent_at__isnull), 'true');
+        assert(!/failed to send|not sent/i.test(rows()[0].textContent), 'nobody knows that it failed');
+        const number = (await list('notice', { sent_at__isnull: true })).find((notice) => notice.invoice_number).invoice_number;
+        await click(rows().find((shown) => shown.textContent.includes(number)));
+        await opened(number);
         await open('/follow-up', MEMBER, BUSINESS);
         await wait(() => sent('GET', '/api/billing/invoice').length, 'its own bills');
         assert.equal(Number(sent('GET', '/api/billing/invoice')[0].params.group), BUSINESS);

@@ -56,7 +56,7 @@ export function sentence(code: string): string {
     return words && words[0]!.toUpperCase() + words.slice(1);
 }
 
-/** Who a record is for. The server may leave the account out of a list. */
+/** Who a record is for. An online try or an approval that was read alone holds only the account's id. */
 export const customerName = (row: { account?: { name: string } | null; account_id?: number | null }): string =>
     row.account?.name || (row.account_id == null ? '—' : `Account ${row.account_id}`);
 

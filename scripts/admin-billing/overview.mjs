@@ -25,8 +25,13 @@ export default {
         assert.deepEqual(await shown('Received in 30 days'), sums(received, 'amount'));
         assert.deepEqual(await shown('Overdue bills'), [String(late.length)]);
         assert.deepEqual(await shown('Drafts'), [String(invoices.filter((row) => row.mode === 'live' && row.state === 'draft').length)]);
+        for (const [label, autopay_state] of [['Charge failed', 'failed'], ["Waiting for the customer's OK", 'held']]) assert.deepEqual(await shown(label), [String(owed.filter((row) => row.autopay_state === autopay_state).length)], label);
+        assert(owed.some((row) => row.autopay_state === 'failed') && owed.some((row) => row.autopay_state === 'held'), 'the examples have both');
+        assert.deepEqual(await shown('Emails to check'), [String((await list('notice', { sent_at__isnull: true })).length)]);
         assert.deepEqual([await shown('Approvals waiting'), await shown('Payments that need a person'), await shown('Webhooks that need a person')], [['1'], ['1'], ['1']]);
-        for (const label of ['Approvals waiting', 'Payments that need a person', 'Webhooks that need a person']) assert(card(label).textContent.includes('Also of test accounts'), `${label} says what it counts`);
+        for (const label of ['Emails to check', 'Approvals waiting', 'Payments that need a person', 'Webhooks that need a person']) assert(card(label).textContent.includes('Also of test accounts'), `${label} says what it counts`);
+
+        for (const [label, tab] of [['Charge failed', 'failed'], ["Waiting for the customer's OK", 'asking'], ['Emails to check', 'emails']]) assert.match(card(label).querySelector('a').getAttribute('href'), new RegExp(`/billing/follow-up\\?.*billing_tab=${tab}`));
 
         const usd = owed.filter((row) => row.currency === 'USD');
         await click(card('Owed').querySelector('a[href*="currency=USD"]'));

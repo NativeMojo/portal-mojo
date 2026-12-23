@@ -4,12 +4,12 @@ import { InvoiceModel, SubscriptionModel } from './models';
 import { useBillingScope } from './scope';
 import type { SubscriptionRow } from './types';
 
-/** The number of a bill. null is a draft, and some lists do not hold it before #14834. */
+/** The number of a bill. null is a draft. */
 export const invoiceName = (row: { invoice_id: number | null; invoice_number?: string | null }): string =>
     row.invoice_id == null ? '—' : row.invoice_number === null ? 'Draft' : row.invoice_number ?? `Invoice ${row.invoice_id}`;
 
-/** Who did something. Someone who was erased has no name. */
-export const personName = (name: string | null, id: number | null): string => name || (id == null ? 'An API key' : `Person ${id}`);
+/** Who did something. Billing also does things by itself, and someone who was erased has no name. */
+export const personName = (name: string | null, id: number | null): string => name || (id == null ? 'The system' : `Person ${id}`);
 
 /** Reads the numbers of some bills at once. Someone who may not open bills gets their ids. */
 export function useInvoiceNumbers(ids: number[]): (id: number) => string {

@@ -49,7 +49,7 @@ export function DiscountList({ account, subscription }: { account?: BillingAccou
     return (
         <ModelTable
             model={DiscountModel} title="Discounts" embedded paramsMode={account ? 'local' : 'url'} columns={columns} filters={filters}
-            fixedParams={scope.params({ ...(account && { account: account.id }), ...(subscription && { subscription: subscription.id }) })} defaultSort="-created" searchPlaceholder="Search by name"
+            fixedParams={scope.params({ ...(account && { account: account.id }), ...(subscription && { subscription: subscription.id }) })} defaultSort="-created" searchPlaceholder={account ? 'Search by name' : 'Search customer or name'}
             onRowClick={(row) => void openDiscount(scope.context, row.id)} addLabel={canCreate ? 'New discount' : undefined}
             onAdd={canCreate ? () => void openDiscountForm(scope.context, account, subscription) : undefined}
         />

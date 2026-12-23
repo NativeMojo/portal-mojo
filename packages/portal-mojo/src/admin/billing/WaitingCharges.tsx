@@ -17,24 +17,22 @@ import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
 /** On no bill yet, and not removed. */
 const WAITING = { is_active: true, line__isnull: true };
 const isWaiting = (row: PendingItem) => row.is_active && row.line_id == null;
-// A list has the account, and so its currency, with #14834.
-const priceText = (row: { quantity: number; unit_amount: number; account?: BillingAccountRef }, currency = row.account?.currency) =>
-    currency ? `${row.quantity} × ${money(row.unit_amount, currency)}` : '—';
+const priceText = ({ quantity, unit_amount, account }: PendingItemRow | PendingItem) => `${quantity} × ${money(unit_amount, account.currency)}`;
 
 /** `account`: only this customer's, inside its record. */
 export function WaitingCharges({ account }: { account?: BillingAccountRef }) {
     const scope = useBillingScope(), canCreate = useCan(PendingItemModel.permissions.manage!).can && scope.ready;
     const columns = listColumns<PendingItemRow>([
         { key: 'description', label: 'Charge', sortable: true, hideable: false },
-        ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: PendingItemRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> }]),
-        { key: 'unit_amount', label: 'Price', align: 'end', render: (row) => <span className="billing-admin-inline">{priceText(row, account?.currency)}</span> },
+        ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: PendingItemRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> }]),
+        { key: 'unit_amount', label: 'Price', align: 'end', render: (row) => <span className="billing-admin-inline">{priceText(row)}</span> },
         { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },
         { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
     ]);
     return (
         <ModelTable
             model={PendingItemModel} title="Waiting charges" embedded paramsMode={account ? 'local' : 'url'} columns={columns}
-            fixedParams={scope.params({ ...WAITING, ...(account ? { account: account.id } : {}) })} defaultSort="-created" searchPlaceholder="Search charges"
+            fixedParams={scope.params({ ...WAITING, ...(account ? { account: account.id } : {}) })} defaultSort="-created" searchPlaceholder={account ? 'Search charges' : 'Search customer or charge'}
             onRowClick={(row) => void openCharge(scope.context, row.id)} addLabel={canCreate ? 'Add charge' : undefined}
             onAdd={canCreate ? () => void openChargeForm(scope.context, account) : undefined}
         />

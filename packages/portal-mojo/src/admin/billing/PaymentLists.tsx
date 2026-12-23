@@ -22,9 +22,8 @@ const PAYMENT_FILTERS: FilterDef[] = [
     { key: 'method_kind', label: 'How it was paid', type: 'select', options: Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label })) },
     { key: 'received_on', label: 'Received on', type: 'daterange' },
     { key: 'created', label: 'Recorded', type: 'daterange' },
+    { key: 'account__mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] },
 ];
-// The server takes this one from a member of one business with #14834.
-const KIND: FilterDef = { key: 'account__mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] };
 const PAYMENT_PRESETS: Preset[] = [
     { key: 'all', label: 'All', params: {} },
     { key: 'money', label: 'Money received', params: { state: 'cleared', method_kind__not: 'goodwill' } },
@@ -37,8 +36,8 @@ export function PaymentList({ account }: { account?: number }) {
     return (
         <ModelTable
             model={PaymentModel} title="Payments" embedded paramsMode={account ? 'local' : 'url'} columns={of(PAYMENTS, account)} defaultSort="-created"
-            filters={scope.group == null ? [...PAYMENT_FILTERS, KIND] : PAYMENT_FILTERS} presets={account ? undefined : PAYMENT_PRESETS}
-            fixedParams={scope.params(account ? { account } : {})} searchPlaceholder="Search check number or reference" columnChooser={!account}
+            filters={PAYMENT_FILTERS} presets={account ? undefined : PAYMENT_PRESETS}
+            fixedParams={scope.params(account ? { account } : {})} searchPlaceholder={account ? 'Search check number or reference' : 'Search customer, check number or reference'} columnChooser={!account}
             onRowClick={(row) => void openPayment(scope.context, row.id)}
         />
     );
@@ -46,7 +45,7 @@ export function PaymentList({ account }: { account?: number }) {
 
 const TRIES = listColumns<PaymentAttemptRow>([
     { key: 'created', label: 'Started', sortable: true, hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
-    { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> },
+    { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
     { key: 'invoice_id', label: 'Invoice', render: (row) => <span className="billing-admin-inline">{invoiceName(row)}</span> },
     { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="attempt" status={row.status} /> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
@@ -67,7 +66,7 @@ export function AttemptList({ account }: { account?: number }) {
         <ModelTable
             model={PaymentAttemptModel} title="Online tries" embedded paramsMode={account ? 'local' : 'url'} columns={of(TRIES, account)} defaultSort="-created"
             filters={TRY_FILTERS} presets={account ? undefined : TRY_PRESETS} fixedParams={scope.params(account ? { account } : {})}
-            searchPlaceholder="Search the provider's reference" columnChooser={!account} onRowClick={(row) => void openAttempt(scope.context, row.id)}
+            searchPlaceholder={account ? "Search the provider's reference" : "Search customer or the provider's reference"} columnChooser={!account} onRowClick={(row) => void openAttempt(scope.context, row.id)}
         />
     );
 }

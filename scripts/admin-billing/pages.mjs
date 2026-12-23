@@ -48,10 +48,23 @@ export default {
     'one business has nothing of the whole company, also for someone who sees that elsewhere': async () => {
         await open('', OPERATOR, BUSINESS);
         await wait(() => main().querySelectorAll('.billing-admin-cards a').length > 4, 'the figures');
-        for (const text of ['Received in 30 days', 'Webhooks that need a person']) assert(!main().textContent.includes(text), text);
+        assert(main().textContent.includes('Received in 30 days'), 'what this business received');
+        assert.equal(String(sent('GET', '/api/billing/payment')[0].params.account__mode), 'live', 'without test money');
+        assert(!main().textContent.includes('Webhooks that need a person'));
         await go('/invoices');
         await click('New invoice');
         await choose('Customer', 'Acme Corp · USD');
+    },
+    'every list names the customer, and is searched by customer': async () => {
+        for (const page of ['/invoices?', '/payments?', '/subscriptions?', '/plans?billing_tab=discounts&', '/plans?billing_tab=charges&']) {
+            await open(`${page}search=Acme%20Corp%20Engineering`, OPERATOR);
+            await wait(() => rows().length && rows().every((row) => row.textContent.includes('Acme Corp Engineering')), `only this customer on ${page}`);
+        }
+        for (const page of ['/approvals?', '/payments?billing_tab=online&', '/follow-up?billing_tab=emails&']) {
+            await open(page, OPERATOR);
+            await wait(() => rows().length && rows().every((row) => row.textContent.includes('Acme Corp')), `the customers on ${page}`);
+            assert(![...main().querySelectorAll('td')].some((cell) => /^(Account|Person|Invoice) \d+$/.test(cell.textContent.trim())), `${page} has names, not numbers of the database`);
+        }
     },
     'a dialog keeps the business of its page, and a new bill is made in it': async () => {
         await open('/invoices', MEMBER, BUSINESS);

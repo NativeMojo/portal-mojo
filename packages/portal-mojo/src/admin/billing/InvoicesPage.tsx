@@ -41,7 +41,7 @@ export function InvoicesPage() {
                 { key: 'all', label: 'All', params: {} }, { key: 'drafts', label: 'Drafts', params: { state: 'draft' } }, { key: 'owed', label: 'Owed', params: OWED },
                 { key: 'overdue', label: 'Overdue', params: { ...OWED, due_on__lt: today() } }, { key: 'void', label: 'Void', params: { state: 'void' } },
             ]}
-            defaultSort="-created" searchPlaceholder="Search number, order number or reference" columnChooser
+            defaultSort="-created" searchPlaceholder="Search customer, number or reference" columnChooser
             onRowClick={(row) => void openInvoice(scope.context, row.id)} addLabel={canCreate ? 'New invoice' : undefined} onAdd={canCreate ? () => void create() : undefined}
         />
     );
