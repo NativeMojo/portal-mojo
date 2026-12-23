@@ -67,7 +67,7 @@ try {
     const customerLauncher = await server.ssrLoadModule('/packages/portal-mojo/src/assistant/launcher.ts');
     assert.equal(customer.CustomerAssistantLauncher, customerLauncher.CustomerAssistantLauncher);
     const billing = await server.ssrLoadModule('/packages/portal-mojo/src/billing/index.ts');
-    for (const name of ['money', 'currencyDecimals', 'AmountInput', 'billingErrorCode', 'invalidateBilling', 'useBillingAction', 'useBillingCreate', 'useBillingEdit', 'useMyAccounts', 'useMyInvoices', 'useMyInvoice', 'useMyPayment', 'useMyBillingAction']) assert.equal(typeof billing[name], 'function', `portal-mojo/billing must export ${name}`);
+    for (const name of ['money', 'currencyDecimals', 'AmountInput', 'billingErrorCode', 'invalidateBilling', 'useBillingAction', 'useBillingCreate', 'useBillingEdit', 'useMyAccounts', 'useMyInvoices', 'useMyInvoice', 'useMyAutopay', 'useMyPayment', 'useMyBillingAction']) assert.equal(typeof billing[name], 'function', `portal-mojo/billing must export ${name}`);
     const adminBilling = await server.ssrLoadModule('/packages/portal-mojo/src/admin/public/billing.ts');
     for (const name of ['IssuerModel', 'BillingAccountModel', 'InvoiceModel', 'PaymentModel', 'BillingEventModel', 'ApprovalModel', 'previewInvoice', 'BILLING_ADMIN_SECTION', 'billingPortalPages']) assert(adminBilling[name] !== undefined, `portal-mojo/admin/billing must export ${name}`);
     const account = await server.ssrLoadModule('/packages/portal-mojo/src/account/index.ts');
