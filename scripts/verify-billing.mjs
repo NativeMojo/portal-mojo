@@ -819,6 +819,8 @@ async function imports() {
     const { fetch } = globalThis;
     globalThis.fetch = async (...args) => { requests.push(args); throw new Error('no request at import'); };
     billing = await load('billing/index.ts');
+    // The pages load later, so they are not in the entry point.
+    await load('billing/pages/BillingArea.tsx');
     const customer = loaded();
     assert.deepEqual(customer.filter((id) => /\/src\/admin\/|mock/.test(id)), [], 'portal-mojo/billing must not load Admin or mock files');
     assert.deepEqual(customer.filter((id) => /\/src\/(client|ui|billing)\/index\.ts/.test(id) && !id.includes('/billing/')), [], 'nor a whole client or ui index');
