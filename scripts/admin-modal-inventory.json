@@ -14437,6 +14437,73 @@
       ]
     },
     {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:PayoutList:openPayout:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutList",
+      "launcher": "openPayout",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "PayoutList",
+      "target": "packages/portal-mojo/src/admin/billing/Payouts.tsx:openPayout",
+      "fingerprint": "e96ac36f37a68c85705c",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:openPayout:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "openPayout",
+      "launcher": "openBilling",
+      "body": [
+        "PayoutDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openPayout",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "ddd6f439e0f44fc4d42b",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:PayoutDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "Fact",
+        "Items"
+      ],
+      "category": "record",
+      "parent": "PayoutDetail",
+      "target": null,
+      "fingerprint": "4d27b0ccdb567dac452e",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Payouts.tsx:Items:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "Items",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "Items",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "2b914a7490011c22e0b3",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
       "id": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx:PaymentsPage:openPaymentForm:0",
       "file": "packages/portal-mojo/src/admin/billing/PaymentsPage.tsx",
       "owner": "PaymentsPage",
@@ -16057,6 +16124,20 @@
       "key": "'company'",
       "label": "Company",
       "fingerprint": "de3dd42f05a34ff54c7a"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "key": "'payout'",
+      "label": "Payout",
+      "fingerprint": "f6f608b93c824a23ece7"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",
+      "owner": "PayoutDetail",
+      "key": "'items'",
+      "label": "What is in it",
+      "fingerprint": "ffd9d8b8d529f7558069"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/Providers.tsx",

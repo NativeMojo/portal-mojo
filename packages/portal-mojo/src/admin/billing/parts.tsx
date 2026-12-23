@@ -21,6 +21,10 @@ const STATUSES = {
         succeeded: ['Sent', 'success'], failed: ['Failed', 'danger'],
     },
     dispute: { open: ['To answer', 'warning'], won: ['Won', 'success'], lost: ['Lost', 'danger'] },
+    payout: { pending: ['On its way', 'info'], paid: ['Paid', 'success'], failed: ['Failed', 'danger'] },
+    payout_contents: {
+        waiting: ['Not known yet', 'muted'], complete: ['Adds up', 'success'], mismatch: ['Does not add up', 'danger'], not_listed: ['Not listed', 'warning'],
+    },
     approval: {
         waiting: ['Waiting', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'muted'], failed: ['Could not be done', 'danger'],
         expired: ['Expired', 'muted'],

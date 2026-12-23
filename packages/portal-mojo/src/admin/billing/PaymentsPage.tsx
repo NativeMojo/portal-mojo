@@ -1,10 +1,11 @@
 import { useCan } from '../../client/runtime';
 import { BillingTabs } from './BillingTabs';
 import { DisputeList } from './Disputes';
-import { PaymentAttemptModel, PaymentModel } from './models';
+import { PaymentAttemptModel, PaymentModel, PayoutModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
 import { BillingPage } from './parts';
+import { PayoutList } from './Payouts';
 import { RefundList } from './Refunds';
 import { useBillingScope } from './scope';
 
@@ -27,6 +28,8 @@ export function PaymentsPage() {
                     { key: 'online', label: 'Online tries', permissions: PaymentAttemptModel.permissions.view, render: () => <AttemptList /> },
                     { key: 'refunds', label: 'Refunds', render: () => <RefundList /> },
                     { key: 'disputes', label: 'Disputes and returns', render: () => <DisputeList /> },
+                    // A payout is of the whole company.
+                    ...(scope.ready && scope.group == null ? [{ key: 'payouts', label: 'Payouts', permissions: PayoutModel.permissions.view, render: () => <PayoutList /> }] : []),
                 ]}
             />
         </BillingPage>
