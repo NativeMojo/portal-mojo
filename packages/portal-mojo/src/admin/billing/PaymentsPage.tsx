@@ -1,9 +1,10 @@
 import { useCan } from '../../client/runtime';
 import { BillingTabs } from './BillingTabs';
-import { PaymentModel } from './models';
+import { PaymentAttemptModel, PaymentModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
 import { BillingPage } from './parts';
+import { RefundList } from './Refunds';
 import { useBillingScope } from './scope';
 
 export function PaymentsPage() {
@@ -20,7 +21,11 @@ export function PaymentsPage() {
         >
             <BillingTabs
                 label="Payments"
-                tabs={[{ key: 'received', label: 'Received', render: () => <PaymentList /> }, { key: 'online', label: 'Online tries', render: () => <AttemptList /> }]}
+                tabs={[
+                    { key: 'received', label: 'Received', render: () => <PaymentList /> },
+                    { key: 'online', label: 'Online tries', permissions: PaymentAttemptModel.permissions.view, render: () => <AttemptList /> },
+                    { key: 'refunds', label: 'Refunds', render: () => <RefundList /> },
+                ]}
             />
         </BillingPage>
     );

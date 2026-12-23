@@ -207,3 +207,20 @@ export const create = (path, body) => api(`/api/billing/${path}`, { method: 'POS
 /** One action of a record, such as `write('invoice', row, 'void', { reason: 'x' })`. */
 export const write = (path, row, action, values = {}) => api(`/api/billing/${path}/${row.id}`, { method: 'POST', body: { [action]: { idempotency_key: crypto.randomUUID(), expected_revision: row.revision, ...values } } });
 export const money = (amount, currency) => billing.money(amount, currency);
+/** Give the member of the business these permissions, or take them away with 0. Each check puts them back. */
+export async function member(permissions) { await open('', SUPERUSER); await api('/api/group/member/193', { method: 'POST', body: { permissions } }); }
+/** Do something while the company has this approval limit. */
+export async function withLimit(second_approval_amount, work) {
+    const issuer = async () => api(`/api/billing/issuer/${(await list('issuer')).find((row) => row.slug === 'northwind').id}`);
+    const set = async (amount) => { await open('', SUPERUSER); const { id, revision } = await issuer(); return api(`/api/billing/issuer/${id}`, { method: 'POST', body: { second_approval_amount: amount, expected_revision: revision } }); };
+    await open('', SUPERUSER);
+    const before = (await issuer()).second_approval_amount;
+    await set(second_approval_amount);
+    try { await work(); } finally {
+        // Raising it again takes two people.
+        await set(before).catch(() => {});
+        const [raise] = await list('approval', { state: 'waiting', kind: 'limit_change' });
+        await open('', OPERATOR);
+        assert.equal((await write('approval', raise, 'approve')).status, 'approved');
+    }
+}

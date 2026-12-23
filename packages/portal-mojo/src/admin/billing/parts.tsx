@@ -1,7 +1,7 @@
 // The words, tones and small pieces that every billing page shares.
 import { useId, type ReactNode } from 'react';
 import { money, type BillingAddress, type BillingDate, type LineKind, type PaymentMethodKind } from '../../billing';
-import { Badge, FlatRow, type Column, type Tone } from '../../ui';
+import { Badge, FlatRow, type Column, type FilterDef, type Tone } from '../../ui';
 
 type Status = readonly [text: string, tone: Tone];
 
@@ -15,6 +15,10 @@ const STATUSES = {
         created: ['Starting', 'muted'], action_required: ['Waits for the customer', 'warning'], submitted: ['On its way', 'info'],
         unknown: ['No answer yet', 'warning'], held: ['Needs a person', 'danger'], succeeded: ['Paid', 'success'], failed: ['Failed', 'danger'],
         canceled: ['Canceled', 'muted'],
+    },
+    refund: {
+        created: ['Not confirmed yet', 'muted'], submitted: ['On its way', 'info'], action_required: ['Waits for the customer', 'warning'],
+        succeeded: ['Sent', 'success'], failed: ['Failed', 'danger'],
     },
     approval: {
         waiting: ['Waiting', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'muted'], failed: ['Could not be done', 'danger'],
@@ -45,8 +49,11 @@ export const TEST_CHIP = { text: 'Test', tone: 'warning' as Tone, icon: 'bi-cone
 /** Beside a customer or a status: a test record is not real money. */
 export const TestBadge = ({ mode }: { mode?: string }) => mode === 'test' ? <Badge tone="warning">Test</Badge> : null;
 
+/** For a list of money, where only the customer says whether it is real. */
+export const KIND_FILTER: FilterDef = { key: 'account__mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] };
+
 export const METHOD_LABELS: Record<PaymentMethodKind, string> = {
-    bank: 'Bank transfer', check: 'Check', cash: 'Cash', other: 'Other', goodwill: 'Goodwill', card: 'Card',
+    bank: 'Bank', check: 'Check', cash: 'Cash', other: 'Other', goodwill: 'Goodwill', card: 'Card',
 };
 export const LINE_KIND_LABELS: Record<LineKind, string> = { item: 'Items', subscription: 'Plans', charge: 'Charges', shipping: 'Shipping' };
 

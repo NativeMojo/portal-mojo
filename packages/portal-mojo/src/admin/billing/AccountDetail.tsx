@@ -11,7 +11,7 @@ import { openInvoiceForm } from './InvoiceForm';
 import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
-import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, listColumns } from './parts';
+import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, customerName, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import { SubscriptionList } from './Subscriptions';
 import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
@@ -19,6 +19,12 @@ import { WaitingCharges, billWaiting } from './WaitingCharges';
 
 export const openAccount = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <AccountDetail id={id} close={() => close(null)} />);
+
+/** Whose record it is. It opens the customer, for whoever may read customers. */
+export function CustomerFact({ row }: { row: { account: BillingAccountRef } }) {
+    const { context } = useBillingScope(), { can } = useCan(BillingAccountModel.permissions.view!);
+    return <Fact label="Customer">{can ? <button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button> : customerName(row)}</Fact>;
+}
 
 function AccountDetail({ id, close }: { id: number; close: () => void }) {
     const { context, ready } = useBillingScope();
