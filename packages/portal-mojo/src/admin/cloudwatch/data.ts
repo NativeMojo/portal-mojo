@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { mojoCall, useAuthSnapshot, type MetricsResponse, type Params } from '../../client/runtime';
 import type { MetricsFetchParams } from '../../charts';
 
-export const CLOUDWATCH_PERMISSIONS = ['sys.manage_aws'];
+export { CLOUDWATCH_PERMISSIONS } from '../aws-permissions';
 export const CLOUDWATCH_ACCOUNTS = ['ec2', 'rds', 'redis'] as const;
 export const CLOUDWATCH_GRANULARITIES = ['minutes', 'hours', 'days'] as const;
 
