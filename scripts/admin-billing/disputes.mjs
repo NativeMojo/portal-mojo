@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, VIEWER, answer, api, buttons, choose, click, closed, dialog, forget, list, main, member, open, opened, openRow, rows, said, sent, wait } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, VIEWER, answer, api, buttons, choose, click, closed, dialog, forget, list, main, member, open, opened, openRow, rows, said, sent, server, wait } from './harness.mjs';
+
+const { datetime } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/format.ts');
 
 const TAB = '/payments?billing_tab=disputes';
 const says = (text) => wait(() => dialog().textContent.includes(text), `the record must say "${text}"`);
@@ -11,8 +13,9 @@ export default {
         await open(TAB, OPERATOR);
         await click('To answer', main());
         await wait(() => rows().length === 3 && rows().every((row) => row.textContent.includes('To answer')), 'the open ones');
-        const due = (await list('dispute', { status: 'open', sort: 'due_at' })).map((row) => row.account.name);
-        await wait(() => sent('GET', '/api/billing/dispute').at(-1).params.sort === 'due_at' && rows().every((row, index) => row.children[1].textContent.trim() === due[index]), 'the soonest first');
+        const due = (await list('dispute', { status: 'open', sort: 'due_at' })).map((row) => [row.account.name, datetime(row.due_at)]);
+        await wait(() => sent('GET', '/api/billing/dispute').at(-1).params.sort === 'due_at' && rows().every((row, index) => row.children[1].textContent.trim() === due[index][0]), 'the soonest first');
+        assert(rows().every((row, index) => row.textContent.includes(due[index][1])), 'with the last moment to answer');
         await click('Which payment?', main());
         await wait(() => rows().length === 1 && rows()[0].textContent.includes('$600.00'), 'the return that nobody knows the payment of');
         await click('All', main());
@@ -22,12 +25,15 @@ export default {
         assert(sent('GET', '/api/billing/dispute').every(({ params }) => params.sort === 'amount'), 'in the order of the link');
     },
     'each says what it means and what to do': async () => {
+        await open(TAB, OPERATOR);
+        const asked = await list('dispute', { status: 'open' }), answerBy = (amount) => `Answer by ${datetime(asked.find((row) => row.amount === amount).due_at)} on the provider's site`;
+        const owed = 'Open the payment to see if a bill is owed again.';
         for (const [amount, status, ...texts] of [
-            ['$267.38', 'open', "on the provider's site", 'The bank holds $267.38. Until it is decided, the bill is owed again. Without an answer the money is lost.', 'Fraudulent'],
-            ['$97.70', 'open', "on the provider's site", 'The bank only asks. No money is gone yet.', 'Product not received'],
-            ['$50.00', 'won', 'Decided for you', 'The money is back.'],
-            ['$800.00', 'lost', 'Decided for the customer', 'The bill is owed again.'],
-            ['$300.00', 'lost', 'The bank took a payment back', 'Nobody can contest it. The bill is owed again.'],
+            ['$267.38', 'open', answerBy(26_738), `The bank holds $267.38 until it is decided. Without an answer the money is lost. ${owed}`, 'Fraudulent'],
+            ['$97.70', 'open', answerBy(9_770), 'The bank only asks. No money is gone yet.', 'Product not received'],
+            ['$50.00', 'won', 'Decided for you', 'You keep the money.'],
+            ['$800.00', 'lost', 'Decided for the customer', `The money is gone. ${owed}`],
+            ['$300.00', 'lost', 'The bank took a payment back', `Nobody can contest it. ${owed}`],
         ]) {
             await show(amount, status);
             for (const text of texts) await says(text);
@@ -48,8 +54,9 @@ export default {
         await click('Choose the payment');
         await opened('you choose again for the rest');
         const asked = await wait(() => sent('GET', '/api/billing/payment')[0], 'the payments of this customer');
-        assert.deepEqual([asked.params.method_kind, asked.params.state, String(asked.params.attempt__isnull)], ['bank', 'cleared', 'false']);
-        const [first] = await list('dispute', { payment__isnull: true }), [payment] = (await list('payment', { account: first.account.id, method_kind: 'bank' })).filter((row) => row.amount === 50_000);
+        const [first] = await list('dispute', { payment__isnull: true });
+        assert.deepEqual([asked.params.account, asked.params.method_kind, asked.params.state, String(asked.params.attempt__isnull)], [first.account.id, 'bank', 'cleared', 'false']);
+        const [payment] = (await list('payment', { account: first.account.id, method_kind: 'bank' })).filter((row) => row.amount === 50_000);
         assert(buttons('Take it from this payment')[0].disabled, 'nothing is chosen yet');
         await choose('Payment', payment.provider_ref);
         await click('Take it from this payment');
@@ -59,7 +66,7 @@ export default {
         await closed(1);
         const [{ body }] = sent('POST', /\/dispute\/\d+$/);
         assert.deepEqual([body.set_payment.payment, body.set_payment.expected_revision], [payment.id, first.revision]);
-        await says('Nobody can contest it. The bill is owed again.');
+        await says('Nobody can contest it.');
         const after = await api(`/api/billing/payment/${payment.id}`);
         assert.deepEqual([after.state, (await api(`/api/billing/invoice/${after.allocations[0].invoice_id}`)).balance_amount], ['returned', 50_000]);
         const [rest, ...more] = await list('dispute', { payment__isnull: true });
@@ -78,7 +85,7 @@ export default {
         await member({ manage_billing: 0, refund_payments: 1 });
         try {
             await show('$50.00', 'won', MEMBER, BUSINESS);
-            await says('The money is back.');
+            await says('You keep the money.');
             assert.equal(dialog().querySelectorAll('.billing-admin-link').length, 1, 'only the payment opens');
         } finally { await member({ manage_billing: 1, refund_payments: 0 }); }
     },

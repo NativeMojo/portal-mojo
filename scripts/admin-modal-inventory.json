@@ -12238,7 +12238,7 @@
       "category": "record",
       "parent": "PaymentDetail",
       "target": null,
-      "fingerprint": "ec98a58d81503bfc378f",
+      "fingerprint": "10251eb381261e233863",
       "categories": [
         "record"
       ]
@@ -16314,7 +16314,7 @@
       "owner": "PaymentDetail",
       "key": "'payment'",
       "label": "Payment",
-      "fingerprint": "656623054baadcd9b158"
+      "fingerprint": "392537cfaf3a6bf2d8a0"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",

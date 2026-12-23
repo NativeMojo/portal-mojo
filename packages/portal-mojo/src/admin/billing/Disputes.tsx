@@ -58,15 +58,18 @@ export function DisputeList() {
 export const openDispute = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <DisputeDetail id={id} close={() => close(null)} />);
 
+/** The money may have been credit, or the customer paid again since. Then no bill is owed. */
+const OWED = 'Open the payment to see if a bill is owed again.';
+
 /** What it means for the business, and what a person must do. */
 function meaning({ payment, kind, status, due_at, taken_amount, currency }: Dispute): [headline: string, meta: string] {
     if (!payment) return ['Which payment was this?', 'The bank did not say. Until you choose, transfers of this customer cannot be used or refunded.'];
-    if (kind === 'return') return ['The bank took a payment back', 'Nobody can contest it. The bill is owed again.'];
-    if (status === 'won') return ['Decided for you', 'The money is back.'];
-    if (status === 'lost') return ['Decided for the customer', 'The bill is owed again.'];
+    if (kind === 'return') return ['The bank took a payment back', `Nobody can contest it. ${OWED}`];
+    if (status === 'won') return ['Decided for you', 'You keep the money.'];
+    if (status === 'lost') return ['Decided for the customer', `The money is gone. ${OWED}`];
     return [
         `Answer ${due_at ? `by ${fmt.datetime(due_at)} ` : ''}on the provider's site`,
-        taken_amount ? `The bank holds ${money(taken_amount, currency)}. Until it is decided, the bill is owed again. Without an answer the money is lost.` : 'The bank only asks. No money is gone yet.',
+        taken_amount ? `The bank holds ${money(taken_amount, currency)} until it is decided. Without an answer the money is lost. ${OWED}` : 'The bank only asks. No money is gone yet.',
     ];
 }
 

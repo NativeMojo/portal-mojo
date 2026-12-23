@@ -199,7 +199,7 @@ function CreditNoteForm({ dialog, opened }: ActionProps) {
         <WriteForm
             dialog={dialog} title={`Credit ${named(row)}`} submitText="Make credit note" done="Credit note made" ready={ready}
             write={() => run({ reason: reason.trim(), ...(note.trim() ? { customer_note: note.trim() } : {}), ...(all ? {} : { lines }) })}
-            intro={<>What {customerName(row)} still owes goes down first. Anything already paid becomes credit on their account.{row.paid_amount > 0 && ' To send it back, open the payment and choose Refund.'}</>}
+            intro={<>What {customerName(row)} still owes goes down first. Anything already paid becomes credit on their account.{row.paid_amount > 0 && ' To send it back, open the payment.'}</>}
         >
             <label className="check-row"><input type="radio" name="credit" checked={all} onChange={() => setAll(true)} /> Everything that is left of this bill</label>
             <label className="check-row"><input type="radio" name="credit" checked={!all} onChange={() => setAll(false)} /> Some lines</label>

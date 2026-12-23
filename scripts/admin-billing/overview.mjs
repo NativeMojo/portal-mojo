@@ -36,6 +36,7 @@ export default {
         for (const [label, tab] of [['Charge failed', 'failed'], ["Waiting for the customer's OK", 'asking'], ['Emails to check', 'emails']]) assert.match(card(label).querySelector('a').getAttribute('href'), new RegExp(`/billing/follow-up\\?.*billing_tab=${tab}`));
 
         const disputes = (await list('dispute')).filter((row) => row.account.mode === 'live'), answer = disputes.filter((row) => row.status === 'open');
+        assert.deepEqual([...sent('GET', '/api/billing/dispute').map(({ params }) => params.account__mode), ...sent('GET', '/api/billing/account').map(({ params }) => params.mode)], ['live', 'live', 'live'], 'none of a test account: the examples have no such dispute, return or transfer');
         assert.deepEqual(await shown('Disputes to answer'), [String(answer.length)]);
         assert.deepEqual(await shown('Returns without a payment'), [String(disputes.filter((row) => row.payment_id == null).length)]);
         assert.deepEqual(await shown('Customers with money that pays no bill'), [String(accounts.filter((row) => row.mode === 'live' && row.unplaced_amount).length)]);

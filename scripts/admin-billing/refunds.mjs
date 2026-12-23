@@ -84,12 +84,12 @@ export default {
         await show(await paidFor('Spare camera'));
         await says('$493.62, sent back');
         assert.equal(buttons('Refund').length, 0);
-        assert(!dialog().textContent.includes('Someone who makes bills') && !dialog().textContent.includes('All of it is used'), 'and it needs no reason');
+        assert(!dialog().textContent.includes('Someone who makes bills') && !dialog().textContent.includes('Nothing is left'), 'and it needs no reason');
     },
     'without a Refund button the record says why, to whoever may refund': async () => {
         for (const [description, headline, why] of [
             ['Door sensors', 'taken back', ''],
-            ['Cable set', 'all of it used', 'All of it is used. To send money back, first make a credit note on the bill.'],
+            ['Cable set', 'all of it used', 'Nothing is left to send back. First make a credit note on the bill.'],
             ['Turnstile', '$100.00 not used yet', 'The bank can still take this back until'],
         ]) {
             await open('/payments', OPERATOR);
@@ -110,6 +110,25 @@ export default {
         await says('The bank has money of this payment. Wait for its decision.');
         assert.equal(buttons('Refund').length, 0);
         release();
+        await open('/payments', OPERATOR);
+        const late = await paidFor('Turnstile'), over = answer(`/api/billing/payment/${late.id}`, (row) => ({ ...row, hold_until: Math.floor(Date.now() / 1000) - 60 }));
+        await show(late);
+        await wait(() => buttons('Refund').length === 1, 'it can be refunded once the bank can no longer take it back');
+        assert(!dialog().textContent.includes('The bank can still take this back'));
+        over();
+    },
+    'money that was recorded by hand and sent back is returned here, or it stays credit': async () => {
+        await open('/payments', OPERATOR);
+        const [check] = await list('payment', { reference: 'Check 2210' });
+        for (const unused_amount of [0, 5000]) {
+            const release = answer(`/api/billing/payment/${check.id}`, (row) => ({ ...row, unused_amount }));
+            await show(check);
+            await says(unused_amount ? '$50.00 not used yet' : 'all of it used');
+            assert.equal(dialog().textContent.includes('Recorded by hand. If you send this money back, choose Return payment, or the customer can still spend it. If you keep a part, record that part again.'), unused_amount > 0);
+            release();
+        }
+        await menu('Return payment');
+        await opened('as when a check bounced, or you sent it back.');
     },
     'more went back than was left': async () => {
         await open('/payments', OPERATOR);
@@ -117,7 +136,7 @@ export default {
         await says('$120.00, $20.00 sent back, the rest is used');
         await says('$20.00 more was sent back than was left');
         await says('Make a credit note on its bill that comes to $20.00 with its tax.');
-        assert(!dialog().textContent.includes('All of it is used') && !buttons('Refund').length, 'only this credit note is needed');
+        assert(!dialog().textContent.includes('Nothing is left') && !buttons('Refund').length, 'only this credit note is needed');
     },
     'the refunds say what became of the money': async () => {
         await open('/payments?billing_tab=refunds', OPERATOR);
@@ -136,7 +155,7 @@ export default {
     },
     'someone who may only refund reads nothing else, and is told who can help': async () => {
         await open('/payments', OPERATOR);
-        const byHand = (await list('payment', { reference: 'Transfer 88120' })).find((row) => row.account.name === 'Acme Corp' && row.account.mode === 'live');
+        const [byHand] = await list('payment', { reference: 'Check 2210' });
         const online = await credit(), bill = await write('invoice', await api('/api/billing/invoice', { method: 'POST', body: { idempotency_key: crypto.randomUUID(), account: online.account.id, lines: [{ description: 'Work', quantity: 1, unit_amount: 1000 }] } }), 'issue');
         await member({ manage_billing: 0, refund_payments: 1 });
         try {
@@ -144,8 +163,15 @@ export default {
             await wait(() => rows().length, 'the payments');
             assert.deepEqual([...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['Received', 'Refunds', 'Disputes and returns']);
             assert.equal(buttons('Record a payment', main()).length, 0);
-            await show(byHand, MEMBER, BUSINESS);
-            await says('This was recorded by hand. Send the money back yourself.');
+            for (const [unused_amount, words] of [
+                [0, 'It is used on a bill. Someone who makes bills must first make a credit note.'],
+                [5000, 'This was recorded by hand. Send the money back yourself, then ask someone who records payments to return it here. Until then the customer can spend it as credit.'],
+            ]) {
+                const release = answer(`/api/billing/payment/${byHand.id}`, (row) => ({ ...row, unused_amount }));
+                await show(byHand, MEMBER, BUSINESS);
+                await says(words);
+                release();
+            }
             assert.equal(dialog().querySelectorAll('.billing-admin-link').length, 0, 'the customer is only a name');
             assert.equal(buttons('What it paid').length + buttons('History').length, 0);
             const release = answer(`/api/billing/payment/${online.id}`, (row) => ({ ...row, refunded_amount: 0, unused_amount: 0 }));
@@ -162,7 +188,7 @@ export default {
         }
     },
     'a credit note on a paid bill says how to send the money back': async () => {
-        const words = 'To send it back, open the payment and choose Refund.';
+        const words = 'To send it back, open the payment.';
         await open('/invoices?search=INV-00007', OPERATOR);
         const payment = await paidFor('Badge readers'), bill = await api(`/api/billing/invoice/${payment.allocations[0].invoice_id}`);
         for (const [number, paid] of [[bill.number, true], ['INV-00007', (await list('invoice', { number: 'INV-00007' }))[0].paid_amount > 0]]) {

@@ -192,6 +192,8 @@ export default {
         await closed(1);
         assert.deepEqual(changes('account'), [{ tax_number: 'TX-998877' }]);
         await wait(() => facts()['Tax number'] === 'TX-998877 Not confirmed', 'the number');
+        await openIt(VIEWER);
+        assert.deepEqual([facts()['Tax number'], await menuItems()], ['TX-998877 Not confirmed', []], 'who may only look cannot confirm it');
         await open('/accounts', OPERATOR);
         await click('Tax number to confirm', main());
         await wait(() => rows().some((row) => row.textContent.includes('Engineering')) && rows().every((row) => !row.textContent.includes('Showcase')), 'those to confirm');
@@ -296,10 +298,9 @@ export default {
         assert.equal(dialog(), null, 'the button does not open the bill');
         assert.deepEqual(sent('POST', `/api/billing/tax_record/${record.id}`)[0].body, { retry: true });
         await wait(() => rows().length === 0, 'none failed any more');
-        await open('/accounting?billing_tab=tax', VIEWER);
         const release = answer('/api/billing/tax_record', (found) => found.map((row) => ({ ...row, status: 'failed', error: 'Refused' })));
-        await click('All', main());
-        await click('Failed', main());
+        await open('/accounting?billing_tab=tax', VIEWER);
+        await wait(() => rows().length && rows().every((row) => row.textContent.includes('Refused')), 'the failed ones');
         assert.equal(buttons('Try again', main()).length, 0);
         release();
     },

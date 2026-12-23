@@ -36,7 +36,7 @@ function ReturnForm({ dialog, opened }: { dialog: FormDialog<Payment>; opened: P
         <WriteForm
             dialog={dialog} title={action} submitText={action} danger done={goodwill ? 'Credit taken back' : 'Payment returned'} ready={!!reason.trim()}
             write={() => mutateAsync({ row, values: { reason: reason.trim() } })}
-            intro={goodwill ? <>{customerName(row)} loses the <b>{amount}</b> of credit it was given.</> : <><b>{amount}</b> from {customerName(row)} did not arrive after all, as when a check bounced. This sends no money.</>}
+            intro={goodwill ? <>{customerName(row)} loses the <b>{amount}</b> of credit it was given.</> : <><b>{amount}</b> from {customerName(row)} did not arrive after all, as when a check bounced, or you sent it back. This sends no money.</>}
             guard={{
                 title: `Take back ${amount} from ${customerName(row)}?`, effect: `The whole ${amount} no longer counts as ${goodwill ? 'credit' : 'received'}.`,
                 why: ['Every bill it paid is owed again, also a bill that was paid later with credit from it.'],

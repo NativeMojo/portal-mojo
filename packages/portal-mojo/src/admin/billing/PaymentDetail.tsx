@@ -40,7 +40,16 @@ function whyNoRefund(row: Payment, canCredit: boolean): string | null {
     if (row.hold_until && toDateSmart(row.hold_until)! > new Date()) return `The bank can still take this back until ${fmt.date(row.hold_until)}. It can be refunded after that.`;
     // One with a shortfall says what its bill needs, below.
     if (row.unused_amount || row.shortfall_amount) return null;
-    return canCredit ? 'All of it is used. To send money back, first make a credit note on the bill.' : 'It is used on a bill. Someone who makes bills must first make a credit note.';
+    return noneLeft(canCredit);
+}
+
+const noneLeft = (canCredit: boolean) => canCredit ? 'Nothing is left to send back. First make a credit note on the bill.' : 'It is used on a bill. Someone who makes bills must first make a credit note.';
+
+/** What to do with money that was recorded by hand. Until the payment is returned here, what no bill uses is credit. */
+function byHand(row: Payment, canReturn: boolean, canRefund: boolean, canCredit: boolean): string | null {
+    if (canReturn) return row.unused_amount ? 'Recorded by hand. If you send this money back, choose Return payment, or the customer can still spend it. If you keep a part, record that part again.' : null;
+    if (!canRefund) return null;
+    return row.unused_amount ? 'This was recorded by hand. Send the money back yourself, then ask someone who records payments to return it here. Until then the customer can spend it as credit.' : noneLeft(canCredit);
 }
 
 function PaymentDetail({ id, close }: { id: number; close: () => void }) {
@@ -50,8 +59,8 @@ function PaymentDetail({ id, close }: { id: number; close: () => void }) {
     const { data: row, error } = PaymentModel.useOne(id);
     if (!row) return <RecordPending error={error} close={close} />;
     const goodwill = row.method_kind === 'goodwill', online = row.attempt_id != null, { text, tone } = paymentChip(row);
-    const left = canRefund && !goodwill && goneBack(row) < row.amount;
-    const whyNot = left && (online ? whyNoRefund(row, canCredit) : !canReturn && 'This was recorded by hand. Send the money back yourself.');
+    const left = !goodwill && goneBack(row) < row.amount;
+    const note = left && (online ? canRefund && whyNoRefund(row, canCredit) : byHand(row, canReturn, canRefund, canCredit));
     return (
         <DetailView
             title={money(row.amount, row.currency)} subtitle={customerName(row)} icon="bi-cash-coin" onClose={close}
@@ -68,8 +77,8 @@ function PaymentDetail({ id, close }: { id: number; close: () => void }) {
                             <div className="billing-admin-panels">
                                 <StatusPanel
                                     tone={tone} state={text} headline={headline(row)}
-                                    meta={goodwill ? 'Credit that the business gave. It is not money received.' : whyNot || (online ? 'It came through the payment provider.' : undefined)}
-                                    actions={left && online && row.unused_amount > 0 && !whyNot && <button type="button" className="btn btn-primary" onClick={() => void openRefundForm(context, row)}>Refund</button>}
+                                    meta={goodwill ? 'Credit that the business gave. It is not money received.' : note || (online ? 'It came through the payment provider.' : undefined)}
+                                    actions={left && online && canRefund && row.unused_amount > 0 && !note && <button type="button" className="btn btn-primary" onClick={() => void openRefundForm(context, row)}>Refund</button>}
                                 />
                                 {row.shortfall_amount > 0 && (
                                     <StatusPanel

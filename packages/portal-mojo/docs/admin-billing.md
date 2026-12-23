@@ -187,8 +187,11 @@ returns, and payouts.
 that no bill uses. For a bill that was paid, first make a credit note: what it frees
 becomes credit, and then "Refund" is there. Nobody can stop a refund. Money from a
 bank account can go back only when the bank can no longer take it back itself. When
-nothing can go back, the payment says why. A payment that was recorded by hand has no
-"Refund": send the money yourself, then choose "Return payment".
+nothing can go back, the payment says why.
+
+A payment that was recorded by hand has no "Refund": send the money yourself, then choose
+"Return payment". Until then it is credit that the customer can spend. It returns the
+whole payment, so record the part that you keep again.
 
 | A refund | Means |
 |---|---|
@@ -201,7 +204,7 @@ More can go back at the provider's own site than was left. Then the payment asks
 a credit note on its bill, and says for how much.
 
 **A dispute** is answered on the provider's site. The record says until when, and
-whether the bank holds the money. While it does, the bill is owed again.
+whether the bank holds the money. While it does, what that money paid is owed again.
 
 **A return** is a payment that a bank took back. It is over at once. After a bank
 transfer the bank may not say which payment it was. Then a person chooses it. Until
@@ -222,8 +225,8 @@ page here shows is an incident in Admin, of a kind that starts with `billing:`.
 
 ## Emails and pay links
 
-The server sends the emails: a bill when it is issued, a receipt, and a charge that
-failed. The menu of an issued bill has three more:
+The server sends the emails: a bill when it is issued, a receipt, a payment that failed or
+was taken back, and a refund once it was sent. The menu of an issued bill has three more:
 
 - **Send again** sends the bill to every address of the account.
 - **Make a pay link** shows an address and its last day, once. Whoever has it sees
