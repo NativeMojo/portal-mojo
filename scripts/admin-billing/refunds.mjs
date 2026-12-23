@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, answer, api, buttons, click, closed, dialog, forget, input, list, main, member, menu, menuItems, open, openRow, opened, rows, said, sent, type, wait, withLimit, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, answer, api, buttons, click, closed, dialog, forget, input, list, main, member, menu, menuItems, money, open, openRow, opened, rows, said, sent, type, wait, withLimit, write } from './harness.mjs';
 
 const now = ({ id }) => api(`/api/billing/payment/${id}`);
 /** The online payment that is, or was, on this bill, or the one that came before any bill. */
@@ -30,13 +30,16 @@ export default {
     'what is left of an online payment goes back, and no more': async () => {
         await open('/payments', OPERATOR);
         const payment = await credit();
+        // Another part may have used some of it.
+        const left = (await now(payment)).unused_amount;
+        assert(left > 25_000);
         await show(payment);
-        await says('$400.00, $100.00 sent back, $300.00 not used yet');
+        await says(`$400.00, $100.00 sent back, ${money(left, 'USD')} not used yet`);
         await click('Refund');
-        await opened('At most $300.00');
-        assert.equal(input('Amount (USD)').value, '300.00', 'it starts with the most');
+        await opened(`At most ${money(left, 'USD')}`);
+        assert.equal(input('Amount (USD)').value, (left / 100).toFixed(2), 'it starts with the most');
         await type('Reason', 'Sent back');
-        await type('Amount (USD)', '300.01');
+        await type('Amount (USD)', ((left + 1) / 100).toFixed(2));
         assert(buttons('Send money back')[0].disabled, 'more than what is left');
         await click('Cancel');
         const release = answer(`/api/billing/payment/${payment.id}`, (row) => ({ ...row, account: { ...row.account, credit_amount: 8000 } }));
@@ -51,7 +54,7 @@ export default {
         await said('The money is on its way back');
         const [{ body }, ...more] = sent('POST', /./);
         assert.deepEqual([more.length, body.refund.amount, body.refund.reason, body.refund.expected_revision], [0, 5000, 'Sent back', payment.revision]);
-        await says('$400.00, $150.00 sent back, $250.00 not used yet');
+        await says(`$400.00, $150.00 sent back, ${money(left - 5000, 'USD')} not used yet`);
         await click('Money back');
         await wait(() => buttons('Open refund').length === 2, 'both refunds');
         await click(buttons('Open refund').at(-1));
@@ -60,22 +63,26 @@ export default {
     },
     'from the approval limit a second person decides': async () => {
         await open('/payments', OPERATOR);
-        const payment = await credit();
+        const payment = await credit(), left = (await now(payment)).unused_amount;
         await withLimit(20_000, async () => {
             await show(payment, SUPERUSER);
-            await refund('250');
+            await refund();
             await said('Someone else must approve this first. Nothing has changed yet.');
             assert.equal((await now(payment)).refunded_amount, 15_000);
             await open('/approvals?kind=refund', OPERATOR);
             await openRow('Refund a payment');
-            await opened('Refund a payment, $250.00');
+            await opened(`Refund a payment, ${money(left, 'USD')}`);
             await click('Approve');
             await opened('It is done as soon as you approve.');
             await click('Approve');
             await said('Approved and done');
         });
-        await show(payment);
-        await says('$400.00, sent back');
+        assert.deepEqual([(await now(payment)).refunded_amount, (await now(payment)).unused_amount], [15_000 + left, 0]);
+    },
+    'a payment of which everything went back needs nothing more': async () => {
+        await open('/payments', OPERATOR);
+        await show(await paidFor('Spare camera'));
+        await says('$493.62, sent back');
         assert.equal(buttons('Refund').length, 0);
         assert(!dialog().textContent.includes('Someone who makes bills') && !dialog().textContent.includes('All of it is used'), 'and it needs no reason');
     },
