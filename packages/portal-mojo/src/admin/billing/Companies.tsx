@@ -1,9 +1,10 @@
-// The companies that send bills, and from which amount a second person must approve.
+// The companies that send bills, how customers can pay them online, and from which amount a second person must approve.
 import { useState } from 'react';
 import { AmountInput, money, useBillingEdit, type BillingAddress } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, TimezoneSelect, fmt, type FilterDef } from '../../ui';
+import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, Select, TimezoneSelect, fmt, type FilterDef } from '../../ui';
 import { AddressFields, addressBody } from './AddressFields';
+import { CompanyTax, openCompanyTax } from './CompanyTax';
 import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
 import { CurrencyField, isCurrency } from './IssuerPicker';
 import { IssuerModel } from './models';
@@ -18,8 +19,13 @@ const columns = listColumns<IssuerRow>([
     { key: 'is_active', label: 'Status', render: (row) => <Badge tone={row.is_active ? 'success' : 'muted'}>{row.is_active ? 'On' : 'Off'}</Badge> },
     { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
 ]);
+const daysText = (days: number): string => `${days} ${days === 1 ? 'day' : 'days'}`;
+/** Up to which bill a way to pay is offered. */
+const upTo = (amount: number | null, currency: string): string => amount == null ? 'For every bill' : amount === 0 ? 'Never' : `Up to ${money(amount, currency)}`;
+/** From which bill a bank transfer is. */
+const from = (amount: number | null, currency: string): string => amount == null ? 'Not offered' : amount === 0 ? 'For every bill' : `From ${money(amount, currency)}`;
 /** When the drafts that subscriptions make are issued. */
-const issueText = (days: number | null): string => days == null ? 'By a person' : days === 0 ? 'By itself, at once' : `By itself, after ${days} ${days === 1 ? 'day' : 'days'}`;
+const issueText = (days: number | null): string => days == null ? 'By a person' : days === 0 ? 'By itself, at once' : `By itself, after ${daysText(days)}`;
 const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolean', trueLabel: 'On', falseLabel: 'Off' }];
 
 export function Companies() {
@@ -45,6 +51,8 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
             title={row.legal_name} subtitle={row.email} icon="bi-building" onClose={close} chips={[row.is_active ? { text: 'On', tone: 'success' } : { text: 'Off', tone: 'muted' }]}
             contextMenu={[
                 { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openCompanyForm(context, row) },
+                { label: 'Online payments', icon: 'bi-credit-card', permissions: manage, onSelect: () => void openOnlinePayments(context, row) },
+                { label: 'Tax', icon: 'bi-percent', permissions: manage, onSelect: () => void openCompanyTax(context, row) },
                 { label: 'Approval limit', icon: 'bi-person-check', permissions: manage, onSelect: () => void openLimit(context, row) },
                 {
                     label: row.is_active ? 'Switch off' : 'Switch on', icon: 'bi-power', permissions: manage, danger: row.is_active,
@@ -61,13 +69,20 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Approval limit">{row.second_approval_amount == null ? 'None' : money(row.second_approval_amount, row.currency)}</FlatRow>
                         <Eyebrow>Bills</Eyebrow>
                         <FlatRow label="Currency">{row.currency}</FlatRow>
-                        <FlatRow label="Due after">{row.terms_days} {row.terms_days === 1 ? 'day' : 'days'}</FlatRow>
+                        <FlatRow label="Due after">{daysText(row.terms_days)}</FlatRow>
                         <FlatRow label="Numbers">{`${row.invoice_prefix}00001 for bills, ${row.credit_prefix}00001 for credit notes`}</FlatRow>
                         <Fact label="How to pay">{row.payment_instructions}</Fact>
                         <Fact label="Footer">{row.footer}</Fact>
                         <Fact label="Logo">{row.logo_url}</Fact>
                         <Fact label="Color">{row.brand_color && <ColorText code={row.brand_color} />}</Fact>
-                        <FlatRow label="After paying online, back to"><span className="billing-admin-text">{row.return_origins?.join('\n') || 'Nowhere yet, so nobody can pay online'}</span></FlatRow>
+                        <Eyebrow>Online payments</Eyebrow>
+                        <FlatRow label="Cards">{upTo(row.card_max_amount, row.currency)}</FlatRow>
+                        <FlatRow label="Bank debits">{upTo(row.bank_debit_max_amount, row.currency)}</FlatRow>
+                        <FlatRow label="Bank transfers">{from(row.bank_transfer_min_amount, row.currency)}</FlatRow>
+                        <FlatRow label="Shipping waits">{daysText(row.bank_hold_days)} after a bank payment</FlatRow>
+                        <Fact label="A bill waits">{row.bank_transfer_min_amount != null && `${daysText(row.transfer_wait_days)} after its due date for a bank transfer`}</Fact>
+                        <FlatRow label="After paying, back to"><span className="billing-admin-text">{row.return_origins?.join('\n') || 'Nowhere yet, so nobody can pay online'}</span></FlatRow>
+                        <CompanyTax row={row} />
                         <Eyebrow>Subscriptions</Eyebrow>
                         <FlatRow label="Bills are issued">{issueText(row.auto_issue_days)}</FlatRow>
                         <FlatRow label="Customers can end them">{row.customer_can_cancel ? 'Yes' : 'No'}</FlatRow>
@@ -90,12 +105,57 @@ function LimitForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened: Iss
     return (
         <WriteForm
             dialog={dialog} title="Approval limit" submitText="Save limit" done="Limit changed" ready={!wrong && amount !== was} write={() => edit.mutateAsync({ row, changes: { second_approval_amount: amount } })}
-            intro="From this amount someone else must approve payments, credit, discounts and charges that a person types in."
+            intro="From this amount someone else must approve payments, credit, discounts and charges that a person types in, and refunds."
         >
             <div className="form-grid">
                 <Field label={`From (${row.currency})`} wide help={was == null ? 'Empty is no limit.' : `Now ${money(was, row.currency)}. A higher limit, or none, waits until someone else approves it.`}>
                     {(id) => <AmountInput id={id} currency={row.currency} value={amount} onChange={(value, error) => { setAmount(value); setWrong(error); }} />}
                 </Field>
+            </div>
+        </WriteForm>
+    );
+}
+
+const openOnlinePayments = (context: GroupContextValue | null, opened: Issuer) =>
+    openBillingForm<Issuer>(context, (dialog) => <OnlinePaymentsForm dialog={dialog} opened={opened} />);
+
+const TRANSFERS = [{ value: 'none', label: 'Not offered' }, { value: 'all', label: 'For every bill' }, { value: 'from', label: 'From an amount' }];
+const readOnline = (row: Issuer) => ({
+    card_max_amount: row.card_max_amount, bank_debit_max_amount: row.bank_debit_max_amount, bank_hold_days: String(row.bank_hold_days), transfer_wait_days: String(row.transfer_wait_days),
+    transfers: row.bank_transfer_min_amount == null ? 'none' : row.bank_transfer_min_amount === 0 ? 'all' : 'from', bank_transfer_min_amount: row.bank_transfer_min_amount || null,
+});
+type OnlineDraft = ReturnType<typeof readOnline>;
+/** As the server takes it: no smallest bill is "not offered", and 0 is every bill. */
+const onlineBody = ({ transfers, bank_transfer_min_amount: from, ...draft }: OnlineDraft) => ({
+    ...draft, bank_hold_days: readWhole(draft.bank_hold_days), transfer_wait_days: readWhole(draft.transfer_wait_days), bank_transfer_min_amount: transfers === 'none' ? null : transfers === 'all' ? 0 : from,
+});
+
+function OnlinePaymentsForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened: Issuer }) {
+    const row = IssuerModel.useOne(opened.id).data ?? opened, edit = useBillingEdit(IssuerModel), { currency } = row;
+    const [typed, setTyped] = useState<Partial<OnlineDraft>>({});
+    /** Which amounts cannot be read. */
+    const [wrong, setWrong] = useState<Record<string, boolean>>({});
+    const set = (patch: Partial<OnlineDraft>) => setTyped((now) => ({ ...now, ...patch }));
+    const before = readOnline(row), draft = { ...before, ...typed }, values = onlineBody(draft), changes = changedOnly(onlineBody(before), values);
+    const ready = Object.keys(changes).length > 0 && values.bank_hold_days != null && values.transfer_wait_days != null && !wrong.card_max_amount && !wrong.bank_debit_max_amount
+        && (draft.transfers !== 'from' || !!draft.bank_transfer_min_amount);
+    const amount = (name: 'card_max_amount' | 'bank_debit_max_amount' | 'bank_transfer_min_amount', label: string, help?: string) => (
+        <Field label={`${label} (${currency})`} required={!help} help={help}>
+            {(id) => <AmountInput id={id} currency={currency} value={draft[name]} onChange={(value, error) => { set({ [name]: value }); setWrong((now) => ({ ...now, [name]: !!error })); }} />}
+        </Field>
+    );
+    return (
+        <WriteForm
+            dialog={dialog} title="Online payments" submitText="Save" done="Saved" ready={ready} write={() => edit.mutateAsync({ row, changes })}
+            intro="Which bills customers can pay in which way. The way must also be switched on at the payment provider."
+        >
+            <div className="form-grid">
+                {amount('card_max_amount', 'Cards, up to', 'Empty has no limit. 0 is never.')}
+                {amount('bank_debit_max_amount', 'Bank debits, up to', 'Empty has no limit. 0 is never.')}
+                <Field label="Bank transfers">{(id) => <Select id={id} value={draft.transfers} options={TRANSFERS} onChange={(value) => set({ transfers: String(value) })} />}</Field>
+                {draft.transfers === 'from' && amount('bank_transfer_min_amount', 'From')}
+                <WholeField label="Days to wait with shipping after a bank payment" required value={draft.bank_hold_days} onChange={(bank_hold_days) => set({ bank_hold_days })} help="The bank can take the money back in the first days." />
+                <WholeField label="Days a bill waits for a transfer after its due date" required value={draft.transfer_wait_days} onChange={(transfer_wait_days) => set({ transfer_wait_days })} />
             </div>
         </WriteForm>
     );
@@ -164,7 +224,7 @@ function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: 
             <div className="form-grid">
                 <TextField label="Logo" maxLength={500} value={draft.logo_url} onChange={(logo_url) => set({ logo_url })} placeholder="https://www.example.com/logo.png" help="The address of a picture on your own site." wrong={badLogo && 'It starts with https://'} />
                 <TextField label="Color" maxLength={7} value={draft.brand_color} onChange={(brand_color) => set({ brand_color })} placeholder="#0f766e" help="Of the heading and the button." wrong={badColor && 'A # and six digits, such as #0f766e'} />
-                <TextField label="Footer" maxLength={1000} rows={3} value={draft.footer} onChange={(footer) => set({ footer })} help="Printed at the bottom of new bills, for example a company or VAT number." />
+                <TextField label="Footer" maxLength={1000} rows={3} value={draft.footer} onChange={(footer) => set({ footer })} help="Printed at the bottom of new bills, for example where the company is registered." />
             </div>
             <Eyebrow>Subscriptions</Eyebrow>
             <div className="form-grid">

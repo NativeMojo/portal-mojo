@@ -1,4 +1,5 @@
 // What the forms of companies, shipping options and providers share.
+import type { ReactNode } from 'react';
 import { useBillingEdit, type BillingModel, type Revised } from '../../billing';
 import type { GroupContextValue } from '../../client/runtime';
 import { Field } from './parts';
@@ -22,7 +23,7 @@ interface TextFieldProps {
     /** More than one line. */
     rows?: number;
     required?: boolean;
-    help?: string;
+    help?: ReactNode;
     wide?: boolean;
     placeholder?: string;
     /** What is wrong with it, or nothing. */
