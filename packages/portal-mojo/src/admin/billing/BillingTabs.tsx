@@ -16,7 +16,7 @@ export function BillingTabs({ label, tabs }: { label: string; tabs: BillingTab[]
     const active = shown.find((tab) => tab.key === search.get('billing_tab')) ?? shown[0];
     const box = useRef<HTMLDivElement>(null);
     // On a narrow screen the tabs scroll, and this one may be out of sight.
-    useEffect(() => box.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }), [active?.key]);
+    useEffect(() => { box.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [active?.key]);
     if (!active) return null;
     return (
         <div ref={box}>

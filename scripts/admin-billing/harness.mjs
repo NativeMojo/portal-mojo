@@ -25,7 +25,8 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
 dom.window.HTMLDialogElement.prototype.close = function close() { this.open = false; };
 let brought = null;
-dom.window.Element.prototype.scrollIntoView = function scrollIntoView() { brought = this; };
+// A newer browser answers with a promise, which an effect must not return.
+dom.window.Element.prototype.scrollIntoView = function scrollIntoView() { brought = this; return Promise.resolve(); };
 /** What was last scrolled to. */
 export const scrolledTo = () => brought;
 // An open list asks where it is drawn. jsdom answers `:modal` by asking itself
