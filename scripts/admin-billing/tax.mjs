@@ -404,8 +404,27 @@ export default {
         await show();
         assert(!dialog().textContent.includes('No answer since'));
         await menu('Change keys');
-        await opened('Nobody can read a key here again.');
+        await opened('Nobody can read the secret key or the signing secret here again.');
         assert.deepEqual([input('Secret key').type, input('Signing secret').type], ['password', 'password']);
+        // The one that is no secret: it is shown, and an emptied field takes it away.
+        const saved = async (text) => { await type('Publishable key', text); await click('Save keys'); await said('Keys saved'); await closed(1); return sent('POST', `/api/billing/provider/${stripe.id}`).at(-1).body.set_keys; };
+        assert(dialog().textContent.includes('With it, customers pay inside your own page, and that page must allow Stripe first.'));
+        assert.deepEqual([input('Publishable key').value, buttons('Save keys')[0].disabled], ['', true]);
+        const { idempotency_key, expected_revision, ...first } = await saved(' pk_live_example ');
+        assert.deepEqual(first, { public_key: 'pk_live_example' });
+        await menu('Change keys');
+        await opened('here again');
+        await wait(() => input('Publishable key').value === 'pk_live_example', 'the key that is there');
+        assert(buttons('Save keys')[0].disabled, 'nothing changed');
+        await type('Signing secret', 'fourth-example');
+        await click('Save keys');
+        await said('Keys saved');
+        await closed(1);
+        assert(!('public_key' in sent('POST', `/api/billing/provider/${stripe.id}`).at(-1).body.set_keys), 'one that did not change is not sent');
+        await menu('Change keys');
+        await opened('here again');
+        assert.equal((await saved('')).public_key, '');
+        assert.equal((await list('provider')).find((row) => row.id === stripe.id).public_key, '');
         const past = Math.floor(Date.now() / 1000) - 3 * 86_400;
         for (const [values, silent] of [[{ checked_through: past }, true], [{ checked_through: past, is_active: false }, false], [{ checked_through: null }, false]]) {
             const release = answer(`/api/billing/provider/${stripe.id}`, (row) => ({ ...row, ...values }));

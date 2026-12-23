@@ -125,14 +125,19 @@ function KeysForm({ dialog, opened }: { dialog: FormDialog<BillingProvider>; ope
     const { mutateAsync } = useBillingAction(BillingProviderModel, 'set_keys');
     const [apiKey, setApiKey] = useState('');
     const [secret, setSecret] = useState('');
-    const values = { ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}), ...(secret.trim() ? { webhook_secret: secret.trim() } : {}) };
+    // It is no secret, so it is shown and can be taken away.
+    const [publicKey, setPublicKey] = useState<string>();
+    const values = {
+        ...(apiKey.trim() ? { api_key: apiKey.trim() } : {}), ...(secret.trim() ? { webhook_secret: secret.trim() } : {}),
+        ...(publicKey !== undefined && publicKey.trim() !== row.public_key ? { public_key: publicKey.trim() } : {}),
+    };
     const write = async () => {
         try { return await mutateAsync({ row, values }); } finally { setApiKey(''); setSecret(''); }
     };
     return (
         <WriteForm
             dialog={dialog} title={row.has_keys ? 'Change keys' : 'Set keys'} submitText="Save keys" done="Keys saved" ready={row.has_keys ? Object.keys(values).length > 0 : !!apiKey.trim()} write={write}
-            intro="Nobody can read a key here again. An empty field keeps the key that is there."
+            intro={`Nobody can read the ${stripe ? 'secret key or the signing secret' : 'API key or the webhook secret'} here again. An empty field keeps the one that is there.`}
         >
             <div className="form-grid">
                 <Field label={stripe ? 'Secret key' : 'API key'} wide required={!row.has_keys}>
@@ -140,6 +145,12 @@ function KeysForm({ dialog, opened }: { dialog: FormDialog<BillingProvider>; ope
                 </Field>
                 <Field label={stripe ? 'Signing secret' : 'Webhook secret'} wide help="The provider shows it after you enter the webhook address there.">
                     {(id) => <input id={id} className="input" type="password" autoComplete="new-password" spellCheck={false} value={secret} onChange={(event) => setSecret(event.target.value)} />}
+                </Field>
+                <Field
+                    label={stripe ? 'Publishable key' : 'Public key'} wide
+                    help={`Leave it empty unless the person who builds your pages asks for it. With it, customers pay inside your own page${stripe ? ', and that page must allow Stripe first' : ''}.`}
+                >
+                    {(id) => <input id={id} className="input" autoComplete="off" spellCheck={false} value={publicKey ?? row.public_key} onChange={(event) => setPublicKey(event.target.value)} />}
                 </Field>
             </div>
         </WriteForm>

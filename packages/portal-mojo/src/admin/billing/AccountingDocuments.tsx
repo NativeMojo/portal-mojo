@@ -2,7 +2,7 @@
 import { useCan } from '../../client/runtime';
 import { ModelTable, fmt, type Preset } from '../../ui';
 import { openInvoice } from './InvoiceDetail';
-import { AccountingLinkModel } from './models';
+import { AccountingConnectionModel, AccountingLinkModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { StatusBadge, TestBadge, listColumns, sentence } from './parts';
 import { useBillingScope } from './scope';
@@ -23,8 +23,10 @@ const presets: Preset[] = [
 
 export function AccountingDocuments() {
     const { context, params } = useBillingScope(), canRetry = useCan(AccountingLinkModel.permissions.manage!).can;
+    const connections = AccountingConnectionModel.useList({ size: 100 }).data?.rows;
     const columns = listColumns<AccountingLinkRow>([
-        { key: 'event', label: 'Document', hideable: false, render: (row) => <span className="billing-admin-inline">{KINDS[row.event.kind] ?? sentence(row.event.kind)}</span> },
+        // A payout has no customer that says it is a test.
+        { key: 'event', label: 'Document', hideable: false, render: (row) => <span className="billing-admin-inline">{KINDS[row.event.kind] ?? sentence(row.event.kind)} {!row.event.account && <TestBadge mode={connections?.find((found) => found.id === row.connection_id)?.mode} />}</span> },
         { key: 'account', label: 'Customer', render: ({ event }) => event.account ? <span className="billing-admin-inline">{event.account.name} <TestBadge mode={event.account.mode} /></span> : '—' },
         { key: 'number', label: 'Number', render: (row) => <span className="billing-admin-inline">{numberOf(row.event)}</span> },
         { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="accounting_link" status={row.status} /> },

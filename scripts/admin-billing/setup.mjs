@@ -137,7 +137,8 @@ export default {
         assert(dialog().textContent.includes('Needs its keys'));
 
         await menu('Set keys');
-        await opened('Nobody can read a key here again.');
+        await opened('Nobody can read the API key or the webhook secret here again.');
+        assert(input('Public key') && !dialog().textContent.includes('Stripe'));
         assert.deepEqual([input('API key').type, input('Webhook secret').type], ['password', 'password']);
         await type('Webhook secret', 'second-example');
         assert(buttons('Save keys')[0].disabled, 'the API key comes first');

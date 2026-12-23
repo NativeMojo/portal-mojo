@@ -164,7 +164,9 @@ export default {
         release = answer('/api/billing/accounting_link', ([link]) => Object.keys(more).map((kind, id) => ({ ...link, id, event: { ...link.event, kind, ...(kind === 'payout.paid' ? { account: null, invoice: null, payment: null } : {}) } })));
         await open('/accounting?billing_tab=documents', OPERATOR);
         await wait(() => rows().length === 4, 'the four new ones');
-        assert.deepEqual(rows().map((row) => row.children[0].textContent), Object.values(more));
+        // This connection is for tests. A customer says so by itself, and a payout has none.
+        await wait(() => rows()[3].textContent.includes('Test'), 'the mark of a test');
+        assert.deepEqual(rows().map((row) => row.children[0].textContent.trim()), [...Object.values(more).slice(0, 3), 'Payout Test']);
         release();
     },
     'a code on a line is sent when someone typed one, and staff see it': async () => {
