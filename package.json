@@ -33,6 +33,7 @@
         "verify:group-scope": "node scripts/verify-group-scope.mjs",
         "verify:model-scope": "node scripts/verify-model-scope.mjs",
         "verify:billing": "node scripts/verify-billing.mjs",
+        "verify:billing-pages": "node scripts/verify-billing-pages.mjs",
         "verify:mock-routes": "node scripts/verify-mock-routes.mjs",
         "verify:history-state": "node scripts/verify-history-state.mjs",
         "verify:admin-entrypoints": "node scripts/verify-admin-entrypoints.mjs",
