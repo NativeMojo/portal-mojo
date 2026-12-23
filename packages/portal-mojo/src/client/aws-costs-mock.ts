@@ -1,9 +1,10 @@
-/** Fixture-only `GET /api/aws/costs`. The central mock checks who asks. No real account or amount. */
+/** Fixture-only `GET /api/aws/costs` and its statements. The central mock checks who asks. No real account or amount. */
 import type { AwsCosts, AwsCostsMonth, AwsCostsReason } from '../admin/aws-costs/data';
 
 export const mockAwsCostsScenarios = [
     'normal', 'first-of-month', 'new-month', 'last-month-estimated', 'last-month-incomplete', 'no-projection', 'no-current-cost',
     'failed-saved', 'failed-empty', 'off-saved', 'off-empty', 'never-read', 'loading', 'request-failed',
+    'no-statements', 'statement-not-final', 'statement-missing', 'statement-loading', 'statement-failed', 'older-server',
 ] as const;
 export type MockAwsCostsScenario = typeof mockAwsCostsScenarios[number];
 let scenario: MockAwsCostsScenario = 'normal', why: AwsCostsReason | null = null;
@@ -33,6 +34,17 @@ const DECEMBER = {
 /** What the first two days of a month come to. */
 const EARLY = { 'Amazon Relational Database Service': '56.154027', 'Amazon Elastic Compute Cloud - Compute': '46.770188', 'EC2 - Other': '12.561370' };
 
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** What each earlier month came to beside November 2026, the newest first. Only so that the months differ. */
+const PARTS = [0.962, 0.941, 0.985, 0.918, 0.874, 0.861, 0.842, 0.829, 0.764, 0.781, 0.752, ...Array.from({ length: 33 }, (_, i) => 0.745 - i * 0.0125 + (i * 7 % 5) * 0.006)];
+const CREDITS: Record<string, string> = { '2026-10': '-120.000000', '2026-06': '-64.200000' };
+/** Every finished month before November 2026, back to March 2023. */
+const EARLIER = PARTS.map((part, back) => {
+    const months = 2026 * 12 + 9 - back, year = Math.floor(months / 12), name = `${year}-${String(months % 12 + 1).padStart(2, '0')}`;
+    const costs = Object.fromEntries(Object.entries(NOVEMBER).map(([service, cost]) => [service, (Number(cost) * part).toFixed(6)]));
+    return month(name, `${name}-${year % 4 === 0 && months % 12 === 1 ? 29 : DAYS[months % 12]}`, false, CREDITS[name] ?? '0.000000', costs);
+});
+
 const november = () => month('2026-11', '2026-11-30', false, '-120.000000', NOVEMBER);
 const normal = (): AwsCosts => ({
     enabled: true, available: true, reason: null, account_id: '123456789012', currency: 'USD',
@@ -46,6 +58,7 @@ const empty = (reason: AwsCostsReason): AwsCosts => ({
     requests_this_month: 0, current: null, previous: null, projection: { cost: null, reason: 'not_read_yet' },
 });
 
+/** The costs without the list of statements. */
 function answer(): AwsCosts {
     const costs = normal();
     switch (scenario) {
@@ -73,12 +86,33 @@ function answer(): AwsCosts {
         case 'off-saved': return { ...costs, enabled: false, reason: 'disabled' };
         case 'off-empty': return empty('disabled');
         case 'never-read': return empty('not_read_yet');
+        case 'no-statements': return { ...costs, previous: month('2026-11', null, true, null, {}) };
+        case 'statement-not-final': return { ...costs, previous: { ...november(), estimated: true } };
         default: return costs;
     }
 }
 
+/** The finished months that are saved, the newest first. */
+function saved({ previous }: AwsCosts): AwsCostsMonth[] {
+    if (!previous?.cost) return [];
+    return [previous, ...EARLIER].slice(0, scenario === 'statement-missing' ? -1 : undefined);
+}
+
+const FAILED = { status: false, error: 'The server could not be reached.', error_code: 503 };
+
 export function awsCostsMock(): unknown {
     if (scenario === 'loading') return new Promise(() => {});
-    if (scenario === 'request-failed') return { status: false, error: 'The server could not be reached.', error_code: 503 };
-    return { status: true, data: answer() };
+    if (scenario === 'request-failed') return FAILED;
+    const costs = answer();
+    if (scenario === 'older-server') return { status: true, data: costs };
+    return { status: true, data: { ...costs, statements: saved(costs).map(({ month, cost, estimated }) => ({ month, cost, estimated })) } };
+}
+
+/** `name` is what the path ends with. A text that is not a month has no statement either. */
+export function awsStatementMock(name: string): unknown {
+    if (scenario === 'loading' || scenario === 'statement-loading') return new Promise(() => {});
+    if (scenario === 'request-failed' || scenario === 'statement-failed') return FAILED;
+    if (scenario === 'older-server') return { status: false, error: 'Not found', error_code: 404 };
+    const costs = answer(), found = saved(costs).find((row) => row.month === name);
+    return { status: true, data: { account_id: costs.account_id, statement: found ? { ...found, currency: costs.currency } : null } };
 }
