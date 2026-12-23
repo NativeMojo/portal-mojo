@@ -68,6 +68,7 @@ function ChargeDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Customer"><button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button></FlatRow>
                         <FlatRow label="Price">{priceText(row)}</FlatRow>
                         <Fact label="Reason">{row.reason}</Fact>
+                        <Fact label="Accounting code">{row.accounting_code}</Fact>
                         <FlatRow label="Added">{fmt.datetime(row.created)}</FlatRow>
                     </div>
                 ),

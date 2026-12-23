@@ -107,7 +107,7 @@ the inventory using `node scripts/verify-admin-modals.mjs --write-inventory`.
 | Phone/Push | Number, SMS, config, device, delivery, template; lookup/test/config editors | Config/template lifecycle; number/SMS/device/delivery evidence retained |
 | Operations | Fleet capacity planning, Maintenance exact resource/window confirmation, GeoLocation local key-removal confirmation, API/WebApp detail and focused onboarding/recovery/upload/credential flows | No generic deployment/release edits or deletion; staged intent, observed receipts and transient secrets remain distinct |
 | Edge | Vhost with nested routes; Hostname → Certificate → Review creation, route editor, upstream declare/retire, blocklist entry editor | Vhost and upstream enabled state; upstreams retire and are never deleted; vhost, route and blocklist deletion are retained operations |
-| Billing | Invoice, Account, Payment, Online try, Approval, Discount, Waiting charge, Shipping option, Company, Provider; the form of each write, with a guardrail before money or a bill changes for good | Void, credit note, write-off, return, end and switch off. Nothing is deleted; provider keys are write-only |
+| Billing | Invoice, Account, Payment, Online try, Approval, Subscription, Plan, Discount, Waiting charge, Shipping option, Company, Provider, Accounting connection; the form of each write, with a guardrail before money or a bill changes for good | Void, credit note, write-off, return, end and switch off. Nothing is deleted; provider keys are write-only, and a pay link is shown once |
 | Assistant/settings | Conversation, Skill, Setting; feed continuation, scoped memory, typed settings editor | Owner-only continuation; Skill active selection; memory is scoped editing |
 
 ## Resource lifecycle matrix

@@ -26,6 +26,7 @@ export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (lin
                                 {line.description || '—'}
                                 {'period_start' in line && line.period_start && <small>{fmt.date(line.period_start)} to {fmt.date(lastDay(line.period_end))}</small>}
                                 {detailText(line.detail) && <small>{detailText(line.detail)}</small>}
+                                {line.accounting_code && <small>Accounting code: {line.accounting_code}</small>}
                                 {line.discounts?.map((discount) => <small key={discount.key}>{discount.name}: <Less amount={discount.amount} currency={currency} /></small>)}
                                 {!!line.waived_amount && <small>Free shipping: <Less amount={line.waived_amount} currency={currency} /></small>}
                             </td>

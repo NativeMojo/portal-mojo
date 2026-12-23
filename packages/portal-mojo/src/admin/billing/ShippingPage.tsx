@@ -2,7 +2,7 @@ import { Fragment, useState } from 'react';
 import { AmountInput, money, useBillingEdit } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { Badge, DetailView, FlatRow, ModelTable, Select, type FilterDef } from '../../ui';
-import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
+import { CodeField, TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
 import { CurrencyField, IssuerPicker, isCurrency, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { IssuerModel, ShippingOptionModel } from './models';
 import { perUnit, shippingPrice } from './options';
@@ -43,7 +43,7 @@ export function ShippingPage() {
     );
 }
 
-const openShipping = (context: GroupContextValue | null, id: number) =>
+export const openShipping = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <ShippingDetail id={id} close={() => close(null)} />);
 
 function ShippingDetail({ id, close }: { id: number; close: () => void }) {
@@ -73,6 +73,7 @@ function ShippingDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Currency">{row.currency}</FlatRow>
                         <FlatRow label="Short name"><code>{row.slug}</code></FlatRow>
                         <Fact label="Description">{row.description}</Fact>
+                        <Fact label="Accounting code">{row.accounting_code}</Fact>
                     </div>
                 ),
             }]}
@@ -84,6 +85,7 @@ const read = (row?: ShippingOption) => ({
     name: row?.name ?? '', slug: row?.slug ?? '', description: row?.description ?? '', speed: row?.speed ?? 'standard', rule: row?.rule ?? 'flat',
     amount: row ? row.amount : null, unit_amount: row ? row.unit_amount : null, free_over_amount: row?.free_over_amount ?? null,
     min_days: String(row?.min_days ?? ''), max_days: String(row?.max_days ?? ''), regions: row?.regions.join(', ') ?? '',
+    accounting_code: row?.accounting_code ?? '',
 });
 type Draft = ReturnType<typeof read>;
 
@@ -92,6 +94,7 @@ const body = (draft: Draft): Record<string, unknown> => ({
     name: draft.name.trim(), slug: draft.slug.trim(), description: draft.description.trim(), speed: draft.speed, rule: draft.rule,
     amount: draft.rule === 'quoted' ? 0 : draft.amount, unit_amount: perUnit(draft.rule) ? draft.unit_amount : 0, free_over_amount: draft.free_over_amount,
     min_days: readWhole(draft.min_days), max_days: readWhole(draft.max_days), regions: draft.regions.toUpperCase().split(/[\s,]+/).filter(Boolean),
+    accounting_code: draft.accounting_code.trim(),
 });
 
 const openShippingForm = (context: GroupContextValue | null, opened?: ShippingOption) =>
@@ -146,6 +149,7 @@ function OptionForm({ dialog, opened }: { dialog: FormDialog<ShippingOption>; op
                     <WholeField label="Days at most" value={draft.max_days} onChange={(max_days) => set({ max_days })} />
                     <TextField label="Ships to" value={draft.regions} onChange={(regions) => set({ regions })} placeholder="Everywhere" help="Countries, or parts of one, such as US, CA-ON" wide />
                     <TextField label="Description" maxLength={500} rows={2} value={draft.description} onChange={(description) => set({ description })} />
+                    <CodeField value={draft.accounting_code} onChange={(accounting_code) => set({ accounting_code })} help="Where your books put it, on bills made from now on. Customers never see it." />
                 </div>
             )}
         </WriteForm>

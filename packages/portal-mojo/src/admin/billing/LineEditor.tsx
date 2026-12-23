@@ -10,23 +10,27 @@ export interface LineDraft {
     unit_amount: number | null;
     /** What is wrong with the typed price. */
     error: string | null;
+    accounting_code: string;
 }
 
 let next = 0;
-export const newLine = (): LineDraft => ({ key: ++next, description: '', quantity: '1', unit_amount: null, error: null });
+export const newLine = (): LineDraft => ({ key: ++next, description: '', quantity: '1', unit_amount: null, error: null, accounting_code: '' });
 
 /** Above zero with at most four decimals, or null. */
 export const readQuantity = (text: string): number | null =>
     /^(\d+(\.\d{0,4})?|\.\d{1,4})$/.test(text.trim()) && Number(text) > 0 ? Number(text) : null;
 
-const untouched = (line: LineDraft) => !line.description.trim() && line.unit_amount == null && !line.error;
+const untouched = (line: LineDraft) => !line.description.trim() && !line.accounting_code.trim() && line.unit_amount == null && !line.error;
 const incomplete = (line: LineDraft) => !line.description.trim() || line.unit_amount == null || readQuantity(line.quantity) == null;
 
 /** The lines as the server takes them, or null while one is not finished. Rows nobody typed in are left out. */
-export function linesBody(lines: LineDraft[]): { description: string; quantity: number; unit_amount: number }[] | null {
+export function linesBody(lines: LineDraft[]): { description: string; quantity: number; unit_amount: number; accounting_code?: string }[] | null {
     const typed = lines.filter((line) => !untouched(line));
     if (typed.some(incomplete)) return null;
-    return typed.map((line) => ({ description: line.description.trim(), quantity: readQuantity(line.quantity)!, unit_amount: line.unit_amount! }));
+    return typed.map((line) => ({
+        description: line.description.trim(), quantity: readQuantity(line.quantity)!, unit_amount: line.unit_amount!,
+        ...(line.accounting_code.trim() && { accounting_code: line.accounting_code.trim() }),
+    }));
 }
 
 export function LineEditor({ lines, currency, onChange, fixed }: {
@@ -48,7 +52,10 @@ export function LineEditor({ lines, currency, onChange, fixed }: {
             <div className="billing-admin-line billing-admin-line-head" aria-hidden="true"><span>Description</span><span>Quantity</span><span>Price ({currency})</span></div>
             {lines.map((line, index) => (
                 <div className="billing-admin-line" key={line.key} role="group" aria-label={`Line ${index + 1}`}>
-                    <input className="input" aria-label="Description" placeholder="What it is for" maxLength={500} value={line.description} onChange={(event) => change(line.key, { description: event.target.value })} />
+                    <div>
+                        <input className="input" aria-label="Description" placeholder="What it is for" maxLength={500} value={line.description} onChange={(event) => change(line.key, { description: event.target.value })} />
+                        <input className="input" aria-label="Accounting code" placeholder="Accounting code, if your books use one" title="Customers never see it" maxLength={64} value={line.accounting_code} onChange={(event) => change(line.key, { accounting_code: event.target.value })} />
+                    </div>
                     <div data-label="Quantity">
                         <input
                             className={`input ${readQuantity(line.quantity) == null ? 'input-invalid' : ''}`} aria-label="Quantity" inputMode="decimal" autoComplete="off"

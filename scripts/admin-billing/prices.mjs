@@ -138,6 +138,7 @@ export default {
         await type('For each item (USD)', '1.25');
         await type('Ships to', 'us, ca-on');
         await type('Days at most', '2');
+        await type('Accounting code', ' 4100 ');
         await click('Add shipping option');
         await said('Shipping option added');
         await closed();
@@ -145,6 +146,7 @@ export default {
         assert.deepEqual(body, {
             issuer: 'northwind', currency: 'USD', name: 'By weight, 2 days', slug: 'by-weight-2-days', description: '', speed: 'standard', rule: 'quantity',
             amount: 500, unit_amount: 125, free_over_amount: null, min_days: null, max_days: 2, regions: ['US', 'CA-ON'],
+            accounting_code: '4100',
         });
         await wait(() => row('By weight')?.textContent.includes('$5.00 + $1.25 for each item'), 'it is in the list');
         await openRow('By weight');

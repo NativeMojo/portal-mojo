@@ -39,6 +39,8 @@ const FORMS = [
     ['/plans?billing_tab=charges', 'Remove Extra visit', from('Extra visit', 'Remove charge'), 'Reason'],
     ['/shipping', 'New shipping option', async () => { await click('New shipping option'); await choose('Company', 'Northwind'); }, 'Ships to'],
     ['/shipping', 'Edit Ground', from('Ground', 'Edit'), 'Ships to'],
+    ['/accounting', 'New connection', () => click('New connection'), 'First day'],
+    ['/accounting', 'Change the first day', from('Northwind', 'Change first day'), 'First day'],
     ['/setup', 'New company', () => click('New company'), 'Country'],
     ['/setup', 'Edit Northwind', from('Northwind', 'Edit'), 'Country'],
     ['/setup', 'Approval limit', from('Northwind', 'Approval limit'), 'From (USD)'],

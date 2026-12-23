@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AmountInput, useBillingAction, useBillingEdit } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { Badge, DatePicker, DetailView, Eyebrow, FlatRow, ModelTable, Select, StatusPanel, fmt, type FilterDef } from '../../ui';
-import { TextField, changedOnly, openSwitch, shortName } from './editing';
+import { CodeField, TextField, changedOnly, openSwitch, shortName } from './editing';
 import { CurrencyField, IssuerPicker, isCurrency, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { BillingPlanModel, IssuerModel } from './models';
 import { billedText, planPrice } from './options';
@@ -13,7 +13,7 @@ import { openBilling, useBillingScope } from './scope';
 import type { BillingPlan, BillingPlanRow, PlanPrice } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 
-const pricesText = ({ current_prices, interval }: BillingPlanRow): string => current_prices.map((price) => planPrice(price.unit_amount, price.currency, interval)).join(', ');
+export const pricesText = ({ current_prices, interval }: BillingPlanRow): string => current_prices.map((price) => planPrice(price.unit_amount, price.currency, interval)).join(', ');
 
 const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolean', trueLabel: 'On', falseLabel: 'Off' }];
 
@@ -71,6 +71,7 @@ function PlanDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Billed">{billedText(row)}, ahead</FlatRow>
                         <FlatRow label="Short name"><code>{row.slug}</code></FlatRow>
                         <Fact label="Description">{row.description}</Fact>
+                        <Fact label="Accounting code">{row.accounting_code}</Fact>
                         {row.prices.length > 0 && <Eyebrow>Prices</Eyebrow>}
                         {row.prices.map((found) => <FlatRow key={found.id} label={`From ${fmt.date(found.starts_on)}`}>{planPrice(found.unit_amount, found.currency, row.interval)} <PriceBadge price={found} prices={row.prices} /></FlatRow>)}
                     </div>
@@ -118,7 +119,7 @@ const BILLED = [
     { value: 'year', label: 'Every year', description: 'On the day it started', interval: 'year', calendar_month: false },
 ] as const;
 
-const read = (row?: BillingPlan) => ({ name: row?.name ?? '', slug: row?.slug ?? '', description: row?.description ?? '' });
+const read = (row?: BillingPlan) => ({ name: row?.name ?? '', slug: row?.slug ?? '', description: row?.description ?? '', accounting_code: row?.accounting_code ?? '' });
 type Draft = ReturnType<typeof read>;
 const body = (draft: Draft): Record<string, unknown> => Object.fromEntries(Object.entries(draft).map(([name, text]) => [name, text.trim()]));
 
@@ -152,6 +153,7 @@ function PlanForm({ dialog, opened }: { dialog: FormDialog<BillingPlan>; opened?
                 <TextField label="Short name" required maxLength={64} value={draft.slug} onChange={(slug) => set({ slug })} help="What your own code calls it." />
                 {!row && <Field label="Billed" wide help="Always ahead. It cannot be changed later.">{(id) => <Select id={id} value={billed} options={BILLED} onChange={(value) => setBilled(String(value))} />}</Field>}
                 <TextField label="Description" maxLength={500} rows={2} value={draft.description} onChange={(description) => set({ description })} help="Customers see it." />
+                <CodeField value={draft.accounting_code} onChange={(accounting_code) => set({ accounting_code })} help="Where your books put it, on bills made from now on. Customers never see it." />
             </div>
         </WriteForm>
     );

@@ -23,7 +23,7 @@ const STATUSES = {
     subscription: { pending: ['Not started', 'info'], active: ['Active', 'success'], past_due: ['Bill overdue', 'danger'], ended: ['Ended', 'muted'] },
     notice: { sent: ['Sent', 'success'], unknown: ['No known result', 'warning'] },
     provider_event: { received: ['Received', 'info'], done: ['Done', 'success'], ignored: ['Not needed', 'muted'], held: ['Needs a person', 'danger'] },
-    accounting_link: { unknown: ['No answer yet', 'warning'], sent: ['Sent', 'success'], failed: ['Refused', 'danger'] },
+    accounting_link: { unknown: ['No known result', 'warning'], sent: ['Sent', 'success'], failed: ['Failed', 'danger'] },
 } satisfies Record<string, Record<string, Status>>;
 
 export type StatusOf = keyof typeof STATUSES;

@@ -1,8 +1,8 @@
 # Staff billing pages
 
 Ready-made pages for people who send bills and follow them up: invoices,
-customers, subscriptions, payments, approvals, plans, discounts, shipping and setup. They use the
-models and hooks of [Billing](billing.md). The rules are on django-mojo's own page,
+customers, subscriptions, payments, approvals, plans, discounts, shipping,
+accounting and setup. They use the models and hooks of [Billing](billing.md). The rules are on django-mojo's own page,
 `docs/web_developer/billing/README.md`.
 
 A project that sends no bills leaves them out: they are not in `ADMIN_SECTIONS`,
@@ -67,21 +67,21 @@ business that the person may see.
 | Plans and discounts | `plans` | yes | `view_billing`, `manage_billing` |
 | Shipping | `shipping` | no | `view_billing`, `manage_billing` |
 | Follow-up | `follow-up` | yes | `view_billing`, `manage_billing`, `record_payments` |
-| Accounting (#14838) | `accounting` | no | `view_billing`, `manage_billing`, `configure_billing` |
+| Accounting | `accounting` | no | `view_billing`, `manage_billing`, `configure_billing` |
 | Setup | `setup` | no | the same |
 
-In global Admin each name is a `sys.` name. A page marked with a task number has
-only its title so far.
+In global Admin each name is a `sys.` name. With only `configure_billing`, Accounting
+has just its Connection tab.
 
 **A button follows its own permission.**
 
 | To | A person needs |
 |---|---|
-| Write, issue, credit, void or write off a bill, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
-| Change plans, their prices and shipping options | `manage_billing`, globally |
+| Write, issue, send, credit, void or write off a bill, make or stop its links, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
+| Change plans, their prices and shipping options, and try a failed accounting document again | `manage_billing`, globally |
 | Record a payment, give credit, return a payment | `record_payments` |
 | Approve or reject | `approve_money` |
-| Change companies and payment providers, and enter keys | `configure_billing`, globally |
+| Change companies, payment providers and accounting connections, and enter keys | `configure_billing`, globally |
 
 A member's `admin` flag counts as every permission in the browser. The server does
 not open billing with it. Such a person sees the pages and gets a refusal, so
@@ -114,6 +114,24 @@ then sends the same values, so the draft has the total that was shown.
 Once a bill is issued its lines and amounts never change. What is wrong with it is
 put right with a credit note, or by voiding it.
 
+## Emails and pay links
+
+The server sends the emails: a bill when it is issued, a receipt, and a charge that
+failed. The menu of an issued bill has three more:
+
+- **Send again** sends the bill to every address of the account.
+- **Make a pay link** shows an address and its last day, once. Whoever has it sees
+  the bill and can pay it without signing in. Another one can always be made.
+- **Stop its links** stops every link to the bill, also those in emails.
+
+"Email is switched off" or "not supported" means that the server's settings do not
+allow it. The Emails section of a bill lists what was sent, to whom, and the result.
+"No known result" is an email that may have arrived.
+
+A company's logo, color and footer are at Setup, under "Look". The logo is the
+`https://` address of a picture. The printed bill, the page behind a pay link and
+emails use them. An issued bill keeps what it had.
+
 ## Subscriptions
 
 A subscription puts a customer on a plan. Its bills make themselves, each for the
@@ -144,7 +162,29 @@ limit. An account shows whether it is on, and "Stop automatic payment" turns it 
 Four lists of what needs a person: overdue bills, charges that failed, charges that
 wait for the customer's OK, and emails to check. The first three have only bills
 that are still owed. An email is there when the mail service gave no clear answer.
-It may have arrived.
+It may have arrived. It is not sent again by itself: its bill has "Send again".
+
+## Accounting
+
+What customers owe changes with every bill, credit and payment. Each such change is
+one document for the books.
+
+- **Connection** sends the documents of one company to its accounting system, each
+  one once, from a first day on. An earlier first day sends the older ones too. The
+  record counts what is not there yet: waiting, without a known result, or failed.
+  The only system so far is a trial one, for test accounts.
+- **Documents** lists what was sent. One that failed says why, and has "Try again".
+  Until it is there, the customer's later documents wait behind it. One without a
+  known result is looked up and tried again by itself.
+- **Missing codes** has the plans and shipping options without an accounting code,
+  to fill in, and the lines of issued bills without one. An issued line keeps what
+  it has: a code counts for bills made after it.
+- **Spreadsheet** needs no connection. Choose a company, real or test accounts, and
+  the days, at most 366. It shows what they add up to, then "Download" saves
+  `accounting-<company>-<live or test>-<first day>-<last day>.csv`.
+
+An accounting code is free text on a plan, a shipping option, a waiting charge and a
+line of a bill. Customers never see it.
 
 ## When someone else must approve
 
