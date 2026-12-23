@@ -162,9 +162,9 @@ async function reading() {
 
     // What staff write for themselves is on no page.
     const [noted] = (await mine('invoices', { account: test.uuid })).slice(-3);
-    for (const page of ['overview', 'invoices', `invoices/${noted.uuid}`]) {
+    for (const [page, words] of [['overview', noted.number], ['invoices', noted.number], [`invoices/${noted.uuid}`, 'Thank you.\nSee you soon.'], ['methods', 'Automatic payment'], ['plans', 'There are no plans here.']]) {
         await open(`/${test.uuid}/${page}`);
-        await shows(page.includes('/') ? 'Thank you.\nSee you soon.' : noted.number);
+        await shows(words);
         for (const secret of ['Slow payer', 'Ask Kim first']) assert(!document.body.textContent.includes(secret), `"${secret}" is on ${page}`);
     }
     await open(`/${acme.uuid}/invoices/${'0'.repeat(32)}`);
