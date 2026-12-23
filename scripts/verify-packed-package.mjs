@@ -110,9 +110,9 @@ try {
     // No generated or dependency payload. The same 0.55% headroom: 7.34 MB.
     // Types and mock as the server has them, and the mock's payments: 729 files /
     // 7,311,680 bytes. The rest of the staff pages (#14842) and the customer's pages
-    // (#14843) are built side by side and need about 200 KB: 7.51 MB until both are in.
-    // Whoever merges last measures again and sets the usual 0.55%.
-    assert.ok(artifact.unpackedSize <= 7_510_000, `unpacked package exceeds 7.51 MB budget (${artifact.unpackedSize})`);
+    // (#14843), with tax, refunds, disputes and payouts: 760 files / 7,607,422 bytes. No
+    // generated or dependency payload. The same 0.55% headroom: 7.649 MB.
+    assert.ok(artifact.unpackedSize <= 7_649_000, `unpacked package exceeds 7.649 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
