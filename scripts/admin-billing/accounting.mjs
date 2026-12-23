@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict';
-import { MEMBER, OPERATOR, VIEWER, api, at, buttons, choose, click, client, closed, day, dialog, forget, go, input, list, main, menu, menuItems, money, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
+import { MEMBER, OPERATOR, SUPERUSER, VIEWER, api, at, buttons, choose, click, client, closed, day, dialog, forget, go, input, list, main, menu, menuItems, money, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
 const TABS = ['Connection', 'Documents', 'Missing codes', 'Spreadsheet'];
 const tabs = () => [...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
 const table = (title) => [...main().querySelectorAll('.panel')].find((panel) => panel.textContent.startsWith(title));
 const posts = (path) => sent('POST', new RegExp(`/${path}(/\\d+)?$`)).map(({ body }) => body);
+/** What the viewer may do everywhere. */
+const permit = async (permissions) => { await open('/accounting', SUPERUSER); const [{ id }] = await api('/api/user', { params: { search: VIEWER } }); await api(`/api/user/${id}`, { method: 'POST', body: { permissions } }); };
 const lastMonth = () => { const now = new Date(); return [1, 0].map((left) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - left, left)).toISOString().slice(0, 10)); };
 
 export default {
-    'the four tabs, and only the connections for who sets billing up': async () => {
+    'four tabs, and only the connections for who just sets billing up': async () => {
         await open('/accounting', OPERATOR);
         await wait(() => rows().length === 1, 'the connection');
         assert.deepEqual(tabs(), TABS);
@@ -20,6 +22,15 @@ export default {
         await click(rows()[0]);
         await opened('Not there yet');
         assert.deepEqual(await menuItems(), []);
+        await permit({ view_billing: 0, configure_billing: 1 });
+        try {
+            await open('/accounting', VIEWER);
+            await wait(() => rows().length === 1, 'the connection');
+            assert.deepEqual(tabs(), ['Connection']);
+            assert.equal(buttons('New connection').length, 1);
+        } finally {
+            await permit({ view_billing: 1, configure_billing: 0 });
+        }
         await open('/accounting', MEMBER);
         await wait(() => main().textContent.includes('Access denied'), 'a member of one business does not get in');
     },

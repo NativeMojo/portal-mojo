@@ -28,7 +28,7 @@ export function AccountingDocuments() {
         { key: 'account', label: 'Customer', render: ({ event }) => <span className="billing-admin-inline">{event.account.name} <TestBadge mode={event.account.mode} /></span> },
         { key: 'number', label: 'Number', render: (row) => <span className="billing-admin-inline">{numberOf(row.event)}</span> },
         { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="accounting_link" status={row.status} /> },
-        { key: 'error', label: 'What went wrong', render: (row) => row.status !== 'failed' ? '—' : <div className="billing-admin-sentence">{row.error}{canRetry && <RetryButton row={row} />}</div> },
+        { key: 'error', label: 'What went wrong', render: (row) => <div className="billing-admin-sentence">{row.error || '—'}{canRetry && row.status === 'failed' && <RetryButton row={row} />}</div> },
         { key: 'tried_at', label: 'Last try', sortable: true, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.tried_at)}</span> },
     ]);
     return (
