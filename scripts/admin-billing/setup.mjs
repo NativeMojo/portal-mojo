@@ -59,6 +59,7 @@ export default {
         assert.deepEqual(posts('issuer').slice(1).map(({ expected_revision: seen, ...more }) => { assert(seen); return more; }), [{ auto_issue_days: 0, customer_can_cancel: true }, { auto_issue_days: null }], 'empty is nobody but a person');
         await menu('Switch off');
         await opened('Switch off Harbor Goods Inc.?');
+        assert(dialog().textContent.includes('Its subscriptions are not billed'), 'what stops with it');
         await click('Switch off');
         await said('Switched off');
         assert.equal((await company('harbor-goods-inc')).is_active, false);

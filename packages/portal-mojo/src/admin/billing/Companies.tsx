@@ -48,7 +48,7 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
                 { label: 'Approval limit', icon: 'bi-person-check', permissions: manage, onSelect: () => void openLimit(context, row) },
                 {
                     label: row.is_active ? 'Switch off' : 'Switch on', icon: 'bi-power', permissions: manage, danger: row.is_active,
-                    onSelect: () => void openSwitch(context, IssuerModel, row, { name: row.legal_name, off: 'It can no longer be chosen for a new customer. Its customers stay, and can still be billed.', on: 'It can be chosen for new customers again.' }),
+                    onSelect: () => void openSwitch(context, IssuerModel, row, { name: row.legal_name, off: 'It can no longer be chosen for a new customer. Its subscriptions are not billed, and nothing is charged by itself. A person can still bill its customers.', on: 'It can be chosen for new customers again. Its subscriptions are billed again, also for the time in between.' }),
                 },
             ]}
             sections={[{

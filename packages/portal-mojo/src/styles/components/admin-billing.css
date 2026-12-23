@@ -12,7 +12,7 @@
 
 /* Forms */
 .billing-admin-form .section-eyebrow { margin-top: 22px; }
-.billing-admin-form .form-grid + .form-grid, .billing-admin-form .check-row + .form-grid, .billing-admin-lines + .form-grid { margin-top: 12px; }
+.billing-admin-form .form-grid + .form-grid, .billing-admin-form :is(.check-row, .field-help) + .form-grid, .billing-admin-lines + .form-grid { margin-top: 12px; }
 .billing-admin-form .form-grid + :is(p, .billing-admin-block) { margin-top: 14px; }
 .billing-admin-form .form-grid + .check-row, .billing-admin-block + .form-grid { margin-top: 8px; }
 .billing-admin-form .check-row { padding-inline: 0; }
@@ -49,7 +49,7 @@
 .billing-admin-text { white-space: pre-line; overflow-wrap: anywhere; }
 .billing-admin-sentence { display: block; min-width: 240px; }
 .billing-admin-ref { display: block; min-width: 150px; overflow-wrap: anywhere; }
-.billing-admin-when { display: block; min-width: 92px; }
+.billing-admin-when, .billing-admin-plan { display: block; min-width: 92px; }
 .billing-admin-note { margin: 0 0 12px; color: var(--mute); }
 .billing-admin-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .billing-admin-link:hover { text-decoration: underline; }

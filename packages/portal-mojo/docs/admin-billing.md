@@ -1,7 +1,7 @@
 # Staff billing pages
 
 Ready-made pages for people who send bills and follow them up: invoices,
-customers, payments, approvals, discounts, shipping and setup. They use the
+customers, subscriptions, payments, approvals, plans, discounts, shipping and setup. They use the
 models and hooks of [Billing](billing.md). The rules are on django-mojo's own page,
 `docs/web_developer/billing/README.md`.
 
@@ -45,11 +45,9 @@ membership in that group is enough.
   it too, also when the app's shell draws them outside the pages.
 - A business sees its own accounts. Accounts of the groups below it are not in
   the list: switch to such a group to see them.
-- Companies, shipping options and payment providers belong to everybody. So
-  Shipping, Accounting and Setup are not there. A bill still offers the shipping
-  options that fit its customer.
-- "Received in 30 days" is not on the overview until the server can leave out test
-  accounts for a member (#14834).
+- Companies, plans, shipping options and payment providers belong to everybody. So
+  Shipping, Accounting, Setup and the Plans tab are not there. A bill still offers
+  the shipping options that fit its customer, and a subscription the plans.
 
 A page can also be given to a business that uses no personas: each entry has
 `path`, `label`, `icon`, `permissions` and `element`. Guard it with `Guarded`, and
@@ -65,7 +63,7 @@ business that the person may see.
 | Accounts | `accounts` | yes | the same |
 | Payments | `payments` | yes | the same |
 | Approvals | `approvals` | yes | the same, or `approve_money` |
-| Subscriptions (#14834) | `subscriptions` | yes | `view_billing`, `manage_billing` |
+| Subscriptions | `subscriptions` | yes | `view_billing`, `manage_billing` |
 | Plans and discounts | `plans` | yes | `view_billing`, `manage_billing` |
 | Shipping | `shipping` | no | `view_billing`, `manage_billing` |
 | Follow-up | `follow-up` | yes | `view_billing`, `manage_billing`, `record_payments` |
@@ -79,7 +77,8 @@ only its title so far.
 
 | To | A person needs |
 |---|---|
-| Write, issue, credit, void or write off a bill, and change accounts, discounts and charges | `manage_billing` |
+| Write, issue, credit, void or write off a bill, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
+| Change plans, their prices and shipping options | `manage_billing`, globally |
 | Record a payment, give credit, return a payment | `record_payments` |
 | Approve or reject | `approve_money` |
 | Change companies and payment providers, and enter keys | `configure_billing`, globally |
@@ -100,9 +99,9 @@ Every figure on the overview is a sum or a count from the server, and opens the
 list it was made from.
 
 - There is one figure for each currency. They are never added together.
-- Test accounts are left out of the amounts, the drafts and the overdue bills.
-  Approvals, online tries and webhooks do not say whether they are a test, so
-  those three counts include them, and say so.
+- Test accounts are left out of the amounts and of every count of bills.
+  Approvals, online tries, emails and webhooks cannot be counted without them, so
+  those four counts include them, and say so.
 - Credit that was given is not money received.
 - "Today" is the day where the person is.
 
@@ -114,6 +113,38 @@ then sends the same values, so the draft has the total that was shown.
 
 Once a bill is issued its lines and amounts never change. What is wrong with it is
 put right with a credit note, or by voiding it.
+
+## Subscriptions
+
+A subscription puts a customer on a plan. Its bills make themselves, each for the
+time ahead.
+
+- **Starts when paid** issues the first bill at once. The subscription starts when
+  that bill is paid, and nothing starts when it is not paid in three days.
+- An agreed price takes the place of the plan's price. It can be changed later,
+  also the reference, for what is billed after that.
+- **End subscription** takes an optional last day. Without one it runs until the
+  end of what was billed. Until it has ended, "Let it go on" takes that back. Ending
+  gives no money back: write a credit note when that was agreed.
+- Every "last day" on screen is the last day itself. The server's `ends_on` and
+  `period_end` are the day after it.
+- A plan's price is never changed. A new one gets a first day, and the old ones
+  stay listed. How often a plan is billed is fixed once it is saved.
+- **Bill it again** on the void bill of a subscription makes a new draft for the
+  same periods and opens it.
+- Bills of subscriptions are issued after the days that the company sets at Setup,
+  or by a person when it sets none. A draft that someone changed waits for a person.
+  While a company is switched off, its subscriptions are not billed.
+
+Only the customer can turn on automatic payment, or say OK to a charge above its
+limit. An account shows whether it is on, and "Stop automatic payment" turns it off.
+
+## Follow-up
+
+Four lists of what needs a person: overdue bills, charges that failed, charges that
+wait for the customer's OK, and emails to check. The first three have only bills
+that are still owed. An email is there when the mail service gave no clear answer.
+It may have arrived.
 
 ## When someone else must approve
 

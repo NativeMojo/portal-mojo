@@ -28,13 +28,13 @@ const priceText = ({ unit_amount, currency, plan }: SubscriptionRow): string => 
 export function SubscriptionList({ account }: { account?: BillingAccountRef }) {
     const scope = useBillingScope(), canCreate = useCan(SubscriptionModel.permissions.manage!).can && scope.ready;
     const columns = listColumns<SubscriptionRow>([
-        { key: 'plan', label: 'Plan', hideable: false, render: (row) => <>{row.plan.name}{row.quantity > 1 && ` × ${row.quantity}`}{row.reference && <span className="cell-sub">{row.reference}</span>}</> },
+        { key: 'plan', label: 'Plan', hideable: false, render: (row) => <span className="billing-admin-plan">{row.plan.name}{row.quantity > 1 && ` × ${row.quantity}`}{row.reference && <span className="cell-sub">{row.reference}</span>}</span> },
         ...(account ? [] : [{ key: 'account', label: 'Customer', hideable: false, render: (row: SubscriptionRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> }]),
         { key: 'status', label: 'Status', render: (row) => <StatusBadge of="subscription" status={row.status} /> },
         { key: 'unit_amount', label: 'Price of one', align: 'end', render: (row) => <span className="billing-admin-inline">{priceText(row)}</span> },
-        { key: 'starts_on', label: 'First day', sortable: true, render: (row) => fmt.date(row.starts_on) },
-        { key: 'bills_on', label: 'Next bill', sortable: true, render: (row) => fmt.date(row.bills_on) },
-        { key: 'ends_on', label: 'Last day', sortable: true, render: (row) => fmt.date(lastDay(row.ends_on, row.starts_on)) },
+        ...(account ? [] : [{ key: 'starts_on', label: 'First day', sortable: true, render: (row: SubscriptionRow) => fmt.date(row.starts_on) }]),
+        { key: 'bills_on', label: 'Next bill', sortable: !account, render: (row) => fmt.date(row.bills_on) },
+        { key: 'ends_on', label: 'Last day', sortable: !account, render: (row) => fmt.date(lastDay(row.ends_on, row.starts_on)) },
     ]);
     const create = async () => {
         const row = await openSubscriptionForm(scope.context, account);
