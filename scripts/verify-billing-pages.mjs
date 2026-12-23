@@ -2,7 +2,7 @@
 // mounts them. How a page looks is not checked here: jsdom has no layout.
 import assert from 'node:assert/strict';
 import {
-    OPERATOR, api, billing, buttons, choose, click, clickTwice, client, close, closed, create, day, dialog, escape, faults, forget, hold, input as field, list, main,
+    OPERATOR, answer, api, billing, buttons, choose, click, clickTwice, client, close, closed, create, day, dialog, escape, faults, forget, hold, input as field, list, main,
     money, opened, said, sent, server, type, wait, write,
 } from './admin-billing/harness.mjs';
 
@@ -58,6 +58,46 @@ async function bill(account, values = {}) {
     const full = await api(`/api/billing/invoice/${draft.id}`);
     return write('invoice', full, 'issue');
 }
+
+/** Sign in as a member of this group who may do only this with its accounts. */
+async function member(group, ...permissions) {
+    await client.login('groups.manager@nativemojo.com', 'mojo', { remember: false });
+    const staff = (await api('/api/user', { params: { size: 100 } })).filter((user) => user.is_superuser || /billing|payments/.test(Object.keys(user.permissions ?? {}))).map((user) => user.id);
+    const found = (await api('/api/group/member', { params: { group, size: 100 } })).find((row) => row.is_active && !row.permissions.admin
+        && !staff.includes(row.user.id) && !/billing/.test(Object.keys(row.permissions)));
+    await api(`/api/group/member/${found.id}`, { method: 'POST', body: { permissions: Object.fromEntries(permissions.map((name) => [name, true])) } });
+    await client.login(found.user.email, 'mojo', { remember: false });
+    return found.user.email;
+}
+let engineering = null;
+/** The second Acme account and someone who pays its bills: most of what comes after a payment is there. */
+async function team() {
+    if (!engineering) {
+        await client.login('groups.manager@nativemojo.com', 'mojo', { remember: false });
+        const { id } = (await api('/api/group', { params: { size: 100 } })).find((group) => group.name === 'Engineering');
+        engineering = { user: await member(id, 'view_account_billing', 'pay_account_billing') };
+    } else await client.login(engineering.user, 'mojo', { remember: false });
+    engineering.account ??= (await mine('accounts')).find((found) => found.name === 'Acme Corp Engineering');
+    return engineering;
+}
+/** The bill of this account that has a line with this text, as the server gives it. */
+async function billFor(account, words) {
+    for (const { uuid } of await mine('invoices', { account: account.uuid })) {
+        const full = await mine(`invoice/${uuid}`);
+        if (full.lines.some((line) => line.description === words)) return full;
+    }
+    return assert.fail(`no bill for "${words}"`);
+}
+/** Open it. */
+async function openFor(account, words, user = OPERATOR) {
+    const full = await billFor(account, words);
+    await open(`/${account.uuid}/invoices/${full.uuid}`, { user });
+    await shows(full.number);
+    return full;
+}
+const section = (name) => main().querySelector(`section[aria-label="${name}"]`);
+/** The small text under each line of a bill. */
+const underLines = () => [...main().querySelectorAll('.bill-table tbody tr')].map((line) => [...line.querySelectorAll('td:first-child small')].map((small) => small.textContent));
 
 // The accounts of the operator. Theirs is a person's own, and the others belong to a group.
 let person, yen, test, acme;
@@ -130,7 +170,7 @@ async function reading() {
     assert.equal(figure('Balance'), money(overview.balance_amount, 'USD'));
     assert.equal(figure('Overdue'), money(overview.overdue_amount, 'USD'));
     assert.equal(figure('Credit'), money(overview.credit_amount, 'USD'));
-    assert.equal(figure('Next invoice'), `${date(overview.next_invoice.date)}about ${money(overview.next_invoice.estimated_amount, 'USD')}`);
+    assert.equal(figure('Next invoice'), `${date(overview.next_invoice.date)}about ${money(overview.next_invoice.estimated_amount, 'USD')} plus tax`);
     const nextCharge = open_.flatMap((found) => found.charge_on ?? []).sort()[0];
     assert(text().includes(`Next automatic charge: ${date(nextCharge)}`), 'the next charge is not the next invoice');
     const numbers = [...main().querySelectorAll('tbody tr')].map((found) => found.querySelector('a').textContent);
@@ -141,12 +181,30 @@ async function reading() {
         assert.equal(said.includes(`Will be charged on ${date(found.charge_on)}`), found.charge_on != null);
     }
 
+    // What goes on new bills.
+    const [texas, everywhere] = acme.tax_exemptions;
+    assert.equal(everywhere.expires_on, null);
+    const details = () => section('Your billing details').textContent;
+    assert.equal(details(), `Your billing detailsName${acme.name}Billing address200 Market Street\nSan Antonio, TX 78205\nUS`
+        + `No tax inUS-TX, until ${date(texas.expires_on)}\nUS-NMNew bills use these. To change something, ask the business. Its email is on each bill.`);
+    assert.equal(section('Your billing details').querySelectorAll('button').length, 0);
+    armMockResponseOnce('GET', '/api/billing/my/overview', { mapData: (found) => ({ ...found, next_invoice: { ...found.next_invoice, plus_tax: false } }) });
+    await open(`/${acme.uuid}/overview`);
+    await shows('about');
+    assert(!figure('Next invoice').includes('plus tax'), 'a business without tax');
     await click('Invoices');
     const words = { open: 'To pay', part_paid: 'Partly paid', processing: 'Processing', overdue: 'Overdue', paid: 'Paid', closed: 'Closed', void: 'Cancelled' };
     const all = await mine('invoices', { account: acme.uuid });
     await row('INV-00001');
     for (const found of all) assert.equal((await row(found.number)).querySelector('.chip').textContent, words[found.status]);
     assert.deepEqual(new Set(all.map((found) => found.status)), new Set(Object.keys(words)), 'every status but `credited` is there');
+
+    for (const [account, words] of [[person, 'DE123456789Checked'], [yen, 'JP1234567890123Not checked yet. It does not change your tax until then.']]) {
+        await open(`/${account.uuid}/overview`);
+        await shows('Your billing details');
+        assert(details().includes(`Tax number${words}`));
+        assert(!details().includes('No tax in') && !details().includes('Shipping address'), 'what is empty is left out');
+    }
 
     // The pages of a long list are in the address.
     await open(`/${test.uuid}/invoices`);
@@ -177,9 +235,65 @@ async function oneBill() {
     const seen = new Set();
     const [{ id }] = (await list('account')).filter((found) => found.uuid === acme.uuid), { revision } = await api(`/api/billing/account/${id}`);
     await create('payment', { account: id, expected_revision: revision, amount: 700, method_kind: 'goodwill', received_on: day(), reason: 'Late delivery', invoices: [{ invoice: (await byNumber('INV-00005')).id }] });
-    for (const found of await mine('invoices', { account: acme.uuid })) {
+    await readBills(acme, OPERATOR, seen);
+    assert.deepEqual(seen.size, 5, `the bills of the mock show only ${[...seen]}`);
+    const { account: branch, user } = await team();
+    await readBills(branch, user, seen);
+
+    // Tax, line by line and in the totals.
+    const under = async (account, words, ...expected) => { const full = await openFor(account, words); assert.deepEqual(underLines(), expected, words); return full; };
+    await client.login(OPERATOR, 'mojo', { remember: false });
+    await under(acme, 'Door controller', ['Tax 8.25%: $41.25']);
+    assert.equal(main().querySelector('.bill-totals').textContent, 'Subtotal$500.00Sales tax 8.25%on $500.00$41.25Total$541.25Balance$541.25');
+    assert(text().includes('billing@northwind.exampleEIN: 12-3456789') || text().includes('billing@northwind.example\nEIN: 12-3456789'), 'the tax number of the business');
+    await bill(await staffAccount(acme), { lines: [{ description: 'Spare lock', quantity: 1, unit_amount: 2000 }] });
+    await under(acme, 'Spare lock', ['No tax: you are exempt']);
+    const { tax_notes } = await under(person, 'Second seat', ['No tax: you account for it yourself']);
+    assert.equal(section('Tax').textContent, `Tax${tax_notes.join('')}`);
+    assert(text().includes('Tax number: DE123456789'));
+    const old = await under(acme, 'On-site training', []);
+    assert.equal(old.issuer.tax_ids, undefined);
+    assert(!text().includes('EIN') && !text().includes('Tax'), 'a bill from before there was tax says nothing about it');
+    // A rate of nothing, a tax too small to charge, and one without a name.
+    const asItIs = answer(`/api/billing/my/invoice/${(await billFor(acme, 'Door controller')).uuid}`, (found) => ({
+        ...found, taxes: [{ ...found.taxes[0], name: '' }],
+        lines: ['zero_rated', 'too_small', 'nontaxable', ''].map((zero_tax_reason) => ({ ...found.lines[0], tax_amount: 0, tax_percent: '0', zero_tax_reason })),
+    }));
+    await under(acme, 'Door controller', ['Tax 0%: $0.00'], ['Tax 0%: $0.00'], ['No tax'], ['No tax']);
+    assert(main().querySelector('.bill-totals').textContent.includes('Tax 8.25%on $500.00$41.25'));
+    asItIs();
+
+    await team();
+    await openFor(branch, 'Sensor kit', user);
+    assert.deepEqual(underLines().map((line) => line.at(-1)), ['Tax 8.25%: $47.03', 'No tax']);
+    assert(section('Credit notes').textContent.includes('Includes tax of $16.50'));
+
+    // Money sent back, and what the bank asks about.
+    const sentBack = async (words, ...expected) => {
+        await openFor(branch, words, user);
+        assert.deepEqual([...section('Money sent back').querySelectorAll('.bill-words')].map((found) => found.textContent), expected);
+    };
+    await sentBack('Spare camera', 'This did not arrive. The money went back to your credit with Northwind Services LLC.', 'On its way to you');
+    await sentBack('Access cards', 'Sent. Your bank can take some days to show it.',
+        'The payment company needs to know which bank account the money must go to. It asked by email, at the address where this account gets its bills. Not sure about that email? Ask Northwind Services LLC first.');
+    const disputed = 'Your bank has an open dispute about a payment on this bill.', call = 'If you did not ask your bank for this, call them.';
+    await openFor(branch, 'Door sensors', user);
+    await shows(`${disputed} What it took back is owed again. ${call}`);
+    await openFor(branch, 'Cable set', user);
+    await shows(`${disputed} You do not have to pay now. ${call}`);
+
+    // Nobody says how to pay it.
+    await client.login(OPERATOR, 'mojo', { remember: false });
+    await openFor(yen, 'Import handling');
+    assert.equal(section('How to pay').textContent, 'How to payThis bill cannot be paid online now. Ask Sakura Trading KK how to pay it, and whether a payment is already on its way. billing@sakura.example');
+    assert.equal(section('How to pay').querySelector('a').href, 'mailto:billing@sakura.example');
+}
+
+/** Every bill of an account: what is on the page is what the server says. */
+async function readBills(account, user, seen) {
+    for (const found of await mine('invoices', { account: account.uuid })) {
         const full = await mine(`invoice/${found.uuid}`);
-        await open(`/${acme.uuid}/invoices/${found.uuid}`);
+        await open(`/${account.uuid}/invoices/${found.uuid}`, { user });
         await shows(full.number);
         const totals = Object.fromEntries([...main().querySelectorAll('.bill-totals > div')].map((line) => [line.querySelector('dt').textContent, line.querySelector('dd').textContent]));
         const goodwill = full.payments.filter((payment) => payment.method_kind === 'goodwill').reduce((sum, payment) => sum + payment.amount, 0);
@@ -187,18 +301,19 @@ async function oneBill() {
         assert.equal(totals.Paid, full.paid_amount > goodwill ? `−${money(full.paid_amount - goodwill, 'USD')}` : undefined, `${full.number}: paid`);
         assert.equal(totals[`Credit from ${full.issuer.name}`], goodwill ? `−${money(goodwill, 'USD')}` : undefined, `${full.number}: credit of the business`);
         if (goodwill) seen.add('goodwill');
+        assert.equal(full.subtotal_amount - full.discount_amount + full.shipping_amount + full.taxes.reduce((sum, tax) => sum + tax.amount, 0), full.total_amount, `${full.number}: it adds up`);
+        for (const tax of full.taxes) assert.equal(totals[`${tax.name} ${tax.percent}%on ${money(tax.taxable_amount, 'USD')}`], money(tax.amount, 'USD'), `${full.number}: its tax`);
         for (const line of full.lines) if (line.period_end) seen.add('period');
         for (const line of full.lines) if (Object.keys(line.detail).length) seen.add('detail');
         const rest = full.total_amount - full.credited_amount - full.paid_amount - full.balance_amount;
         assert.equal(totals['No longer due'], rest && full.status !== 'void' ? `−${money(rest, 'USD')}` : undefined);
         for (const line of full.lines) if (line.period_end) assert(text().includes(`${date(line.period_start)} to ${date(dayBefore(line.period_end))}`), 'the last day of a period is the day before its end');
         for (const line of full.lines) for (const value of Object.values(line.detail)) if (typeof value === 'string' && !line.description.includes(value)) assert(!text().includes(value), 'the project\'s own data of a line is not shown');
-        assert.equal(text().includes('How to pay'), full.balance_amount > 0 && full.status !== 'processing' && !full.charge_on, `${full.number}: how to pay`);
+        assert.equal(text().includes('How to pay'), full.balance_amount > 0 && full.status !== 'processing' && !full.charge_on && !full.transfer, `${full.number}: how to pay`);
         if (full.charge_on) seen.add('charged by itself');
         assert.equal(main().querySelector('footer').textContent, full.issuer.footer);
         if (rest) seen.add('closed');
     }
-    assert.deepEqual(seen.size, 5, `the bills of the mock show only ${[...seen]}`);
 }
 
 const staffAccount = async (account) => (await list('account')).find((found) => found.uuid === account.uuid);
@@ -219,11 +334,25 @@ const isStatus = (word) => wait(() => status() === word, `the bill must be "${wo
 const noBanner = () => assert(!main().querySelector('[role="status"]'), 'no result of a payment is shown');
 const pays = () => sent('POST', /\/my\/pay\//);
 
+/** Choose a bank transfer for a new bill, and come back from the provider's page. */
+async function sendTransfer() {
+    const found = await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    await click(input('Another way'));
+    armMockPayment('awaiting_transfer');
+    await click('Pay $20.00');
+    await shows('You chose a bank transfer. This bill is paid when the money arrives.');
+    await isStatus('To pay');
+    await wait(() => buttons('Pay another way').length, 'the bill is read again');
+    return found;
+}
+
 async function paying() {
     // On the page of the provider. The mock sends the person straight back.
     for (const [result, words, after] of [
         ['cleared', 'Paid. Thank you.', 'Paid'], ['pending', 'Your payment is on its way. A bank payment can take days.', 'Processing'],
-        ['failed', 'The payment did not go through.', 'To pay'], ['canceled', 'You did not pay.', 'To pay'], ['returned', 'The bank took this payment back.', 'To pay'],
+        ['failed', 'The payment did not go through.', 'To pay'], ['canceled', 'You did not pay.', 'To pay'], ['returned', 'The bank took this payment back. This bill is owed again.', 'To pay'],
     ]) {
         const { uuid, number, path } = await openBill(acme);
         await click('Pay');
@@ -314,6 +443,53 @@ async function paying() {
     await shows('Paid. Thank you.');
     await isStatus('Paid');
 
+    // A bank transfer: the bill waits for it, and says so where it could be paid twice.
+    const waits = await sendTransfer();
+    const { transfer } = await mine(`invoice/${waits.uuid}`);
+    await shows('Waiting for your bank transfer');
+    assert.equal(section('Bank transfer').textContent, `Waiting for your bank transferStill missing: $20.00.We wait for it until ${date(transfer.waits_until)}.See where to send it`);
+    const [where] = buttons('See where to send it');
+    assert.deepEqual([where.href, where.target, where.rel], [transfer.url, '_blank', 'noopener noreferrer']);
+    assert.equal(buttons('Pay').length, 0);
+    assert(!section('How to pay'), 'and not by hand either');
+    await click('Pay another way');
+    await opened('A bank transfer is expected for this bill. If you have sent it, do not pay again. Paying now ends the transfer.');
+    assert(!dialog().textContent.includes('is not taken off'), 'nothing has arrived');
+    await click(input('Visa ending 4242'));
+    await click('Pay $20.00');
+    await shows('Paid. Thank you.');
+    await isStatus('Paid');
+    assert(!section('Bank transfer'), 'the transfer has ended');
+
+    // Too much for the card of a business with a limit. Its other ways are still there.
+    await editCompany('northwind', { card_max_amount: 1000 });
+    await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    await click('Pay $20.00');
+    await refused('This amount cannot be paid online in this way');
+    await wait(() => input('Visa ending 4242').disabled, 'the card is off');
+    assert(dialog().textContent.includes('Visa ending 4242Not for a bill of this size'));
+    assert(input('ending 6789').checked, 'the next way is chosen');
+    await click('Pay $20.00');
+    await shows('Your payment is on its way.');
+    assert.notEqual(pays()[0].body.idempotency_key, pays()[1].body.idempotency_key, 'another way is another payment');
+    await editCompany('northwind', { card_max_amount: null });
+
+    // A part of a transfer arrived. And a bill that the bank asks about is paid a second time.
+    const { account: branch, user } = await team();
+    await openFor(branch, 'Rack and cabling', user);
+    assert(section('Bank transfer').textContent.includes('transfer$900.00 has arrived. Still missing: $334.05. Send the rest in the same way.'));
+    await click('Pay another way');
+    await opened('Paying now ends the transfer. The $900.00 that arrived is not taken off. Ask Northwind Services LLC about it first.');
+    await click('Pay $1,234.05');
+    await shows('Paid. Thank you.');
+    await isStatus('Paid');
+    await openFor(branch, 'Door sensors', user);
+    await click('Pay');
+    await opened('Your bank has not decided yet. If your earlier payment goes back to Northwind Services LLC, what you paid twice becomes credit on your account.');
+    await client.login(OPERATOR, 'mojo', { remember: false });
+
     // The card is refused, and then it is not.
     await openBill(acme);
     await click('Pay');
@@ -354,17 +530,28 @@ async function held() {
     const path = `/${acme.uuid}/invoices/${waits.uuid}`;
     await open(path);
     await shows('This bill is above your limit or much larger than usual, so we did not charge it.');
-    // Read once as if the method were gone by then.
-    armMockResponseOnce('GET', `/api/billing/my/invoice/${waits.uuid}`, { mapData: (found) => ({ ...found, charge_on: null }) });
+    // As if nothing charges it, first because of a dispute.
+    let is_disputed = true;
+    const asItIs = answer(`/api/billing/my/invoice/${waits.uuid}`, (found) => ({ ...found, charge_on: null, is_disputed }));
     await click('Allow this charge');
     const [{ body }] = sent('POST', `/api/billing/my/approve_charge/${waits.uuid}`);
     assert.equal(body.expected_revision, waits.revision);
     await wait(() => !text().includes('above your limit'), 'it no longer waits');
-    await shows('There is nothing to charge. Add a payment method');
+    await shows('Your bank has an open dispute');
+    assert(!text().includes('It is not charged by itself'), 'the dispute says why');
+    is_disputed = false;
+    // Any answer reads the bill again.
+    const real = window.open;
+    window.open = () => ({ location: {}, close() {} });
+    await click('Print');
+    await shows('It is not charged by itself. Pay it here, or look at your payment methods.');
+    window.open = real;
+    assert.equal(buttons('payment methods')[0].hash, `#/billing/${acme.uuid}/methods`);
+    asItIs();
     const { charge_on } = await mine(`invoice/${waits.uuid}`);
     await open(path);
     await shows(`Will be charged on ${date(charge_on)}`);
-    assert(!text().includes('Add a payment method'));
+    assert(!text().includes('It is not charged by itself'));
     assert.equal(buttons('Pay').length, 1, 'it can still be paid before that day');
 }
 
@@ -383,6 +570,17 @@ async function credit() {
     await click('Use $530.00');
     await isStatus('Partly paid');
     await wait(() => !text().includes('of credit'), 'nothing is left to use');
+
+    // Credit ends a transfer that is still to come, and what was said about the transfer goes with it.
+    const { id, revision: now } = await api(`/api/billing/account/${(await staffAccount(acme)).id}`);
+    await create('payment', { account: id, expected_revision: now, amount: 2000, method_kind: 'check', received_on: day() });
+    const { path } = await sendTransfer();
+    await click('Use $20.00 of credit');
+    await opened('A bank transfer is expected for this bill. If you have sent it, do not pay again. Using credit now ends the transfer.');
+    await click('Use $20.00');
+    await isStatus('Paid');
+    await arrive(path);
+    noBanner();
 }
 
 async function printing() {
@@ -478,6 +676,7 @@ async function autopay() {
     assert.equal(dialog().querySelector('.bill-consent').textContent, before.text, 'word for word');
     assert(input('Set a limit').checked);
     assert.equal(input('Limit for one bill, in USD').value, '200.00');
+    assert(dialog().textContent.includes('The whole bill counts, with tax.'));
     assert(buttons('Save')[0].disabled, 'not before it is ticked');
     await type(input('Limit for one bill'), '');
     await click(input('I agree'));
@@ -567,7 +766,7 @@ async function plans() {
 
     const rows = await plansOf(acme), signUp = rows.find((row) => row.pay_invoice), late = rows.find((row) => row.status === 'past_due'), running = rows.find((row) => row.status === 'active');
     const says = (part, ...words) => { for (const word of words) assert(plan(part).textContent.includes(word), `"${word}" in ${plan(part).textContent}`); };
-    says(signUp.reference, 'Waiting for payment', '$99.00 per month');
+    says(signUp.reference, 'Waiting for payment', '$99.00 per month plus tax');
     says('Truck 7', 'Not started', `Starts on${date(day(14))}`);
     says(late.reference || 'Payment overdue', 'Payment overdue');
     says('Pro', 'Active', `2 × ${money(running.unit_amount, 'USD')} per month`, `Period${date(running.period_start)} to ${date(dayBefore(running.period_end))}`, `Next invoice${date(running.bills_on)}`);
@@ -609,22 +808,32 @@ async function plans() {
     await wait(() => plan('Truck 7').textContent.includes('Ended'), 'it ended');
     assert.deepEqual([...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')).sort(), [...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')), 'what is over comes last');
     assert(!plan('Truck 7').textContent.includes('Last day'), 'it never ran');
+    says('Truck 8', '$99.00 per month plus tax');
+    assert(!plan('Truck 7').textContent.includes('plus tax'), 'nothing more is billed for it');
 
     // The first bill of a plan that runs is still to come.
     armMockResponseOnce('GET', '/api/billing/my/subscriptions', { mapData: (found) => found.map((row) => row.reference === 'Truck 8' ? { ...row, status: 'active', starts_on: day(-3) } : row) });
     await open(`/${acme.uuid}/plans`);
     await cancel('Truck 8', 'It ends today. The days used so far are still billed.');
+
+    // The first bill of a sign-up was cancelled.
+    const { account: branch, user } = await team(), never = (await plansOf(branch)).find((row) => row.reference === 'Front desk');
+    assert(never.status === 'pending' && never.period_start && !never.pay_invoice);
+    await open(`/${branch.uuid}/plans`, { user });
+    await wait(() => plan('Front desk'), 'the plans');
+    says('Front desk', 'Not started', 'Its first bill was cancelled, so it does not start. Ask the business.');
+    for (const label of ['Starts on', 'Period', 'See and pay']) assert(!plan('Front desk').textContent.includes(label), `"${label}" of a plan that never starts`);
+    armMockResponseOnce('GET', '/api/billing/my/overview', { mapData: (found) => ({ ...found, next_invoice: null }) });
+    await open(`/${branch.uuid}/plans`, { user });
+    await wait(() => plan('Front desk'), 'the plans');
+    assert(!text().includes('plus tax'));
 }
 
 /** A member who may only look, and only at the accounts of that group. */
 async function access() {
+    const waits = await sendTransfer();
     const [own] = await mine('invoices', { account: person.uuid }), shown = await mine('invoices', { account: acme.uuid, open: 1 });
-    await client.login('groups.manager@nativemojo.com', 'mojo', { remember: false });
-    const staff = (await api('/api/user', { params: { size: 100 } })).filter((user) => user.is_superuser || /billing|payments/.test(Object.keys(user.permissions ?? {}))).map((user) => user.id);
-    const member = (await api('/api/group/member', { params: { group: acme.group, size: 100 } })).find((found) => found.is_active && !found.permissions.admin
-        && !staff.includes(found.user.id) && !/billing/.test(Object.keys(found.permissions)));
-    await api(`/api/group/member/${member.id}`, { method: 'POST', body: { permissions: { view_account_billing: true } } });
-    const user = member.user.email;
+    const user = await member(acme.group, 'view_account_billing');
 
     await open('', { user });
     await wait(() => at() === `/${yen.uuid}/overview`, 'only the accounts of the group');
@@ -635,6 +844,9 @@ async function access() {
         assert.deepEqual(offered, page.startsWith('invoices') ? [offered[0]] : [], page);
         if (page.startsWith('invoices')) assert.match(offered[0], /^Print/);
     }
+    await open(waits.path, { user });
+    await shows('Waiting for your bank transfer');
+    assert.equal(buttons('See where to send it').length, 1, 'who may look also sees where the money goes');
     await open(`/invoice/${own.uuid}`, { user });
     await shows('This bill was not found.');
     await open(`/${person.uuid}/invoices`, { user });

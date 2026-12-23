@@ -8,7 +8,7 @@ import { Badge } from '../../ui/ui';
 import type { MyPage } from '../hooks';
 import { money } from '../money';
 import { billingErrorCode } from '../request';
-import type { BillingAddress, BillingDate, MyAccount, MyInvoiceRow, MyInvoiceStatus, MyPaymentMethod, PaymentMethodKind } from '../types';
+import type { BillingAddress, BillingDate, MyAccount, MyInvoice, MyInvoiceRow, MyInvoiceStatus, MyPaymentMethod, PaymentMethodKind } from '../types';
 
 /** `base` is the path of this account. */
 export interface PageProps { account: MyAccount; base: string }
@@ -27,7 +27,7 @@ export const TestChip = ({ mode }: { mode: string }) => mode === 'test' ? <Badge
 
 /** `goodwill` is credit from the business, so the page names it by itself. */
 export const PAID_WITH: Record<Exclude<PaymentMethodKind, 'goodwill'>, string> = {
-    bank: 'Bank transfer', check: 'Check', cash: 'Cash', other: 'Other', card: 'Card',
+    bank: 'Bank', check: 'Check', cash: 'Cash', other: 'Other', card: 'Card',
 };
 
 export function methodName({ kind, brand, last4 }: MyPaymentMethod): string {
@@ -48,6 +48,9 @@ export const periodText = (start: BillingDate, end: BillingDate) => `${fmt.date(
 
 /** Without decimals that are not there. */
 export const quantity = (value: number) => fmt.number(value, String(value).split('.')[1]?.length ?? 0);
+
+/** What is there already of the bank transfer that a bill waits for: it is always for the whole balance. */
+export const arrivedOf = ({ balance_amount, transfer }: MyInvoice) => transfer ? balance_amount - transfer.missing_amount : 0;
 
 export function addressText({ line1, line2, city, region, postal_code, country }: BillingAddress = {}): string {
     return [line1, line2, [city, [region, postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '), country].filter(Boolean).join('\n');
