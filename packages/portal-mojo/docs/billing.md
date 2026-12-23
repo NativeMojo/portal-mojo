@@ -284,3 +284,5 @@ links and printing also need `BASE_URL`, and emails `BILLING_EMAIL_ENABLED = Tru
 Without those two the run still passes, and its last line says what it did not
 check. When a server task lands, add its number to
 `LANDED` in `scripts/verify-billing.mjs`, with its steps.
+
+`npm run verify:billing-pages` checks the [pages for customers](billing-pages.md).
