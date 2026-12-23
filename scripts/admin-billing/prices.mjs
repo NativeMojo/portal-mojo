@@ -146,7 +146,7 @@ export default {
         assert.deepEqual(body, {
             issuer: 'northwind', currency: 'USD', name: 'By weight, 2 days', slug: 'by-weight-2-days', description: '', speed: 'standard', rule: 'quantity',
             amount: 500, unit_amount: 125, free_over_amount: null, min_days: null, max_days: 2, regions: ['US', 'CA-ON'],
-            accounting_code: '4100',
+            accounting_code: '4100', tax_category: '',
         });
         await wait(() => row('By weight')?.textContent.includes('$5.00 + $1.25 for each item'), 'it is in the list');
         await openRow('By weight');

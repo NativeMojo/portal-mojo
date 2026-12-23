@@ -2,6 +2,7 @@
 import { money } from '../../billing';
 import { fmt } from '../../ui';
 import { lastDay } from './parts';
+import { NO_TAX, TAX_PROBLEMS, taxName } from './tax';
 import type { Invoice, InvoiceLine, InvoicePreview } from './types';
 
 type Priced = InvoicePreview | Invoice;
@@ -27,8 +28,10 @@ export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (lin
                                 {'period_start' in line && line.period_start && <small>{fmt.date(line.period_start)} to {fmt.date(lastDay(line.period_end))}</small>}
                                 {detailText(line.detail) && <small>{detailText(line.detail)}</small>}
                                 {line.accounting_code && <small>Accounting code: {line.accounting_code}</small>}
+                                {line.tax_category && <small>Tax category: {line.tax_category}</small>}
                                 {line.discounts?.map((discount) => <small key={discount.key}>{discount.name}: <Less amount={discount.amount} currency={currency} /></small>)}
                                 {!!line.waived_amount && <small>Free shipping: <Less amount={line.waived_amount} currency={currency} /></small>}
+                                {line.zero_tax_reason && NO_TAX[line.zero_tax_reason] && <small>No tax: {NO_TAX[line.zero_tax_reason]}</small>}
                             </td>
                             <td className="num">{fmt.number(line.quantity, Number.isInteger(line.quantity) ? 0 : String(line.quantity).split('.')[1]!.length)}</td>
                             <td className="num">{money(line.unit_amount, currency)}</td>
@@ -50,19 +53,23 @@ export function InvoiceLines({ bill, onRemove }: { bill: Priced; onRemove?: (lin
 
 export function InvoiceTotals({ bill }: { bill: Priced }) {
     const row = (label: string, amount: number | undefined, less = false, strong = false) =>
-        amount == null ? null : <div className={strong ? 'is-total' : undefined}><dt>{label}</dt><dd>{less && amount > 0 ? '−' : ''}{money(amount, bill.currency)}</dd></div>;
-    const issued = 'state' in bill && bill.state !== 'draft' ? bill : null;
+        amount == null ? null : <div key={label} className={strong ? 'is-total' : undefined}><dt>{label}</dt><dd>{less && amount > 0 ? '−' : ''}{money(amount, bill.currency)}</dd></div>;
+    const issued = 'state' in bill && bill.state !== 'draft' ? bill : null, beforeTax = bill.tax_amount == null;
     return (
-        <dl className="billing-admin-totals">
-            {row('Subtotal', bill.subtotal_amount)}
-            {row('Discount', bill.discount_amount || undefined, true)}
-            {row('Shipping', bill.shipping_amount || undefined)}
-            {row('Tax', ('tax_amount' in bill && bill.tax_amount) || undefined)}
-            {row('Total', bill.total_amount, false, true)}
-            {issued && row('Credited', issued.credited_amount || undefined, true)}
-            {issued && row('Paid', issued.paid_amount || undefined, true)}
-            {issued && row('Written off', issued.written_off_amount || undefined, true)}
-            {issued && row('Still owed', issued.balance_amount, false, true)}
-        </dl>
+        <>
+            <dl className="billing-admin-totals">
+                {row('Subtotal', bill.subtotal_amount)}
+                {row('Discount', bill.discount_amount || undefined, true)}
+                {row('Shipping', bill.shipping_amount || undefined)}
+                {bill.taxes.map((tax) => row(taxName(tax), tax.amount))}
+                {row(beforeTax ? 'Total before tax' : 'Total', bill.total_amount, false, true)}
+                {issued && row('Credited', issued.credited_amount || undefined, true)}
+                {issued && row('Paid', issued.paid_amount || undefined, true)}
+                {issued && row('Written off', issued.written_off_amount || undefined, true)}
+                {issued && row('Still owed', issued.balance_amount, false, true)}
+            </dl>
+            {beforeTax && <p className="billing-admin-tax-note">Plus tax. {bill.tax_problem && TAX_PROBLEMS[bill.tax_problem]} You can still create the draft.</p>}
+            {'state' in bill && bill.state === 'draft' && !bill.tax_status && <p className="billing-admin-tax-note">No tax was added.</p>}
+        </>
     );
 }

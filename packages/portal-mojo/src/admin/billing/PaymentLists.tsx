@@ -1,20 +1,24 @@
 // The payments, and the tries at paying online, of everybody or of one customer.
 import { money } from '../../billing';
-import { Badge, ModelTable, fmt, type Column, type FilterDef, type Preset } from '../../ui';
-import { FAILURE_LABELS, SOURCE_LABELS, openAttempt } from './AttemptDetail';
+import { ModelTable, fmt, type Column, type FilterDef, type Preset } from '../../ui';
+import { FAILURE_LABELS, SOURCE_LABELS, attemptChip, openAttempt } from './AttemptDetail';
 import { PaymentAttemptModel, PaymentModel } from './models';
 import { invoiceName } from './names';
-import { openPayment, paymentChip } from './PaymentDetail';
-import { METHOD_LABELS, StatusBadge, TestBadge, customerName, listColumns, statusOptions } from './parts';
+import { goneBack, openPayment, paymentChip } from './PaymentDetail';
+import { ChipBadge, KIND_FILTER, METHOD_LABELS, TestBadge, customerName, listColumns, statusOptions } from './parts';
 import { useBillingScope } from './scope';
 import type { PaymentAttemptRow, PaymentRow } from './types';
 
 const PAYMENTS = listColumns<PaymentRow>([
     { key: 'received_on', label: 'Received on', sortable: true, hideable: false, render: (row) => fmt.date(row.received_on) },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
-    { key: 'state', label: 'Status', render: (row) => { const { text, tone } = paymentChip(row); return <Badge tone={tone}>{text}</Badge>; } },
+    { key: 'state', label: 'Status', render: (row) => <ChipBadge {...paymentChip(row)} /> },
     { key: 'method_kind', label: 'How it was paid', render: (row) => <>{METHOD_LABELS[row.method_kind]}{row.reference && <span className="cell-sub">{row.reference}</span>}</> },
-    { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
+    {
+        key: 'amount', label: 'Amount', sortable: true, align: 'end',
+        // One that went back whole says so as its status.
+        render: (row) => <>{money(row.amount, row.currency)}{row.state === 'cleared' && goneBack(row) > 0 && <span className="cell-sub">{money(goneBack(row), row.currency)} sent back</span>}</>,
+    },
     { key: 'unused_amount', label: 'Unused', sortable: true, align: 'end', render: (row) => row.unused_amount ? money(row.unused_amount, row.currency) : '—' },
 ]);
 const PAYMENT_FILTERS: FilterDef[] = [
@@ -22,7 +26,7 @@ const PAYMENT_FILTERS: FilterDef[] = [
     { key: 'method_kind', label: 'How it was paid', type: 'select', options: Object.entries(METHOD_LABELS).map(([value, label]) => ({ value, label })) },
     { key: 'received_on', label: 'Received on', type: 'daterange' },
     { key: 'created', label: 'Recorded', type: 'daterange' },
-    { key: 'account__mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] },
+    KIND_FILTER,
 ];
 const PAYMENT_PRESETS: Preset[] = [
     { key: 'all', label: 'All', params: {} },
@@ -47,7 +51,7 @@ const TRIES = listColumns<PaymentAttemptRow>([
     { key: 'created', label: 'Started', sortable: true, hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
     { key: 'invoice_id', label: 'Invoice', render: (row) => <span className="billing-admin-inline">{invoiceName(row)}</span> },
-    { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="attempt" status={row.status} /> },
+    { key: 'status', label: 'Status', sortable: true, render: (row) => <ChipBadge {...attemptChip(row)} /> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
     { key: 'source', label: 'Started by', render: (row) => SOURCE_LABELS[row.source] },
     { key: 'failure_code', label: 'Why it failed', render: (row) => row.failure_code ? FAILURE_LABELS[row.failure_code] : '—' },

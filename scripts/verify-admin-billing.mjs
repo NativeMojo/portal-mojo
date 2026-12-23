@@ -7,6 +7,8 @@
 import { readdir } from 'node:fs/promises';
 import { close, faults, server } from './admin-billing/harness.mjs';
 
+// Where the company is, so that today is the same day for the pages and for the examples.
+process.env.TZ = 'America/New_York';
 const only = process.argv.slice(2);
 const files = (await readdir(new URL('./admin-billing/', import.meta.url))).filter((file) => file !== 'harness.mjs' && (!only.length || only.includes(file.replace('.mjs', '')))).sort();
 let count = 0;

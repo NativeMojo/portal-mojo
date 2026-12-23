@@ -21,9 +21,14 @@ const FORMS = [
     ['/accounts', 'New account', () => click('New account'), 'Country'],
     ['/accounts', 'Edit Acme Corp', from('Acme Corp accounts@acme', 'Edit'), 'Country'],
     ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
+    ['/accounts', 'Confirm tax number', from('Acme Corp Japan', 'Confirm tax number'), 'Reason'],
+    ['/accounts', 'Add exemption', async () => { await openRow('Acme Corp accounts@acme'); await click(await wait(() => buttons('Tax exemptions')[0], 'the record')); await click('Add exemption'); }, 'Certificate number'],
+    ['/accounts', 'Use the bank transfer', async () => { await openRow('Showcase Operator'); await click('Use it for a bill'); }, 'Bill'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
     ['/payments?search=88120', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],
+    ['/payments?method_kind=card&search=Acme%20Corp', 'Refund', async () => { await openRow('$400.00'); await click('Refund'); }, 'Amount (USD)'],
+    ['/payments?billing_tab=disputes&payment__isnull=true', 'Choose the payment', async () => { await openRow('Globex'); await click('Choose the payment'); }, 'Payment'],
     ['/approvals', 'Reject this', async () => { await openRow('Waiting'); await click('Reject'); }, 'Reason'],
     ['/subscriptions', 'New subscription', async () => { await click('New subscription'); await CUSTOMER(); }, 'Agreed price'],
     ['/subscriptions', 'Edit Kiosk: Kiosk K-2001', from('Kiosk K-2001', 'Edit'), 'Agreed price'],
@@ -44,8 +49,11 @@ const FORMS = [
     ['/setup', 'New company', () => click('New company'), 'Country'],
     ['/setup', 'Edit Northwind', from('Northwind', 'Edit'), 'Country'],
     ['/setup', 'Approval limit', from('Northwind', 'Approval limit'), 'From (USD)'],
+    ['/setup', 'Online payments', from('Northwind', 'Online payments'), 'Cards, up to (USD)'],
+    ['/setup', 'Tax', from('Northwind', 'Tax'), 'Usual tax category'],
     ['/setup?billing_tab=providers', 'New provider', () => click('New provider'), 'Company'],
-    ['/setup?billing_tab=providers', 'Change keys', from('Northwind', 'Change keys'), 'Webhook secret'],
+    ['/setup?billing_tab=providers', 'Change keys', from('Northwind', 'Change keys'), 'Signing secret'],
+    ['/follow-up?billing_tab=exemptions', 'Edit the exemption in US-TX', from('US-TX', 'Edit'), 'Last day'],
 ];
 const total = () => [...dialog().querySelectorAll('.billing-admin-totals > div')].map((row) => row.textContent).join(' ');
 

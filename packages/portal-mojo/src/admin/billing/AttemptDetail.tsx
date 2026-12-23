@@ -1,6 +1,6 @@
 import { money } from '../../billing';
 import type { GroupContextValue } from '../../client/runtime';
-import { DetailView, StatusPanel, fmt } from '../../ui';
+import { DetailView, StatusPanel, fmt, type Chip } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { openInvoice } from './InvoiceDetail';
 import { InvoiceModel, PaymentAttemptModel } from './models';
@@ -19,6 +19,10 @@ export const FAILURE_LABELS: Record<Exclude<PaymentAttempt['failure_code'], ''>,
 
 /** Who started it. */
 export const SOURCE_LABELS: Record<PaymentAttempt['source'], string> = { '': 'The customer', autopay: 'Automatic payment', guest: 'Someone with a pay link', staff: 'Staff' };
+
+/** One that waits for a bank transfer has no page open. */
+export const attemptChip = ({ status, transfer }: Pick<PaymentAttempt, 'status' | 'transfer'>): Chip =>
+    transfer ? { ...statusChip('attempt', status), text: 'Waits for a bank transfer' } : statusChip('attempt', status);
 
 /** What a person should know about it, and do. */
 const MEANS: Partial<Record<AttemptStatus, string>> = {
@@ -42,7 +46,7 @@ function AttemptDetail({ id, close }: { id: number; close: () => void }) {
     // It names its bill and its customer only by id.
     const bill = InvoiceModel.useOne(row?.invoice_id ?? null).data;
     if (!row) return <RecordPending error={error} close={close} />;
-    const { text, tone } = statusChip('attempt', row.status);
+    const { text, tone } = attemptChip(row);
     const failure = row.failure_code && FAILURE_LABELS[row.failure_code];
     return (
         <DetailView
@@ -52,7 +56,8 @@ function AttemptDetail({ id, close }: { id: number; close: () => void }) {
                 key: 'attempt', label: 'Online try', icon: 'bi-credit-card',
                 render: () => (
                     <div className="detail-section">
-                        <StatusPanel tone={tone} state={text} headline={failure || money(row.amount, row.currency)} meta={MEANS[row.status]} />
+                        <StatusPanel tone={tone} state={text} headline={failure || money(row.amount, row.currency)} meta={row.transfer ? `A bank transfer is expected until ${fmt.date(row.transfer.waits_until)}.` : MEANS[row.status]} />
+                        <Fact label="Still missing">{row.transfer && money(row.transfer.missing_amount, row.currency)}</Fact>
                         <Fact label="Invoice"><button type="button" className="billing-admin-link" onClick={() => void openInvoice(context, row.invoice_id)}>{bill?.number ?? invoiceName(row)}</button></Fact>
                         <Fact label="Customer"><button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account_id)}>{customerName(bill ?? row)}</button></Fact>
                         <Fact label="Paid with">{row.payment_method && methodText(row.payment_method)}</Fact>

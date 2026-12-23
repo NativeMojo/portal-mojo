@@ -69,6 +69,7 @@ function ChargeDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Price">{priceText(row)}</FlatRow>
                         <Fact label="Reason">{row.reason}</Fact>
                         <Fact label="Accounting code">{row.accounting_code}</Fact>
+                        <Fact label="Tax category">{row.tax_category}</Fact>
                         <FlatRow label="Added">{fmt.datetime(row.created)}</FlatRow>
                     </div>
                 ),

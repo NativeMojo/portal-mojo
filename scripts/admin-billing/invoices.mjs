@@ -201,7 +201,8 @@ export default {
             await wait(() => dialog()?.querySelector('.billing-admin-totals'), 'the bill');
             const read = Object.fromEntries(Object.entries(totals()).map(([label, text]) => [label, Number(text.replace(/[^\d.]/g, '')) * (text.startsWith('−') ? -1 : 1)]));
             const add = (...labels) => labels.reduce((sum, label) => sum + (read[label] ?? 0), 0).toFixed(2);
-            assert.equal(add('Subtotal', 'Discount', 'Shipping', 'Tax'), read.Total.toFixed(2), `${bill.number}, ${part}`);
+            // `Sales tax 8.25%`: a row for each tax.
+            assert.equal(add('Subtotal', 'Discount', 'Shipping', ...Object.keys(read).filter((label) => label.endsWith('%'))), read.Total.toFixed(2), `${bill.number}, ${part}`);
             assert.equal(add('Total', 'Credited', 'Paid', 'Written off'), read['Still owed'].toFixed(2), `${bill.number}, ${part}`);
         }
     },

@@ -5,13 +5,13 @@ import { ModelTable, fmt, type FilterDef } from '../../ui';
 import { APPROVAL_LABELS, openApproval } from './ApprovalDetail';
 import { ApprovalModel } from './models';
 import { personName } from './names';
-import { StatusBadge, customerName, listColumns } from './parts';
+import { StatusBadge, TestBadge, customerName, listColumns } from './parts';
 import { useBillingScope } from './scope';
 import type { ApprovalRow } from './types';
 
 const columns = listColumns<ApprovalRow>([
     { key: 'kind', label: 'What', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{APPROVAL_LABELS[row.kind]}</span> },
-    { key: 'account', label: 'Customer', render: (row) => <span className="billing-admin-inline">{customerName(row)}</span> },
+    { key: 'account', label: 'Customer', render: (row) => <span className="billing-admin-inline">{customerName(row)} {row.account && <TestBadge mode={row.account.mode} />}</span> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => row.amount == null ? '—' : money(row.amount, row.currency) },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="approval" status={row.status} /> },
     { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },
@@ -39,7 +39,7 @@ export function ApprovalsPage() {
                     { key: 'rejected', label: 'Rejected', params: { state: 'rejected' } }, { key: 'failed', label: 'Failed', params: { state: 'failed' } },
                     { key: 'expired', label: 'Expired', params: { state: 'waiting', expires_at__lte: now } }, { key: 'all', label: 'All', params: {} },
                 ]}
-                defaultSort="-created" searchPlaceholder="Search customer or reason" columnChooser onRowClick={(row) => void openApproval(scope.context, row.id, row.account?.name)}
+                defaultSort="-created" searchPlaceholder="Search customer or reason" columnChooser onRowClick={(row) => void openApproval(scope.context, row.id, row.account)}
             />
         </div>
     );

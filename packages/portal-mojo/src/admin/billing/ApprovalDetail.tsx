@@ -7,14 +7,14 @@ import { openInvoice } from './InvoiceDetail';
 import { ApprovalModel, BillingAccountModel, InvoiceModel, IssuerModel, PaymentModel } from './models';
 import { invoiceName, personName, useInvoiceNumbers, useSubscriptionName } from './names';
 import { openPayment } from './PaymentDetail';
-import { Fact, METHOD_LABELS, ReasonField, RecordPending, coversText, customerName, percent, sentence, statusChip } from './parts';
+import { Fact, METHOD_LABELS, ReasonField, RecordPending, TEST_CHIP, coversText, customerName, percent, sentence, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { Approval, ApprovalRow } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
 
-/** `name`: the customer's. The full record holds only an id, and someone who may only approve cannot read accounts. */
-export const openApproval = (context: GroupContextValue | null, id: number, name?: string) =>
-    openBilling<null>(context, (close) => <ApprovalDetail id={id} name={name} close={() => close(null)} />);
+/** `from`: the customer. The full record holds only an id, and someone who may only approve cannot read accounts. */
+export const openApproval = (context: GroupContextValue | null, id: number, from: ApprovalRow['account'] = null) =>
+    openBilling<null>(context, (close) => <ApprovalDetail id={id} from={from} close={() => close(null)} />);
 
 export const APPROVAL_LABELS: Record<ApprovalKind, string> = {
     manual_payment: 'Record a payment', goodwill: 'Give credit', payment_return: 'Return a payment', credit_note: 'Make a credit note', discount: 'Give a discount',
@@ -23,20 +23,20 @@ export const APPROVAL_LABELS: Record<ApprovalKind, string> = {
 const asked = (row: Pick<ApprovalRow, 'kind' | 'amount' | 'currency'>) =>
     `${APPROVAL_LABELS[row.kind]}${row.amount == null ? '' : `, ${money(row.amount, row.currency)}`}`;
 
-function ApprovalDetail({ id, name, close }: { id: number; name?: string; close: () => void }) {
+function ApprovalDetail({ id, from, close }: { id: number; from: ApprovalRow['account']; close: () => void }) {
     const { context } = useBillingScope();
     const { can, me } = useCan(ApprovalModel.actions.approve!.permissions!);
     const seesBills = useCan(InvoiceModel.permissions.view!).can, seesAccounts = useCan(BillingAccountModel.permissions.view!).can, seesPayments = useCan(PaymentModel.permissions.view!).can;
     const { data: row, error } = ApprovalModel.useOne(id);
-    const account = BillingAccountModel.useOne(seesAccounts && !name ? row?.account_id ?? null : null).data;
+    const read = BillingAccountModel.useOne(seesAccounts && !from ? row?.account_id ?? null : null).data, account = from ?? read;
     if (!row) return <RecordPending error={error} close={close} />;
     const { text, tone } = statusChip('approval', row.status), waiting = row.status === 'waiting', own = row.requested_by_id != null && row.requested_by_id === me?.id;
-    const customer = name || account?.name || customerName(row);
+    const customer = account?.name || customerName(row);
     const payment = row.payment_id ?? (row.kind === 'manual_payment' || row.kind === 'goodwill' ? row.result_id : null);
     const link = (label: string, open: () => void) => <button type="button" className="billing-admin-link" onClick={open}>{label}</button>;
     return (
         <DetailView
-            title={APPROVAL_LABELS[row.kind]} subtitle={row.account_id == null ? row.issuer.legal_name : customer} icon="bi-person-check" onClose={close} chips={[{ text, tone }]}
+            title={APPROVAL_LABELS[row.kind]} subtitle={row.account_id == null ? row.issuer.legal_name : customer} icon="bi-person-check" onClose={close} chips={[{ text, tone }, ...(account?.mode === 'test' ? [TEST_CHIP] : [])]}
             sections={[{
                 key: 'approval', label: 'Request', icon: 'bi-person-check',
                 render: () => (

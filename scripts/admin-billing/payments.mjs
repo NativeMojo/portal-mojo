@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, escape, forget, hold, input, list, main, menu, menuItems, money, open, openRow, opened, rows, said, sent, type, wait, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, escape, forget, hold, input, list, main, member, menu, menuItems, money, open, openRow, opened, rows, said, sent, type, wait, withLimit, write } from './harness.mjs';
 
 const customer = async (name = 'Acme Corp') => (await list('account')).find((row) => row.name === name && row.currency === 'USD' && row.mode === 'live');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -89,34 +89,27 @@ export default {
     },
     'a return above the limit waits for another person': async () => {
         const waiting = async () => (await list('approval', { state: 'waiting', kind: 'payment_return' })).length;
-        const payment = await paid(450_000), before = await waiting(), issuer = (await list('issuer')).find((row) => row.slug === 'northwind');
+        await open('/payments', SUPERUSER);
+        const payment = await paid(450_000), before = await waiting();
         // The limit went down after the payment.
-        const full = await api(`/api/billing/issuer/${issuer.id}`), limit = full.second_approval_amount;
-        await open('/payments', SUPERUSER);
-        await api(`/api/billing/issuer/${issuer.id}`, { method: 'POST', body: { second_approval_amount: 400_000, expected_revision: full.revision } });
-        await show(payment);
-        await menu('Return payment');
-        await type('Reason', 'Bounced');
-        await click('Return payment', dialog());
-        await opened('is owed again');
-        await click('Return payment');
-        await said('Someone else must approve this first. Nothing has changed yet.');
-        await closed(1);
-        assert.deepEqual([(await now(payment)).state, await waiting()], ['cleared', before + 1]);
-        // Put the limit back: raising it takes two people.
-        await open('/payments', SUPERUSER);
-        const lowered = await api(`/api/billing/issuer/${issuer.id}`);
-        await api(`/api/billing/issuer/${issuer.id}`, { method: 'POST', body: { second_approval_amount: limit, expected_revision: lowered.revision } }).catch(() => {});
-        const [raise] = await list('approval', { state: 'waiting', kind: 'limit_change' });
-        await open('/payments', OPERATOR);
-        assert.equal((await write('approval', raise, 'approve')).status, 'approved');
+        await withLimit(400_000, async () => {
+            await show(payment, SUPERUSER);
+            await menu('Return payment');
+            await type('Reason', 'Bounced');
+            await click('Return payment', dialog());
+            await opened('is owed again');
+            await click('Return payment');
+            await said('Someone else must approve this first. Nothing has changed yet.');
+            await closed(1);
+            assert.deepEqual([(await now(payment)).state, await waiting()], ['cleared', before + 1]);
+        });
     },
     'a payment that came through the provider is not returned here': async () => {
         await open('/payments', OPERATOR);
         const online = (await list('payment', { state: 'cleared' })).find((row) => row.attempt_id != null);
         await open(`/payments?method_kind=${online.method_kind}`, OPERATOR);
         await openRow(money(online.amount, online.currency));
-        await opened('It came through the payment provider');
+        await opened('At the provider');
         assert.deepEqual(await menuItems(), []);
     },
     'the online tries say what happened and what a person has to do': async () => {
@@ -134,7 +127,6 @@ export default {
         await show(payment, VIEWER);
         assert.deepEqual(await menuItems(), []);
         assert.equal(buttons('Record a payment', main()).length + buttons('Give credit', main()).length, 0);
-        const member = async (permissions) => { await open('/payments', SUPERUSER); await api('/api/group/member/193', { method: 'POST', body: { permissions } }); };
         await member({ manage_billing: 0, record_payments: 1 });
         try {
             await show(payment, MEMBER, BUSINESS);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { MEMBER, OPERATOR, SUPERUSER, VIEWER, api, at, buttons, choose, click, client, closed, day, dialog, forget, go, input, list, main, menu, menuItems, money, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
+import { MEMBER, OPERATOR, SUPERUSER, VIEWER, answer, api, at, buttons, choose, click, client, closed, day, dialog, forget, go, input, list, main, menu, menuItems, money, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
-const TABS = ['Connection', 'Documents', 'Missing codes', 'Spreadsheet'];
+const TABS = ['Connection', 'Documents', 'Missing codes', 'Spreadsheet', 'Tax records'];
 const tabs = () => [...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
 const table = (title) => [...main().querySelectorAll('.panel')].find((panel) => panel.textContent.startsWith(title));
 const posts = (path) => sent('POST', new RegExp(`/${path}(/\\d+)?$`)).map(({ body }) => body);
@@ -10,7 +10,7 @@ const permit = async (permissions) => { await open('/accounting', SUPERUSER); co
 const lastMonth = () => { const now = new Date(); return [1, 0].map((left) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - left, left)).toISOString().slice(0, 10)); };
 
 export default {
-    'four tabs, and only the connections for who just sets billing up': async () => {
+    'five tabs, and only the connections for who just sets billing up': async () => {
         await open('/accounting', OPERATOR);
         await wait(() => rows().length === 1, 'the connection');
         assert.deepEqual(tabs(), TABS);
@@ -129,6 +129,7 @@ export default {
         assert.deepEqual(sent('GET', '/api/billing/accounting/summary')[0].params, books);
         for (const [index, row] of totals.entries()) assert(rows()[index].textContent.endsWith(`${row.count}${money(row.total_amount, row.currency)}`));
         assert.equal(sent('GET', '/api/billing/accounting/export').length, 0, 'the totals come first');
+        assert(main().textContent.includes('A payout is money to your bank and changes nothing that customers owe.'));
 
         // jsdom saves no files.
         const { createObjectURL } = URL, { click: follow } = window.HTMLAnchorElement.prototype, files = [];
@@ -151,6 +152,20 @@ export default {
         await wait(() => main().textContent.includes('Nothing was entered on these days.'), 'a company without documents');
         assert.equal(buttons('Download', main()).length, 0);
         assert(!at().includes('issuer='));
+    },
+    'every kind of document has plain words': async () => {
+        const kinds = ['invoice', 'void', 'credit_note', 'payment', 'payment_return', 'payment_return_reversed', 'refund', 'refund_failed', 'goodwill', 'goodwill_return', 'payout'];
+        let release = answer('/api/billing/accounting/summary', () => kinds.map((kind) => ({ kind, currency: 'USD', count: 1, total_amount: 100 })));
+        await open('/accounting?billing_tab=spreadsheet', OPERATOR);
+        await wait(() => rows().length === kinds.length, 'all of them');
+        assert.deepEqual(rows().map((row) => row.children[0].textContent), ['Invoices', 'Voided invoices', 'Credit notes', 'Payments', 'Returned payments', 'Disputes won', 'Refunds', 'Failed refunds', 'Goodwill credit', 'Goodwill taken back', 'Payouts']);
+        release();
+        const more = { 'payment.return_reversed': 'Dispute won', 'refund.started': 'Refund', 'refund.failed': 'Failed refund', 'payout.paid': 'Payout' };
+        release = answer('/api/billing/accounting_link', ([link]) => Object.keys(more).map((kind, id) => ({ ...link, id, event: { ...link.event, kind, ...(kind === 'payout.paid' ? { account: null, invoice: null, payment: null } : {}) } })));
+        await open('/accounting?billing_tab=documents', OPERATOR);
+        await wait(() => rows().length === 4, 'the four new ones');
+        assert.deepEqual(rows().map((row) => row.children[0].textContent), Object.values(more));
+        release();
     },
     'a code on a line is sent when someone typed one, and staff see it': async () => {
         await open('/plans?billing_tab=charges', OPERATOR);

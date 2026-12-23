@@ -1,13 +1,16 @@
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, FlatRow, StatusPanel, fmt, type Tone } from '../../ui';
-import { openAccount } from './AccountDetail';
+import { toDateSmart } from '../../ui/date/fns';
+import { CustomerFact } from './AccountDetail';
+import { disputeChip, openDispute } from './Disputes';
 import { History } from './History';
 import { openInvoice } from './InvoiceDetail';
-import { BillingEventModel, PaymentModel } from './models';
+import { BillingEventModel, InvoiceModel, PaymentModel } from './models';
 import { useInvoiceNumbers } from './names';
 import { openReturnForm } from './PaymentForms';
 import { Fact, METHOD_LABELS, RecordPending, TEST_CHIP, customerName, statusChip } from './parts';
+import { openRefund, openRefundForm } from './Refunds';
 import { openBilling, useBillingScope } from './scope';
 import type { Payment, PaymentRow } from './types';
 
@@ -20,29 +23,62 @@ export function paymentChip({ state, method_kind }: Pick<PaymentRow, 'state' | '
     return method_kind === 'goodwill' ? { ...chip, text: state === 'returned' ? 'Taken back' : 'Given' } : chip;
 }
 
+/** What the business sent back, and what the bank took back. */
+export const goneBack = ({ refunded_amount, returned_amount }: Pick<PaymentRow, 'refunded_amount' | 'returned_amount'>): number => refunded_amount + returned_amount;
+
+function headline(row: Payment): string {
+    const amount = (value: number) => money(value, row.currency), back = goneBack(row);
+    if (row.state === 'returned') return `${amount(row.amount)}, taken back`;
+    if (back >= row.amount) return `${amount(row.amount)}, sent back`;
+    const rest = row.unused_amount ? `${amount(row.unused_amount)} not used yet` : back ? 'the rest is used' : 'all of it used';
+    return [amount(row.amount), ...(back ? [`${amount(back)} sent back`] : []), rest].join(', ');
+}
+
+/** Why nothing of an online payment can be sent back now. */
+function whyNoRefund(row: Payment, canCredit: boolean): string | null {
+    if (row.disputes.some((dispute) => dispute.status === 'open' && dispute.taken_amount > 0)) return 'The bank has money of this payment. Wait for its decision.';
+    if (row.hold_until && toDateSmart(row.hold_until)! > new Date()) return `The bank can still take this back until ${fmt.date(row.hold_until)}. It can be refunded after that.`;
+    // One with a shortfall says what its bill needs, below.
+    if (row.unused_amount || row.shortfall_amount) return null;
+    return canCredit ? 'All of it is used. To send money back, first make a credit note on the bill.' : 'It is used on a bill. Someone who makes bills must first make a credit note.';
+}
+
 function PaymentDetail({ id, close }: { id: number; close: () => void }) {
-    const { context } = useBillingScope(), canReturn = useCan(PaymentModel.actions.return_payment!.permissions!).can;
+    const { context } = useBillingScope(), { return_payment, refund } = PaymentModel.actions;
+    const canReturn = useCan(return_payment!.permissions!).can, canRefund = useCan(refund!.permissions!).can;
+    const canCredit = useCan(InvoiceModel.permissions.manage!).can;
     const { data: row, error } = PaymentModel.useOne(id);
     if (!row) return <RecordPending error={error} close={close} />;
-    const goodwill = row.method_kind === 'goodwill', { text, tone } = paymentChip(row);
+    const goodwill = row.method_kind === 'goodwill', online = row.attempt_id != null, { text, tone } = paymentChip(row);
+    const left = canRefund && !goodwill && goneBack(row) < row.amount;
+    const whyNot = left && (online ? whyNoRefund(row, canCredit) : !canReturn && 'This was recorded by hand. Send the money back yourself.');
     return (
         <DetailView
             title={money(row.amount, row.currency)} subtitle={customerName(row)} icon="bi-cash-coin" onClose={close}
             chips={[{ text, tone }, ...(row.account.mode === 'test' ? [TEST_CHIP] : [])]}
             contextMenu={[
                 // The provider reports it when money that came through it goes back.
-                { label: goodwill ? 'Take credit back' : 'Return payment', icon: 'bi-arrow-counterclockwise', danger: true, when: () => canReturn && row.state === 'cleared' && row.attempt_id == null, onSelect: () => void openReturnForm(context, row) },
+                { label: goodwill ? 'Take credit back' : 'Return payment', icon: 'bi-arrow-counterclockwise', danger: true, when: () => canReturn && row.state === 'cleared' && !online, onSelect: () => void openReturnForm(context, row) },
             ]}
             sections={[
                 {
                     key: 'payment', label: 'Payment', icon: 'bi-cash-coin',
                     render: () => (
                         <div className="detail-section">
-                            <StatusPanel
-                                tone={tone} state={text} headline={row.state === 'returned' ? `${money(row.amount, row.currency)}, taken back` : `${money(row.amount, row.currency)}, ${row.unused_amount ? `${money(row.unused_amount, row.currency)} not used yet` : 'all of it used'}`}
-                                meta={goodwill ? 'Credit that the business gave. It is not money received.' : row.attempt_id != null ? 'It came through the payment provider, which reports it when the money goes back.' : undefined}
-                            />
-                            <Fact label="Customer"><button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button></Fact>
+                            <div className="billing-admin-panels">
+                                <StatusPanel
+                                    tone={tone} state={text} headline={headline(row)}
+                                    meta={goodwill ? 'Credit that the business gave. It is not money received.' : whyNot || (online ? 'It came through the payment provider.' : undefined)}
+                                    actions={left && online && row.unused_amount > 0 && !whyNot && <button type="button" className="btn btn-primary" onClick={() => void openRefundForm(context, row)}>Refund</button>}
+                                />
+                                {row.shortfall_amount > 0 && (
+                                    <StatusPanel
+                                        tone="warning" state="Needs a credit note" headline={`${money(row.shortfall_amount, row.currency)} more was sent back than was left`}
+                                        meta={`Make a credit note on its bill that comes to ${money(row.shortfall_amount, row.currency)} with its tax.`}
+                                    />
+                                )}
+                            </div>
+                            <CustomerFact row={row} />
                             <Fact label="How it was paid">{METHOD_LABELS[row.method_kind]}</Fact>
                             <Fact label={goodwill ? 'Given on' : 'Received on'}>{fmt.date(row.received_on)}</Fact>
                             <Fact label="Wait with shipping until">{row.hold_until && fmt.datetime(row.hold_until)}</Fact>
@@ -51,10 +87,29 @@ function PaymentDetail({ id, close }: { id: number; close: () => void }) {
                         </div>
                     ),
                 },
-                { key: 'invoices', label: 'What it paid', icon: 'bi-receipt', render: () => <Paid row={row} /> },
+                ...(row.refunds.length || row.disputes.length ? [{ key: 'back', label: 'Money back', icon: 'bi-arrow-counterclockwise', render: () => <MoneyBack row={row} /> }] : []),
+                { key: 'invoices', label: 'What it paid', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Paid row={row} /> },
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ payment: row.id }} /> },
             ]}
         />
+    );
+}
+
+function MoneyBack({ row }: { row: Payment }) {
+    const { context } = useBillingScope();
+    return (
+        <div className="detail-section">
+            {row.refunds.map((refund) => (
+                <FlatRow key={`refund ${refund.id}`} label={fmt.date(refund.created)} actionIcon="bi-chevron-right" actionTitle="Open refund" action={() => void openRefund(context, refund.id)}>
+                    {money(refund.amount, row.currency)} <span className="dim">refund, {statusChip('refund', refund.status).text.toLowerCase()}</span>
+                </FlatRow>
+            ))}
+            {row.disputes.map((dispute) => (
+                <FlatRow key={`dispute ${dispute.id}`} label={fmt.date(dispute.opened_at)} actionIcon="bi-chevron-right" actionTitle="Open dispute" action={() => void openDispute(context, dispute.id)}>
+                    {money(dispute.amount, row.currency)} <span className="dim">{dispute.kind === 'dispute' && 'dispute, '}{disputeChip(dispute, row.id).text.toLowerCase()}</span>
+                </FlatRow>
+            ))}
+        </div>
     );
 }
 

@@ -40,6 +40,19 @@ export default {
         await click('Open the payment');
         await opened('How it was paid');
     },
+    'one of a test account says so, in the list and on the record': async () => {
+        await open('/approvals', SUPERUSER);
+        const { id, revision } = (await list('account')).find((row) => row.mode === 'test');
+        await create('payment', { account: id, expected_revision: revision, amount: 600_000, method_kind: 'bank', received_on: today(), reason: 'Only a try' });
+        await open('/approvals', OPERATOR);
+        await openRow('Only a try');
+        await opened('Nothing has happened yet.');
+        for (const place of [main(), dialog()]) assert([...place.querySelectorAll('span')].some((found) => found.textContent.trim() === 'Test'));
+        await click('Reject');
+        await type('Reason', 'Only a try');
+        await click('Reject');
+        await said('Rejected');
+    },
     'nobody approves their own request, but can take it back': async () => {
         const approval = await asked(OPERATOR);
         await show(approval);

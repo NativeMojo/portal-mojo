@@ -88,7 +88,7 @@ export default {
         assert.match(facts()['Pays with'], /^Visa ending 4242/);
         assert.equal(facts()['Order number'], 'PO-1042');
         assert.match(facts()['Automatic payment'], /^On for bills of subscriptions that are due from \d\d\/\d\d\/\d{4}, up to \$200\.00 each$/);
-        for (const [section, endpoint] of [['Subscriptions', 'subscription'], ['Invoices', 'invoice'], ['Payments', 'payment'], ['Discounts', 'discount'], ['Waiting charges', 'pending_item'], ['History', 'event']]) {
+        for (const [section, endpoint] of [['Subscriptions', 'subscription'], ['Invoices', 'invoice'], ['Payments', 'payment'], ['Discounts', 'discount'], ['Tax exemptions', 'tax_exemption'], ['Waiting charges', 'pending_item'], ['History', 'event']]) {
             forget();
             await click(section, dialog());
             const call = await wait(() => sent('GET', `/api/billing/${endpoint}`).find((found) => !found.params._mode), section);
@@ -152,7 +152,7 @@ export default {
         try {
             await show(account, MEMBER, BUSINESS);
             assert.deepEqual(await menuItems(), ['Record a payment', 'Give credit']);
-            for (const section of ['Discounts', 'Waiting charges', 'History']) assert.equal(buttons(section).length, 0, section);
+            for (const section of ['Discounts', 'Tax exemptions', 'Waiting charges', 'History']) assert.equal(buttons(section).length, 0, section);
             assert.equal(sent('GET', '/api/billing/pending_item').length, 0, 'nothing that the server would refuse');
         } finally {
             await open('/accounts', SUPERUSER);

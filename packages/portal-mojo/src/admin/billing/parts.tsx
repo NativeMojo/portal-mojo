@@ -1,7 +1,7 @@
 // The words, tones and small pieces that every billing page shares.
 import { useId, type ReactNode } from 'react';
 import { money, type BillingAddress, type BillingDate, type LineKind, type PaymentMethodKind } from '../../billing';
-import { Badge, FlatRow, type Column, type Tone } from '../../ui';
+import { Badge, FlatRow, type Chip, type Column, type FilterDef, type Tone } from '../../ui';
 
 type Status = readonly [text: string, tone: Tone];
 
@@ -16,6 +16,15 @@ const STATUSES = {
         unknown: ['No answer yet', 'warning'], held: ['Needs a person', 'danger'], succeeded: ['Paid', 'success'], failed: ['Failed', 'danger'],
         canceled: ['Canceled', 'muted'],
     },
+    refund: {
+        created: ['Not confirmed yet', 'muted'], submitted: ['On its way', 'info'], action_required: ['Waits for the customer', 'warning'],
+        succeeded: ['Sent', 'success'], failed: ['Failed', 'danger'],
+    },
+    dispute: { open: ['To answer', 'warning'], won: ['Won', 'success'], lost: ['Lost', 'danger'] },
+    payout: { pending: ['On its way', 'info'], paid: ['Paid', 'success'], failed: ['Failed', 'danger'] },
+    payout_contents: {
+        waiting: ['Not known yet', 'muted'], complete: ['Adds up', 'success'], mismatch: ['Does not add up', 'danger'], not_listed: ['Not listed', 'warning'],
+    },
     approval: {
         waiting: ['Waiting', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'muted'], failed: ['Could not be done', 'danger'],
         expired: ['Expired', 'muted'],
@@ -24,6 +33,8 @@ const STATUSES = {
     notice: { sent: ['Sent', 'success'], unknown: ['No known result', 'warning'] },
     provider_event: { received: ['Received', 'info'], done: ['Done', 'success'], ignored: ['Not needed', 'muted'], held: ['Needs a person', 'danger'] },
     accounting_link: { unknown: ['No known result', 'warning'], sent: ['Sent', 'success'], failed: ['Failed', 'danger'] },
+    draft_tax: { waiting: ['Waits for its tax', 'info'], held: ['Needs a correction', 'warning'] },
+    tax_record: { waiting: ['Waiting', 'info'], recorded: ['Recorded', 'success'], failed: ['Failed', 'danger'] },
 } satisfies Record<string, Record<string, Status>>;
 
 export type StatusOf = keyof typeof STATUSES;
@@ -33,20 +44,23 @@ export function statusChip(of: StatusOf, status: string): { text: string; tone: 
     const [text, tone]: Status = (STATUSES[of] as Record<string, Status>)[status] ?? [sentence(status), 'muted'];
     return { text, tone };
 }
-export function StatusBadge({ of, status }: { of: StatusOf; status: string }) {
-    const { text, tone } = statusChip(of, status);
-    return <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>;
-}
+export const ChipBadge = ({ text, tone }: Chip) => <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>;
+export const StatusBadge = ({ of, status }: { of: StatusOf; status: string }) => <ChipBadge {...statusChip(of, status)} />;
 /** Filter options, in the order above. */
 export const statusOptions = (of: StatusOf, ...only: string[]) =>
     Object.keys(STATUSES[of]).filter((value) => !only.length || only.includes(value)).map((value) => ({ value, label: statusChip(of, value).text }));
 
 export const TEST_CHIP = { text: 'Test', tone: 'warning' as Tone, icon: 'bi-cone-striped' };
+/** The customer's bank has not decided about a payment on this bill. */
+export const DISPUTED_CHIP = { text: 'Disputed', tone: 'warning' as Tone };
 /** Beside a customer or a status: a test record is not real money. */
 export const TestBadge = ({ mode }: { mode?: string }) => mode === 'test' ? <Badge tone="warning">Test</Badge> : null;
 
+/** For a list of money, where only the customer says whether it is real. */
+export const KIND_FILTER: FilterDef = { key: 'account__mode', label: 'Kind', type: 'select', options: [{ value: 'live', label: 'Real' }, { value: 'test', label: 'Test' }] };
+
 export const METHOD_LABELS: Record<PaymentMethodKind, string> = {
-    bank: 'Bank transfer', check: 'Check', cash: 'Cash', other: 'Other', goodwill: 'Goodwill', card: 'Card',
+    bank: 'Bank', check: 'Check', cash: 'Cash', other: 'Other', goodwill: 'Goodwill', card: 'Card',
 };
 export const LINE_KIND_LABELS: Record<LineKind, string> = { item: 'Items', subscription: 'Plans', charge: 'Charges', shipping: 'Shipping' };
 
@@ -78,6 +92,8 @@ export function today(days = 0): BillingDate {
     const now = new Date();
     return addDays(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, days);
 }
+/** Billing asks each provider once a day. What was asked before this got no answer for too long. */
+export const silentSince = (): number => Math.floor(Date.now() / 1000) - 2 * 86_400;
 /**
  * The last day of a period. The server's `period_end`, and `ends_on` of a plan,
  * are the first day after it. null when there is none, as for a plan that ended

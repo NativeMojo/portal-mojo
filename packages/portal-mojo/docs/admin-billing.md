@@ -31,7 +31,7 @@ import { billingPortalPages } from 'portal-mojo/admin/billing';
 const billing: PersonaSection = {
     id: 'billing', label: 'Billing', icon: 'bi-receipt', basePath: 'billing',
     groupScoped: true, personas: ['owner'],
-    permissions: ['view_billing', 'manage_billing', 'record_payments', 'approve_money'],
+    permissions: ['view_billing', 'manage_billing', 'record_payments', 'refund_payments', 'approve_money'],
     children: billingPortalPages({ basePath: '/billing' }),
 };
 ```
@@ -47,7 +47,8 @@ membership in that group is enough.
   the list: switch to such a group to see them.
 - Companies, plans, shipping options and payment providers belong to everybody. So
   Shipping, Accounting, Setup and the Plans tab are not there. A bill still offers
-  the shipping options that fit its customer, and a subscription the plans.
+  the shipping options that fit its customer, and a subscription the plans. A
+  payout has the money of everybody, so Payments has no Payouts tab there.
 
 A page can also be given to a business that uses no personas: each entry has
 `path`, `label`, `icon`, `permissions` and `element`. Guard it with `Guarded`, and
@@ -61,8 +62,8 @@ business that the person may see.
 | Overview | (empty) | yes | `view_billing`, `manage_billing`, `record_payments` |
 | Invoices | `invoices` | yes | the same |
 | Accounts | `accounts` | yes | the same |
-| Payments | `payments` | yes | the same |
-| Approvals | `approvals` | yes | the same, or `approve_money` |
+| Payments | `payments` | yes | the same, or `refund_payments` |
+| Approvals | `approvals` | yes | the same, or `refund_payments` or `approve_money` |
 | Subscriptions | `subscriptions` | yes | `view_billing`, `manage_billing` |
 | Plans and discounts | `plans` | yes | `view_billing`, `manage_billing` |
 | Shipping | `shipping` | no | `view_billing`, `manage_billing` |
@@ -71,17 +72,20 @@ business that the person may see.
 | Setup | `setup` | no | the same |
 
 In global Admin each name is a `sys.` name. With only `configure_billing`, Accounting
-has just its Connection tab.
+has just its Connection tab. The Payouts tab of Payments needs `view_billing` or
+`manage_billing`, globally.
 
 **A button follows its own permission.**
 
 | To | A person needs |
 |---|---|
-| Write, issue, send, credit, void or write off a bill, make or stop its links, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
+| Write, issue, send, credit, void or write off a bill, work out its tax again, make or stop its links, use a bank transfer for it, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
+| Confirm a customer's tax number, add or change a tax exemption, and send a failed tax record again | `manage_billing` |
 | Change plans, their prices and shipping options, and try a failed accounting document again | `manage_billing`, globally |
-| Record a payment, give credit, return a payment | `record_payments` |
+| Record a payment, give credit, return a payment, choose the payment of a returned transfer | `record_payments` |
+| Send money of an online payment back | `refund_payments` |
 | Approve or reject | `approve_money` |
-| Change companies, payment providers and accounting connections, and enter keys | `configure_billing`, globally |
+| Change companies, with their online payments and tax, payment providers and accounting connections, and enter keys | `configure_billing`, globally |
 
 A member's `admin` flag counts as every permission in the browser. The server does
 not open billing with it. Such a person sees the pages and gets a refusal, so
@@ -100,9 +104,14 @@ list it was made from.
 
 - There is one figure for each currency. They are never added together.
 - Test accounts are left out of the amounts and of every count of bills.
-  Approvals, online tries, emails and webhooks cannot be counted without them, so
-  those four counts include them, and say so.
-- Credit that was given is not money received.
+  Approvals, online tries, emails, webhooks, tax records and payment providers are
+  counted with them, and say so.
+- Credit that was given is not money received. Money that went back later still counts
+  as received.
+- These are there only while there are some: disputes to answer, returns without a
+  payment, customers with money that pays no bill, and bills that wait for tax. In
+  global Admin also tax records that failed, and payment providers without an answer
+  for two days.
 - "Today" is the day where the person is.
 
 ## Making a bill
@@ -113,6 +122,103 @@ then sends the same values, so the draft has the total that was shown.
 
 Once a bill is issued its lines and amounts never change. What is wrong with it is
 put right with a credit note, or by voiding it.
+
+## Tax
+
+A bill has a row for each tax, and each line without tax says why. What a draft still
+needs is in a panel of its own:
+
+| The draft says | Means |
+|---|---|
+| No tax was added | The company adds none |
+| The tax is not worked out yet | It is done when someone issues the bill. When that changes the total, the form shows the new one and asks again |
+| Waits for its tax | The tax service gives no answer, or is not set up. Billing asks again by itself. |
+| The tax needs a correction | It says what: an address, a tax number or a tax category. Correct that, then "Try again" |
+| Part of this bill has no tax, because of where it goes | The company has no registration or rate there. It can be issued all the same |
+
+A draft that waits or needs a correction has no "Issue invoice": the server refuses it.
+A bill that is issued never changes. The preset "No tax there" on Invoices lists the
+issued bills that went to a place without a registration or a rate.
+
+**A tax category** says what is sold. A line, a waiting charge, a plan and a shipping
+option can have one: a code from Stripe's list, or a word from the company's own rates.
+`nontaxable` is for no tax. Without one a line has the usual one of the company. Shipping
+does not take that one.
+
+**A tax number** of a customer is printed on their bills. It changes the tax only once
+someone has looked it up and chosen "Confirm tax number". A new number must be confirmed
+again. Accounts lists the others under "Tax number to confirm".
+
+**A tax exemption** is a customer who pays no tax in one country, or in a part of one. It
+is in the record of the account, with its days and the number of the certificate. It
+counts for bills issued between the two days.
+
+## Set up online payments and tax
+
+All of it is at Setup, in this order. What to do at Stripe, and the server's settings, are
+on django-mojo's own pages, `docs/django_developer/billing/providers.md` and `README.md`
+beside it.
+
+1. **Providers**: add Stripe, once for test accounts and once for real customers. Its
+   record has the webhook address to enter at Stripe.
+2. **Set keys**: the secret key, and the signing secret that Stripe shows once the webhook
+   address is entered there.
+3. **Companies**, "Edit": the addresses of the project's pages that customers go back to
+   after paying. Nobody can pay online without one.
+4. **Companies**, "Online payments": up to which bill a card or a bank debit is offered,
+   from which a bank transfer, and how long shipping and a bill wait for the bank.
+5. **Companies**, "Tax": who works it out. *Our own rates* need a row for each place.
+   *Stripe Tax* needs the head office and the registrations at Stripe, the keys of step 2,
+   and a usual tax category. A company that is paid another way can switch Stripe off under
+   Providers: its keys still work for the tax. Also type the company's own tax numbers,
+   which are printed on every bill.
+6. Make a draft for a customer in each place, and look at its tax before the first real
+   bill.
+
+A provider says when billing last checked it. When a provider that is on has not answered
+for two days, its record says so: look at its keys.
+
+## Money that came in online
+
+Payments has a tab for each: what was received, online tries, refunds, disputes and
+returns, and payouts.
+
+**A refund** starts at the payment, which says how much can go back. That is money
+that no bill uses. For a bill that was paid, first make a credit note: what it frees
+becomes credit, and then "Refund" is there. Nobody can stop a refund. Money from a
+bank account can go back only when the bank can no longer take it back itself. When
+nothing can go back, the payment says why. A payment that was recorded by hand has no
+"Refund": send the money yourself, then choose "Return payment".
+
+| A refund | Means |
+|---|---|
+| On its way | It can take some days |
+| Waits for the customer | The provider asked them by email for their bank details, for up to 45 days |
+| Sent | A bank can still refuse it for some weeks |
+| Failed | The money is the customer's credit again. Send it again from the payment |
+
+More can go back at the provider's own site than was left. Then the payment asks for
+a credit note on its bill, and says for how much.
+
+**A dispute** is answered on the provider's site. The record says until when, and
+whether the bank holds the money. While it does, the bill is owed again.
+
+**A return** is a payment that a bank took back. It is over at once. After a bank
+transfer the bank may not say which payment it was. Then a person chooses it. Until
+then no transfer of that customer can be used or refunded.
+
+**A bank transfer** can arrive short. Its bill then says what is missing and until
+when it waits, and has "Use what arrived". Money that pays no bill is at the provider,
+and is not credit. Accounts lists these customers under "Money without a bill". Their
+record has "Use it for a bill".
+
+**A payout** is what the provider sent to the company's bank. Its record has the fees
+and each payment, refund and dispute in it. The provider lists these about a day
+later. One that "does not add up" or is "not listed" is not in the accounting: book it
+by hand from the provider's report.
+
+A daily check on the server compares billing with the provider. What it finds and no
+page here shows is an incident in Admin, of a kind that starts with `billing:`.
 
 ## Emails and pay links
 
@@ -159,15 +265,19 @@ limit. An account shows whether it is on, and "Stop automatic payment" turns it 
 
 ## Follow-up
 
-Four lists of what needs a person: overdue bills, charges that failed, charges that
-wait for the customer's OK, and emails to check. The first three have only bills
-that are still owed. An email is there when the mail service gave no clear answer.
-It may have arrived. It is not sent again by itself: its bill has "Send again".
+Six lists of what needs a person: overdue bills, charges that failed, charges that
+wait for the customer's OK, drafts that wait for their tax, tax exemptions that end, and
+emails to check. The first three have only bills that are still owed. The exemptions are
+those that ended in the last 30 days or end in the next 30: ask the customer for a new
+certificate. An email is there when the mail service gave no clear answer. It may have
+arrived. It is not sent again by itself: its bill has "Send again".
+
+Disputes are on Payments. They have a day to answer by.
 
 ## Accounting
 
-What customers owe changes with every bill, credit and payment. Each such change is
-one document for the books.
+What customers owe changes with every bill, credit, payment and refund. Each such change
+is one document for the books. So is a payout, with its fees, once its contents add up.
 
 - **Connection** sends the documents of one company to its accounting system, each
   one once, from a first day on. An earlier first day sends the older ones too. The
@@ -182,6 +292,9 @@ one document for the books.
 - **Spreadsheet** needs no connection. Choose a company, real or test accounts, and
   the days, at most 366. It shows what they add up to, then "Download" saves
   `accounting-<company>-<live or test>-<first day>-<last day>.csv`.
+- **Tax records** lists what the tax service was told: each sale, and each correction by a
+  credit note or a void bill. One that failed says why, and has "Try again". The company's
+  own rates make none.
 
 An accounting code is free text on a plan, a shipping option, a waiting charge and a
 line of a bill. Customers never see it.

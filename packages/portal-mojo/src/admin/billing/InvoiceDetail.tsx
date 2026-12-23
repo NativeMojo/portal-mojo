@@ -2,7 +2,8 @@ import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, Eyebrow, FlatRow, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
 import { openAccount } from './AccountDetail';
-import { SOURCE_LABELS } from './AttemptDetail';
+import { SOURCE_LABELS, attemptChip } from './AttemptDetail';
+import { DraftTax, isTaxOpen, isTaxStuck } from './DraftTax';
 import { InvoiceEmails } from './Emails';
 import { History } from './History';
 import {
@@ -13,8 +14,9 @@ import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
 import { BillingEventModel, BillingNoticeModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
-import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
+import { ChipBadge, DISPUTED_CHIP, Fact, RecordPending, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
+import { BillTransfers } from './Transfers';
 import type { Invoice, PaymentAttemptRow } from './types';
 
 export const openInvoice = (context: GroupContextValue | null, id: number) =>
@@ -22,7 +24,7 @@ export const openInvoice = (context: GroupContextValue | null, id: number) =>
 
 function headline(row: Invoice): string {
     const amount = (value: number) => money(value, row.currency);
-    if (row.state === 'draft') return `${amount(row.total_amount)}, not issued yet`;
+    if (row.state === 'draft') return `${amount(row.total_amount)}, ${isTaxOpen(row) ? 'not final' : 'not issued yet'}`;
     if (row.state === 'void') return `${amount(row.total_amount)}, nobody owes it`;
     if (row.balance_amount > 0) return `${amount(row.balance_amount)} owed, due ${fmt.date(row.due_on)}`;
     return `${amount(row.total_amount)}, nothing more to pay`;
@@ -47,7 +49,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     return (
         <DetailView
             title={row.number ?? 'Draft invoice'} subtitle={customerName(row)} icon="bi-receipt" onClose={close}
-            chips={[{ text, tone }, ...(row.mode === 'test' ? [TEST_CHIP] : [])]}
+            chips={[{ text, tone }, ...(row.is_disputed ? [DISPUTED_CHIP] : []), ...(row.mode === 'test' ? [TEST_CHIP] : [])]}
             contextMenu={[
                 { label: 'Edit details', icon: 'bi-pencil', when: () => canManage && draft, onSelect: () => void openInvoiceTexts(context, row) },
                 { label: 'Send again', icon: 'bi-send', when: () => canManage && issued, onSelect: () => void openSend(context, row) },
@@ -66,12 +68,15 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                     key: 'invoice', label: 'Invoice', icon: 'bi-receipt',
                     render: () => (
                         <div className="detail-section">
-                            <StatusPanel
-                                tone={tone} state={text} headline={headline(row)}
-                                meta={row.pending_amount ? `${money(row.pending_amount, row.currency)} is on its way` : draft && row.recurring_on ? 'After a change, someone has to issue this bill.' : undefined}
-                                actions={draft && canManage ? <button type="button" className="btn btn-primary" onClick={() => void openIssue(context, row)}>Issue invoice</button>
-                                    : owed && canRecord ? <button type="button" className="btn btn-primary" onClick={() => void openPaymentForm(context, { invoice: row })}>Record payment</button> : undefined}
-                            />
+                            <div className="billing-admin-panels">
+                                <StatusPanel
+                                    tone={tone} state={text} headline={headline(row)}
+                                    meta={row.pending_amount ? `${money(row.pending_amount, row.currency)} is on its way` : draft && row.recurring_on ? 'After a change, someone has to issue this bill.' : undefined}
+                                    actions={draft && canManage && !isTaxStuck(row) ? <button type="button" className="btn btn-primary" onClick={() => void openIssue(context, row)}>Issue invoice</button>
+                                        : owed && canRecord ? <button type="button" className="btn btn-primary" onClick={() => void openPaymentForm(context, { invoice: row })}>Record payment</button> : undefined}
+                                />
+                                {draft && <DraftTax row={row} />}
+                            </div>
                             <InvoiceLines bill={row} onRemove={draft && canManage ? (line) => void openRemoveLine(context, row, line) : undefined} />
                             {draft && canManage && (
                                 <div className="billing-admin-buttons">
@@ -120,7 +125,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
 
 const tries: Column<PaymentAttemptRow>[] = [
     { key: 'created', label: 'Started', hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}{row.source && <span className="cell-sub">{SOURCE_LABELS[row.source]}</span>}</span> },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge of="attempt" status={row.status} /> },
+    { key: 'status', label: 'Status', render: (row) => <ChipBadge {...attemptChip(row)} /> },
     { key: 'amount', label: 'Amount', align: 'end', render: (row) => money(row.amount, row.currency) },
 ];
 
@@ -128,6 +133,7 @@ function InvoicePayments({ row }: { row: Invoice }) {
     const { context, params } = useBillingScope();
     return (
         <div className="detail-section">
+            {row.state === 'issued' && row.balance_amount > 0 && <BillTransfers bill={row} />}
             {row.allocations.length === 0 && <p className="dim">Nothing was paid yet.</p>}
             {row.allocations.map((part) => (
                 <FlatRow key={part.id} label={fmt.date(part.created)} actionIcon="bi-chevron-right" actionTitle="Open payment" action={() => void openPayment(context, part.payment_id)}>
@@ -144,7 +150,7 @@ function CreditNotes({ row }: { row: Invoice }) {
     if (!row.credit_notes?.length) return <div className="detail-section"><p className="dim">This bill has no credit notes.</p></div>;
     return (
         <div className="detail-section">
-            {row.credit_notes.map((note) => <FlatRow key={note.id} label={note.number}>{money(note.total_amount, note.currency)} <span className="dim">{fmt.date(note.issued_on)}</span></FlatRow>)}
+            {row.credit_notes.map((note) => <FlatRow key={note.id} label={note.number}>{money(note.total_amount, note.currency)}{note.tax_amount > 0 && `, with ${money(note.tax_amount, note.currency)} tax`} <span className="dim">{fmt.date(note.issued_on)}</span></FlatRow>)}
         </div>
     );
 }

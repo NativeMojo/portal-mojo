@@ -1,24 +1,37 @@
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
-import { openAccountEdit, openStopAutopay } from './AccountForms';
+import { Badge, DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
+import { openAccountEdit, openConfirmTaxNumber, openStopAutopay } from './AccountForms';
 import { methodText } from './AttemptDetail';
 import { DiscountList } from './Discounts';
+import { ExemptionList } from './Exemptions';
 import { useCount, useSum } from './figures';
 import { History } from './History';
 import { openInvoice } from './InvoiceDetail';
 import { openInvoiceForm } from './InvoiceForm';
-import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel } from './models';
+import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel, TaxExemptionModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
-import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, listColumns } from './parts';
+import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, customerName, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import { SubscriptionList } from './Subscriptions';
+import { AccountTransfers } from './Transfers';
 import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
 import { WaitingCharges, billWaiting } from './WaitingCharges';
 
 export const openAccount = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <AccountDetail id={id} close={() => close(null)} />);
+
+/** Whose record it is. It opens the customer, for whoever may read customers. */
+export function CustomerFact({ row }: { row: { account: BillingAccountRef } }) {
+    const { context } = useBillingScope(), { can } = useCan(BillingAccountModel.permissions.view!);
+    return <Fact label="Customer">{can ? <button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button> : customerName(row)}</Fact>;
+}
+
+export async function newInvoice(context: GroupContextValue | null, account: BillingAccountRef) {
+    const draft = await openInvoiceForm(context, { account });
+    if (draft) void openInvoice(context, draft.id);
+}
 
 function AccountDetail({ id, close }: { id: number; close: () => void }) {
     const { context, ready } = useBillingScope();
@@ -27,18 +40,15 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
     // The full record holds whose it is without the `_id` that the forms read.
     const account: BillingAccountRef = { ...row, issuer_id: row.issuer.id, group_id: row.group, user_id: row.user };
     const { manage } = BillingAccountModel.permissions, record = PaymentModel.permissions.manage;
-    const newInvoice = async () => {
-        const draft = await openInvoiceForm(context, { account });
-        if (draft) void openInvoice(context, draft.id);
-    };
     return (
         <DetailView
             title={row.name} subtitle={row.email} icon="bi-person-vcard" onClose={close} chips={row.mode === 'test' ? [TEST_CHIP] : []}
             contextMenu={[
-                { label: 'New invoice', icon: 'bi-receipt', permissions: manage, when: () => ready, onSelect: () => void newInvoice() },
+                { label: 'New invoice', icon: 'bi-receipt', permissions: manage, when: () => ready, onSelect: () => void newInvoice(context, account) },
                 { label: 'Record a payment', icon: 'bi-cash-coin', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account }) },
                 { label: 'Give credit', icon: 'bi-gift', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account, goodwill: true }) },
                 { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openAccountEdit(context, row) },
+                { label: 'Confirm tax number', icon: 'bi-patch-check', permissions: manage, when: () => !!row.tax_number && !row.tax_number_confirmed, onSelect: () => void openConfirmTaxNumber(context, row) },
                 { label: 'Stop automatic payment', icon: 'bi-stop-circle', danger: true, permissions: manage, when: () => row.autopay != null, onSelect: () => void openStopAutopay(context, row) },
             ]}
             sections={[
@@ -47,6 +57,7 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
                 { key: 'invoices', label: 'Invoices', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Invoices account={id} /> },
                 { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <div className="detail-section"><Eyebrow>Received</Eyebrow><PaymentList account={id} /><Eyebrow>Online tries</Eyebrow><AttemptList account={id} /></div> },
                 { key: 'discounts', label: 'Discounts', icon: 'bi-tags', permissions: DiscountModel.permissions.view, render: () => <DiscountList account={account} /> },
+                { key: 'exemptions', label: 'Tax exemptions', icon: 'bi-shield-check', permissions: TaxExemptionModel.permissions.view, render: () => <ExemptionList account={account} /> },
                 { key: 'charges', label: 'Waiting charges', icon: 'bi-hourglass-split', permissions: PendingItemModel.permissions.view, render: () => <div className="billing-admin"><BillNow account={account} /><WaitingCharges account={account} /></div> },
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ account: id }} /> },
             ]}
@@ -60,7 +71,10 @@ function Facts({ row, account }: { row: BillingAccount; account: BillingAccountR
     const amount = owed.isPending ? '…' : owed.isError ? 'Could not be read' : money(owed.data ?? 0, row.currency);
     return (
         <div className="detail-section">
-            <BillNow account={account} />
+            <div className="billing-admin-panels">
+                <AccountTransfers account={account} amount={row.unplaced_amount} />
+                <BillNow account={account} />
+            </div>
             <Fact label="Owes">{amount}</Fact>
             <Fact label="Credit">{money(row.credit_amount, row.currency)}</Fact>
             <Fact label="Billed by">{row.issuer.legal_name}</Fact>
@@ -72,6 +86,7 @@ function Facts({ row, account }: { row: BillingAccount; account: BillingAccountR
             <Fact label="More emails">{row.extra_emails.join('\n')}</Fact>
             <Fact label="Billing address">{addressText(row.billing_address)}</Fact>
             <Fact label="Shipping address">{addressText(row.shipping_address)}</Fact>
+            <Fact label="Tax number">{row.tax_number && <>{row.tax_number} <Badge tone={row.tax_number_confirmed ? 'success' : 'warning'}>{row.tax_number_confirmed ? 'Confirmed' : 'Not confirmed'}</Badge></>}</Fact>
             <Fact label="Notes">{row.internal_notes}</Fact>
             <Fact label="Created">{fmt.datetime(row.created)}</Fact>
         </div>

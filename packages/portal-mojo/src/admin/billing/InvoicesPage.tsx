@@ -35,14 +35,17 @@ export function InvoicesPage() {
         if (row) void openInvoice(scope.context, row.id);
     };
     return (
-        <ModelTable
-            model={InvoiceModel} eyebrow="Billing" title="Invoices" columns={columns} filters={filters} fixedParams={scope.params()}
-            presets={[
-                { key: 'all', label: 'All', params: {} }, { key: 'drafts', label: 'Drafts', params: { state: 'draft' } }, { key: 'owed', label: 'Owed', params: OWED },
-                { key: 'overdue', label: 'Overdue', params: { ...OWED, due_on__lt: today() } }, { key: 'void', label: 'Void', params: { state: 'void' } },
-            ]}
-            defaultSort="-created" searchPlaceholder="Search customer, number or reference" columnChooser
-            onRowClick={(row) => void openInvoice(scope.context, row.id)} addLabel={canCreate ? 'New invoice' : undefined} onAdd={canCreate ? () => void create() : undefined}
-        />
+        <div className="billing-admin">
+            <ModelTable
+                model={InvoiceModel} eyebrow="Billing" title="Invoices" columns={columns} filters={filters} fixedParams={scope.params()}
+                presets={[
+                    { key: 'all', label: 'All', params: {} }, { key: 'drafts', label: 'Drafts', params: { state: 'draft' } }, { key: 'owed', label: 'Owed', params: OWED },
+                    { key: 'overdue', label: 'Overdue', params: { ...OWED, due_on__lt: today() } }, { key: 'void', label: 'Void', params: { state: 'void' } },
+                    { key: 'untaxed', label: 'No tax there', params: { state: 'issued', tax_warning: 'true' } },
+                ]}
+                defaultSort="-created" searchPlaceholder="Search customer, number or reference" columnChooser
+                onRowClick={(row) => void openInvoice(scope.context, row.id)} addLabel={canCreate ? 'New invoice' : undefined} onAdd={canCreate ? () => void create() : undefined}
+            />
+        </div>
     );
 }
