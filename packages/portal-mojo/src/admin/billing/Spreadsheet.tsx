@@ -55,7 +55,7 @@ export function Spreadsheet() {
                                         </tbody>
                                     </table>
                                 </div>
-                                <p className="field-help">Above zero, customers owe more. Below zero, they owe less.</p>
+                                <p className="field-help">Above zero, customers owe more. Below zero, they owe less. A payout is money to your bank and changes nothing that customers owe.</p>
                                 <div className="billing-admin-buttons">
                                     <button type="button" className="btn btn-primary" disabled={download.isPending} onClick={() => download.mutate(books)}><i className="bi bi-download" aria-hidden="true" /> Download</button>
                                 </div>

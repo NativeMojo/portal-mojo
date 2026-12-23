@@ -14152,7 +14152,7 @@
       "category": "nested-flow",
       "parent": "openApproval",
       "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
-      "fingerprint": "d49452566edda6c7d787",
+      "fingerprint": "33075d3abca2edeffae0",
       "categories": [
         "editor",
         "record"
@@ -14175,7 +14175,7 @@
       "category": "record",
       "parent": "ApprovalDetail",
       "target": null,
-      "fingerprint": "3d68e084f5e1f65df4b3",
+      "fingerprint": "2c81e86c5230bc77103e",
       "categories": [
         "record"
       ]
@@ -14298,7 +14298,7 @@
       "category": "nested-flow",
       "parent": "ApprovalsPage",
       "target": "packages/portal-mojo/src/admin/billing/ApprovalDetail.tsx:openApproval",
-      "fingerprint": "b3a3f4d46f3d8581abef",
+      "fingerprint": "bb7f41e79353586af872",
       "categories": [
         "editor",
         "record"

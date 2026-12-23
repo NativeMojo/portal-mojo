@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { OPERATOR, VIEWER, at, click, day, list, main, money, open, rows, sent, wait } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, VIEWER, at, click, day, list, main, money, open, rows, sent, wait } from './harness.mjs';
 
 const card = (label) => [...main().querySelectorAll('.billing-admin-cards > *')].find((found) => found.textContent.startsWith(label));
 const shown = async (label) => { const found = await wait(() => card(label)?.querySelector('a') && card(label), `the figure "${label}"`); return [...found.querySelectorAll('a')].map((link) => link.textContent).sort(); };
@@ -35,10 +35,30 @@ export default {
 
         for (const [label, tab] of [['Charge failed', 'failed'], ["Waiting for the customer's OK", 'asking'], ['Emails to check', 'emails']]) assert.match(card(label).querySelector('a').getAttribute('href'), new RegExp(`/billing/follow-up\\?.*billing_tab=${tab}`));
 
+        const disputes = (await list('dispute')).filter((row) => row.account.mode === 'live'), answer = disputes.filter((row) => row.status === 'open');
+        assert.deepEqual(await shown('Disputes to answer'), [String(answer.length)]);
+        assert.deepEqual(await shown('Returns without a payment'), [String(disputes.filter((row) => row.payment_id == null).length)]);
+        assert.deepEqual(await shown('Customers with money that pays no bill'), [String(accounts.filter((row) => row.mode === 'live' && row.unplaced_amount).length)]);
+        assert(card('Received in 30 days').textContent.includes('Before refunds'));
+
         const usd = owed.filter((row) => row.currency === 'USD');
         await click(card('Owed').querySelector('a[href*="currency=USD"]'));
         assert(at().startsWith('/billing/invoices?'));
         await wait(() => rows().length === Math.min(10, usd.length) && main().textContent.includes(`of ${usd.length}`), 'the figure opens the list of exactly these bills');
+    },
+    'what is rare opens its own list, and is not there without any': async () => {
+        for (const [label, preset, row] of [['Disputes to answer', 'To answer', 'To answer'], ['Returns without a payment', 'Which payment?', 'Globex'], ['Customers with money that pays no bill', 'Money without a bill', 'Showcase Operator']]) {
+            await open('', OPERATOR);
+            const [number] = await shown(label);
+            await click(card(label).querySelector('a'));
+            await wait(() => rows().length === Number(number) && rows().every((found) => found.textContent.includes(row)), `the list of "${label}"`);
+            assert.equal(main().querySelector('[aria-pressed="true"]').textContent, preset);
+        }
+        // One business has none of them.
+        await open('', MEMBER, BUSINESS);
+        await shown('Owed');
+        await wait(() => sent('GET', '/api/billing/dispute').length === 2 && sent('GET', '/api/billing/account').length === 1, 'they are counted');
+        for (const label of ['Disputes to answer', 'Returns without a payment', 'Customers with money that pays no bill']) assert(!card(label), label);
     },
     'each figure is asked for once': async () => {
         await open('', VIEWER);

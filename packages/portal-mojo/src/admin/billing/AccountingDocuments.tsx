@@ -12,7 +12,8 @@ import type { AccountingEvent, AccountingLinkRow } from './types';
 
 const KINDS: Record<string, string> = {
     'invoice.issued': 'Invoice', 'invoice.voided': 'Voided invoice', 'credit_note.issued': 'Credit note', 'payment.cleared': 'Payment',
-    'payment.returned': 'Returned payment', 'credit.granted': 'Goodwill credit', 'credit.taken_back': 'Goodwill taken back',
+    'payment.returned': 'Returned payment', 'payment.return_reversed': 'Dispute won', 'refund.started': 'Refund', 'refund.failed': 'Failed refund', 'payout.paid': 'Payout',
+    'credit.granted': 'Goodwill credit', 'credit.taken_back': 'Goodwill taken back',
 };
 const numberOf = ({ invoice, payment }: AccountingEvent) => invoice?.number || payment?.reference || '—';
 
