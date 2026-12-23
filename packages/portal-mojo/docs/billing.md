@@ -223,7 +223,7 @@ const { payment, redirect_url } = result as unknown as MyPayResult;
 |---|---|
 | `return_url` | `redirect_url`, the provider's page |
 | `return_url` and `embedded: true` | `form`, for the provider's form inside your own page. `not_supported` when the provider has no public key: send it again without `embedded`. |
-| `method`, a saved one, and `return_url` | No page. It is charged at once. |
+| `method`, a saved one, and `return_url` | It is charged at once, usually without a page. When its bank wants the customer to confirm, `redirect_url` is set: send them there. |
 | `transfer: true` | No page. The payment is `awaiting_transfer`, or `cleared` when the money was there already. |
 
 [The billing pages](billing-pages.md) do all of this. To show a `form` yourself, read "A
@@ -237,9 +237,10 @@ invoice and the account on the page again. After someone saved a payment method,
 `pay`, `use_credit`, `approve_charge` and `cancel` also send the `revision` they were
 made from, so nobody pays an amount that changed since it was shown.
 
-A payment with a saved `method` is charged at once: `redirect_url` is null, and a
-declined card is the error `payment_refused`. A bank account answers `pending`,
-and its money comes days later. `returned` means that the bank took it back.
+A payment with a saved `method` is charged at once: `redirect_url` is null, unless its
+bank wants the customer to confirm, and a declined card is the error `payment_refused`.
+A bank account answers `pending`, and its money comes days later. `returned` means that
+the bank took it back.
 
 `awaiting_transfer` means that a bank transfer is expected, and the customer must send it.
 The payment then has a `transfer`, and so does the invoice: `url` is the provider's page

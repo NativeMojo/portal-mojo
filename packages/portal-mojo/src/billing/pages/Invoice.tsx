@@ -30,16 +30,18 @@ function useResult(started: string | null, owed: boolean) {
     const status = started == null ? null : payment.data?.status ?? (payment.error ? null : 'waiting');
     useEffect(() => {
         if (status !== 'waiting') return undefined;
-        const timer = setTimeout(() => setSlow(started), 120_000);
+        const timer = setTimeout(() => setSlow(started), 30_000);
         return () => clearTimeout(timer);
     }, [status, started]);
     const late = status === 'waiting' && slow === started, checking = status === 'waiting' && !late;
     // They closed this one and paid in another tab.
     const [text, tone] = status && (owed || status !== 'canceled') ? RESULTS[status] : [];
     const unknown = !status && payment.error && billingErrorCode(payment.error) !== 'not_found';
+    // They can have left the provider's page without paying, and only they know. Paying again closes this one first.
+    const noResult = `There is no result yet. If you have paid, look again in a few minutes.${owed ? ' If you have not, you can pay now.' : ''}`;
     return {
         checking,
-        banner: text ? <p className={`bill-banner bill-banner-${tone}`} role="status"><span>{checking && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {late ? 'This is taking longer than usual. You can close this page.' : text}</span></p>
+        banner: text ? <p className={`bill-banner bill-banner-${tone}`} role="status"><span>{checking && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {late ? noResult : text}</span></p>
             : unknown ? <Pending query={payment} /> : null,
     };
 }
@@ -48,25 +50,35 @@ function useResult(started: string | null, owed: boolean) {
 interface Paying { payment: MyPayment; form: ProviderForm }
 
 export function Invoice({ account, base, bill, returned }: PageProps & { bill: MyInvoice; returned?: boolean }) {
-    const [paying, setPaying] = useState<Paying | null>(null), [shown, setShown] = useState<ProviderForm | null>(null);
+    const [paying, setPaying] = useState<Paying | null>(null), [closed, setClosed] = useState<string | null>(null);
     const { checking, banner } = useResult(returned ? sessionStorage.getItem(STARTED + bill.uuid) : null, bill.can_pay_online);
     // The result takes the place of the form, at one moment.
     const open = returned ? null : paying;
-    const top = useRef<HTMLDivElement>(null), place = useRef<HTMLDivElement>(null);
+    const top = useRef<HTMLDivElement>(null), place = useRef<HTMLDivElement>(null), panel = useRef<HTMLElement>(null), paper = useRef<HTMLElement>(null);
     const back = `${base}/invoices/${bill.uuid}/return`, navigate = useNavigate(), qc = useQueryClient();
     const finish = () => navigate(back);
     const close = () => {
         sessionStorage.removeItem(STARTED + bill.uuid);
+        setClosed(open!.payment.uuid);
         setPaying(null);
         void invalidateBilling(qc);
     };
+    // It can still go through after they closed the form. Then they must not pay again.
+    const went = useMyPayment(closed).data?.status;
+    useEffect(() => {
+        if (went !== 'cleared' && went !== 'pending') return;
+        sessionStorage.setItem(STARTED + bill.uuid, closed!);
+        finish();
+    }, [went]);
     // The form lives as long as it is open, and not longer than this page. It is here and
     // not in a component of its own, which StrictMode would mount twice.
     useEffect(() => {
         if (!open) return undefined;
-        const { form } = open, look = () => top.current?.scrollIntoView({ block: 'start' });
-        // The provider puts a frame here. Its `load` does not bubble.
-        place.current!.addEventListener('load', () => setShown(form), { capture: true, once: true });
+        const { form } = open, look = () => {
+            top.current?.scrollIntoView({ block: 'start' });
+            // What had the focus is gone: the Pay button, or the form.
+            (panel.current ?? paper.current)?.focus({ preventScroll: true });
+        };
         form.mount(place.current!, finish);
         look();
         return () => {
@@ -81,7 +93,7 @@ export function Invoice({ account, base, bill, returned }: PageProps & { bill: M
         <div ref={top} className="bill-stack">
             {banner}
             {open && (
-                <section className="panel bill-pay" aria-label="Payment form">
+                <section ref={panel} tabIndex={-1} className="panel bill-pay" aria-label="Payment form">
                     <header className="bill-head">
                         <div>
                             <div className="eyebrow">Invoice {bill.number}</div>
@@ -90,13 +102,10 @@ export function Invoice({ account, base, bill, returned }: PageProps & { bill: M
                         <TestChip mode={bill.mode} />
                         <button type="button" className="btn bill-end" onClick={close}>Close</button>
                     </header>
-                    <div className="bill-form">
-                        {shown !== open.form && <p role="status"><i className="bi bi-arrow-repeat spin" aria-hidden="true" /> Opening the payment form</p>}
-                        <div ref={place} />
-                    </div>
+                    <div ref={place} className="bill-form" />
                 </section>
             )}
-            <article className="panel panel-pad bill-stack" aria-label={`Invoice ${bill.number}`}>
+            <article ref={paper} tabIndex={-1} className="panel panel-pad bill-stack" aria-label={`Invoice ${bill.number}`}>
                 <header className="bill-head">
                     <div>
                         <div className="eyebrow">Invoice</div>

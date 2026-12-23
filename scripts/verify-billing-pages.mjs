@@ -341,7 +341,7 @@ async function chooseWay(way, amount = '$20.00') {
     await click(buttons('Pay another way')[0] ?? 'Pay');
     await opened('Pay with');
     await click(input(way));
-    return () => click(`Pay ${amount}`);
+    return () => click(way === TRANSFER ? 'Show bank details' : `Pay ${amount}`);
 }
 /** Pay it with the provider, which ends like this. There is no form until the business has a public key. */
 async function payWithProvider(result) {
@@ -352,6 +352,12 @@ async function payWithProvider(result) {
 
 /** Every payment of this bill is started, and the person never hears of it, until the function that this returns is called. */
 const loseAnswer = (uuid) => answer(`/api/billing/my/pay/${uuid}`, (found) => { if (found.payment) throw new Error('No answer'); return found; });
+
+/** Nothing is left to do in the dialog, and it says why. */
+const over = (words) => wait(() => {
+    const found = dialog();
+    return found?.textContent.includes(words) && !found.querySelector('[role="alert"], [type="submit"]') && buttons('Close').length === 1 && !buttons('Cancel').length;
+}, `the dialog must say only "${words}"`);
 
 /** Choose a bank transfer for a new bill. */
 async function sendTransfer() {
@@ -404,12 +410,19 @@ async function paying() {
     }
     // A payment that nobody finishes.
     const later = globalThis.setTimeout;
-    globalThis.setTimeout = (run, ms, ...more) => later(run, ms === 120_000 ? 500 : ms, ...more);
+    globalThis.setTimeout = (run, ms, ...more) => later(run, ms === 30_000 ? 500 : ms, ...more);
     await payWithProvider('waiting');
     await shows('Checking your payment');
-    await shows('This is taking longer than usual. You can close this page.');
+    const noResult = 'There is no result yet. If you have paid, look again in a few minutes.';
+    await shows(`${noResult} If you have not, you can pay now.`);
+    assert.deepEqual([buttons('Pay').length, buttons('Use $20.00 of credit').length], [1, 1], 'and it can be paid again');
+    // A person has to look at it first, so it cannot.
+    const looked = answer(`/api/billing/my/invoice/${uuid}`, (found) => ({ ...found, can_pay_online: false, pay_with: [] }));
+    await open(`${path}/return`);
+    await shows(noResult);
+    assert(!text().includes('you can pay now'));
+    looked();
     globalThis.setTimeout = later;
-    assert.equal(buttons('Pay').length, 1, 'and it can be paid again');
 
     // A saved method, without leaving. The default one is chosen.
     const [card, bank] = (await mine('methods', { account: acme.uuid })).toSorted((a, b) => b.is_default - a.is_default);
@@ -481,6 +494,23 @@ async function paying() {
     await isStatus('Paid');
     assert(!section('Bank transfer'), 'the transfer has ended');
 
+    // The answer to a transfer was lost. It has started, so no other way takes its place.
+    const unheard = await openBill(acme), told = loseAnswer(unheard.uuid);
+    await (await chooseWay(TRANSFER))();
+    await over('This bill is waiting for your bank transfer.');
+    told();
+    await click('Close');
+    await shows('Waiting for your bank transfer');
+    assert.equal(pays().length, 1);
+
+    // Money that was there already pays it at once.
+    const there = await openBill(acme), pay = await chooseWay(TRANSFER);
+    armMockPayment('cleared');
+    await pay();
+    await arrive(`${there.path}/return`);
+    await shows('Paid. Thank you.');
+    await isStatus('Paid');
+
     // Too much for the card of a business with a limit. Its other ways are still there.
     const days = 'We show you where to send the money. It can take some days.';
     await openBill(acme);
@@ -545,10 +575,6 @@ async function paying() {
     await isStatus('Paid');
 
     // It was all paid while the dialog was open, or a payment is on its way. Then nothing is left to do.
-    const over = (words) => wait(() => {
-        const found = dialog();
-        return found?.textContent.includes(words) && !found.querySelector('[role="alert"], [type="submit"]') && buttons('Close').length === 1 && !buttons('Cancel').length;
-    }, `the dialog must say only "${words}"`);
     const paid = await openBill(acme);
     await click('Pay');
     await opened('Pay with');
@@ -579,6 +605,7 @@ function standIn() {
             assert(forms.every((form) => form.gone), 'Stripe refuses a second form');
             const form = { key, secret: await fetchClientSecret(), complete: onComplete, mounted: 0, gone: 0, frame: document.createElement('div') };
             forms.push(form);
+            await forms.held;
             return {
                 mount(place) { form.mounted += 1; form.frame.id = 'stand-in'; place.append(form.frame); },
                 destroy() { form.gone += 1; form.frame.remove(); },
@@ -645,15 +672,16 @@ async function form() {
     assert(scrolledTo().contains(panel()), 'it is brought into view');
     const [, first] = forms;
     assert.deepEqual([first.key, first.mounted, first.gone, panel().contains(first.frame)], ['pk_live_1', 1, 0, true], 'once, also in StrictMode');
-    assert.equal(panel().querySelector('[role="status"]').textContent.trim(), 'Opening the payment form');
-    await fire(first.frame, 'load');
-    assert(!panel().querySelector('[role="status"]'), 'the form is there');
+    assert(document.activeElement === panel(), 'the Pay button is gone, so the form has the focus');
     const kept = JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href, document.body.innerHTML]);
     assert(first.secret && !kept.includes(first.secret), 'its secret is kept nowhere');
     assert.equal(stored(uuid)?.length, 32, 'for a bank that sends them away and back');
+    const reads = () => sent('GET', `/api/billing/my/invoice/${uuid}`).length, before = reads();
     await click('Close');
     await wait(() => buttons('Pay').length, 'it can be paid again');
     assert.deepEqual([first.gone, panel(), stored(uuid), at()], [1, null, null, path]);
+    assert(document.activeElement === main().querySelector('article'), 'and now the bill has it');
+    await wait(() => reads() > before, 'the bill is read again');
     noBanner();
 
     // The customer is finished with it. The server says how it went.
@@ -680,6 +708,11 @@ async function form() {
     await wait(panel, 'the form');
     await React.act(async () => forms.at(-1).complete());
     await shows('The payment did not go through.');
+    window.history.back();
+    await arrive(again.path);
+    assert(!panel() && buttons('Pay').length === 1, 'the form does not come back');
+    window.history.forward();
+    await shows('The payment did not go through.');
     await (await chooseWay(FORM))();
     await wait(panel, 'the form');
     assert.equal(at(), again.path);
@@ -702,6 +735,72 @@ async function form() {
     await React.act(async () => { window.location.hash = `#/billing${lost.path}`; });
     await wait(() => buttons('Pay').length, 'the bill as it was');
     assert(!panel());
+
+    // They leave while it is being made. The next one is in the page all the same.
+    const early = await openBill(acme), made = forms.length;
+    let ready;
+    const holdForm = () => { forms.held = new Promise((resolve) => { ready = resolve; }); };
+    holdForm();
+    await (await chooseWay(FORM))();
+    await wait(() => forms.length > made, 'it is being made');
+    await React.act(async () => { window.location.hash = `#/billing/${acme.uuid}/overview`; });
+    await wait(() => main().querySelector('.metric'), 'another page');
+    ready();
+    await closed();
+    await React.act(async () => { window.location.hash = `#/billing${early.path}`; });
+    await wait(() => buttons('Pay').length, 'the bill');
+    assert(!panel());
+    await (await chooseWay(FORM))();
+    await wait(panel, 'the form');
+    assert.deepEqual([forms.at(-2).gone, forms.length - made, pays().map((body) => body.embedded)], [1, 2, [true, true]], 'the first one is gone');
+
+    // It goes through after they closed it. One that does not is no news.
+    for (const [result, words] of [['cleared', 'Paid. Thank you.'], ['failed', '']]) {
+        const shut = await openBill(acme);
+        armMockPayment(result);
+        await (await chooseWay(FORM))();
+        await wait(panel, 'the form');
+        await click('Close');
+        await wait(() => buttons('Pay').length, 'it can be paid again');
+        await wait(() => sent('GET', /\/my\/payment\//).length === 2, 'the payment is asked for');
+        await arrive(shut.path + (words && '/return'));
+        await (words ? shows(words) : noBanner());
+    }
+
+    // The form is the only way, and there is nothing to read first. So it opens by itself.
+    await editCompany('northwind', { bank_transfer_min_amount: null });
+    await openBill(person, undefined, { strict: true });
+    holdForm();
+    await click('Pay');
+    await opened('Opening the payment form');
+    assert.deepEqual([...dialog().querySelectorAll('button, input')].map((button) => button.textContent), ['Cancel'], 'there is nothing to press');
+    ready();
+    await wait(panel, 'the form');
+    await click('Close');
+    await click('Pay');
+    await wait(panel, 'the form');
+    assert.equal(pays().length, 2, 'once each time, also in StrictMode');
+    const unheard = await openBill(person), told = loseAnswer(unheard.uuid);
+    await click('Pay');
+    await refused('No answer');
+    assert.deepEqual([ways(), pays().length], [[`${FORM}On a secure payment form`], 1], 'then it waits for a click');
+    told();
+    await click('Pay $20.00');
+    await wait(panel, 'the form');
+    assert.deepEqual(pays()[1], pays()[0]);
+    const asks = await openBill(person), decided = answer(`/api/billing/my/invoice/${asks.uuid}`, (found) => ({ ...found, is_disputed: true }));
+    await click('Pay');
+    await opened('Your bank has not decided yet.');
+    assert.deepEqual([buttons('Pay $20.00').length, pays().length], [1, 0], 'they read this first');
+    decided();
+    await editCompany('northwind', { bank_transfer_min_amount: 0 });
+    // More than what arrived for them before.
+    await openBill(person, { lines: [{ description: 'Site visit', quantity: 1, unit_amount: 20_000 }] });
+    await (await chooseWay(TRANSFER))();
+    await closed();
+    await click('Pay another way');
+    await opened('If you have sent it, do not pay again.');
+    assert.deepEqual([ways().length, buttons('Pay $200.00').length, pays().length], [1, 1, 1], 'and this');
 
     // They paid it in another tab.
     const twice = await openBill(acme);

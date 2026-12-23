@@ -46,9 +46,7 @@
 .bill-pay { overflow: clip; }
 /* Close stays in sight. The shadow covers the form in the padding above. */
 .bill-pay > header { position: sticky; top: 0; z-index: 1; padding: 14px 20px; border-bottom: 1px solid var(--line); background: var(--surface); box-shadow: 0 -24px var(--surface); }
-.bill-form { display: grid; min-height: 380px; color-scheme: light; }
-.bill-form > * { grid-area: 1 / 1; min-width: 0; }
-.bill-form > p { place-self: center; color: var(--mute); }
+.bill-form { min-height: 380px; color-scheme: light; }
 .bill-consent { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface2); color: var(--ink); font-size: 13.5px; }
 /* A phone: the four tabs fit, a list is a stack inside its panel, and a long text goes below its day and amount. */
 @media (max-width: 580px) {

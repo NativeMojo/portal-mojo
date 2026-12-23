@@ -115,8 +115,10 @@ The dialog offers what can pay this bill now, which is its `pay_with`:
 |---|---|
 | A saved method, the default first | It is charged at once. One that the business does not take at this amount is switched off. |
 | "Card or bank account", or the one that is possible | Stripe's form opens above the bill, in the page. Without a publishable key the customer goes to the provider's page and comes back. |
-| "Bank transfer" | The bill says at once that it waits for the money, with a link to where to send it. Not offered while it waits for one already. |
+| "Bank transfer" | Its button is "Show bank details". The bill says at once that it waits for the money, with a link to where to send it. Not offered while it waits for one already. |
 
+- When the form is the only choice, and there is no transfer or dispute to read about
+  first, the dialog goes on to it by itself.
 - The dialog sends the `revision` of the bill, so nobody pays an amount that they did
   not see. When the bill changed, it shows the new amount and waits for a new click.
 - After the form, and after the provider's page, the address is
@@ -125,10 +127,12 @@ The dialog offers what can pay this bill now, which is its `pay_with`:
   server does.
 - The bill is read again when the customer comes back to the tab. When it was paid in
   another one, an open form closes.
+- A payment can go through just when the customer closes the form. The page keeps asking
+  about it, and shows the result when it did.
 
 | `status` | What the customer reads |
 |---|---|
-| `waiting` | Checking your payment. After two minutes: This is taking longer than usual. You can close this page. |
+| `waiting` | Checking your payment. After 30 seconds: There is no result yet. If you have paid, look again in a few minutes. If you have not, you can pay now. |
 | `awaiting_transfer` | You chose a bank transfer. This bill is paid when the money arrives. |
 | `pending` | Your payment is on its way. A bank payment can take days. |
 | `cleared` | Paid. Thank you. |
@@ -136,9 +140,11 @@ The dialog offers what can pay this bill now, which is its `pay_with`:
 | `canceled` | You did not pay. |
 | `returned` | The bank took this payment back. This bill is owed again. |
 
-Pay is hidden while a payment is checked, and there again when it failed. How to pay
-by hand is also hidden then, while automatic payment is going to charge the bill, and
-while it waits for a bank transfer, so that nobody pays twice.
+A customer who leaves the provider's page without paying also comes back to `waiting`.
+Pay is hidden for those 30 seconds. Then it is there again, as after a payment that
+failed: paying again closes the earlier payment first. How to pay by hand is hidden while
+a payment is checked, while automatic payment is going to charge the bill, and while it
+waits for a bank transfer, so that nobody pays twice.
 
 The `uuid` of the payment is in `sessionStorage` as
 `mojo-billing-payment:<invoice uuid>`. In another tab the address shows the bill

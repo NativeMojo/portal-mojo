@@ -1,6 +1,6 @@
 // The dialogs of the customer's billing pages. The host may draw them outside its
 // router, so none of them navigates: each closes with its result.
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { modal } from '../../ui/modal';
 import { AmountInput } from '../AmountInput';
 import { useMyAccounts, useMyAutopay, useMyBillingAction, useMyInvoice, useMyMethods } from '../hooks';
@@ -18,13 +18,15 @@ function open<T>(render: (dialog: DialogProps<T>) => ReactNode): Promise<T | nul
     return modal.open<T | null>((close) => render({ close, lock }), { size: 'sm', canDismiss: () => !lock.busy });
 }
 
-/** `over`: why nothing is left to do here. It takes the place of the form, and of what went wrong before. */
-function WriteForm<T>({ close, lock, title, submitText, ready, write, over, children }: DialogProps<T> & {
-    title: ReactNode; submitText: string; ready: boolean; write: () => Promise<T>; over?: string | null; children: ReactNode;
+/**
+ * `over`: why nothing is left to do here. It takes the place of the form, and of what went wrong before.
+ * `starts`: nothing is left to choose, so it is sent by itself, once. This is said meanwhile.
+ */
+function WriteForm<T>({ close, lock, title, submitText, ready, write, over, starts, children }: DialogProps<T> & {
+    title: ReactNode; submitText: string; ready: boolean; write: () => Promise<T>; over?: string | null; starts?: string | null; children: ReactNode;
 }) {
-    const [busy, setBusy] = useState(false), [error, setError] = useState('');
-    const submit = async (event: FormEvent) => {
-        event.preventDefault();
+    const [busy, setBusy] = useState(false), [error, setError] = useState(''), starting = starts && !error;
+    const submit = async () => {
         // A second click can come before the button is off.
         if (lock.busy || !ready) return;
         lock.busy = true;
@@ -39,14 +41,15 @@ function WriteForm<T>({ close, lock, title, submitText, ready, write, over, chil
             setBusy(false);
         }
     };
+    useEffect(() => { if (starts) void submit(); }, [starts]);
     return (
-        <form className="modal-pad bill-area" data-mojo-layout="responsive" noValidate onSubmit={(event) => void submit(event)}>
+        <form className="modal-pad bill-area" data-mojo-layout="responsive" noValidate onSubmit={(event) => { event.preventDefault(); void submit(); }}>
             <h2 className="modal-title">{title}</h2>
             {error && !over && <div className="form-alert" role="alert">{error}</div>}
-            <div className="bill-lines">{over ? <p>{over}</p> : children}</div>
+            <div className="bill-lines">{over ? <p>{over}</p> : starting ? <p role="status"><i className="bi bi-arrow-repeat spin" aria-hidden="true" /> {starts}</p> : children}</div>
             <div className="modal-actions">
                 <button type="button" className="btn" disabled={busy} onClick={() => close(null)}>{over ? 'Close' : 'Cancel'}</button>
-                {!over && <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {submitText}</button>}
+                {!over && !starting && <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {submitText}</button>}
             </div>
         </form>
     );
@@ -109,6 +112,9 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
     const noForm = useRef(false);
     const bill = found.data, ways = bill ? waysToPay(bill, methods.data?.rows ?? []) : [];
     const left = ways.filter(({ off }) => !off), chosen = (left.find(({ way }) => way === picked) ?? left[0])?.way;
+    // Its answer can be lost. Then the bill waits for it, and `chosen` is another way.
+    const waits = picked === 'transfer' && bill?.transfer;
+    const onlyForm = methods.data && ways.length === 1 && chosen === 'form' && !bill?.transfer && !bill?.is_disputed;
     const start = async (values: Record<string, unknown>) =>
         (await pay.mutateAsync({ uuid, revision: bill!.revision, values })).result as unknown as MyPayResult;
     /** In a form on our page, or else on a page of the provider. */
@@ -128,8 +134,8 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
     return (
         <WriteForm
             {...dialog}
-            title={bill ? <>Pay {bill.number} <TestChip mode={bill.mode} /></> : 'Pay'} submitText={bill ? `Pay ${money(bill.balance_amount, bill.currency)}` : 'Pay'}
-            ready={!!bill && !!methods.data} over={bill && !canPayOnline(bill) ? notNow(bill) : null}
+            title={bill ? <>Pay {bill.number} <TestChip mode={bill.mode} /></> : 'Pay'} submitText={chosen === 'transfer' ? 'Show bank details' : bill ? `Pay ${money(bill.balance_amount, bill.currency)}` : 'Pay'}
+            ready={!!bill && !!methods.data} over={bill && (waits || !canPayOnline(bill)) ? notNow(bill) : null} starts={onlyForm ? 'Opening the payment form' : null}
             write={async () => {
                 if (chosen === 'form') return startForm();
                 const done = await start(chosen === 'transfer' ? { transfer: true } : { return_url: returnUrl, method: chosen });
