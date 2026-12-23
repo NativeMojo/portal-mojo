@@ -43,18 +43,31 @@ there is no tab bar.
 
 ## Sections
 
-- **Overview.** Balance, overdue, credit and the next invoice. Below them every bill
-  that is still to pay, what is due first on top, with the day that automatic
-  payment charges it or "Needs your OK".
-- **Invoices.** All bills, newest first. A bill shows its lines, totals, payments and
-  credit notes, and how to pay. A paid bill is its own receipt. Its buttons are Pay,
-  Use credit, Allow this charge and Print. Paying always starts here. The whole
-  balance is paid, never a part.
+- **Overview.** Balance, overdue, credit and the next invoice, "plus tax" when the
+  business works out tax. Below them every bill that is still to pay, what is due
+  first on top, with the day that automatic payment charges it or "Needs your OK".
+  Last, what goes on new bills: name, addresses, tax number, and where the customer
+  pays no tax. Only the business can change these.
+- **Invoices.** All bills, newest first. A bill shows its lines with their tax, totals,
+  payments, credit notes and money sent back, and how to pay. A paid bill is its own
+  receipt. Its buttons are Pay, Use credit, Allow this charge and Print. Paying always
+  starts here. The whole balance is paid, never a part.
 - **Payment methods.** Saved cards and bank accounts: add, make default, remove. And
   automatic payment, which charges the default one: turn on, change the limit, turn
   off.
 - **Plans.** Price, period, next invoice and last day. Cancel is there only when the
   business allows it, and that is off for a new business.
+
+Above its buttons a bill says what it waits for:
+
+- **A bank transfer** that the customer chose: what has arrived, what is missing, until
+  when, and a link to the provider's page that says where to send it. Pay then reads
+  "Pay another way", and warns that paying ends the transfer.
+- **A dispute** at the customer's bank about an earlier payment, and whether that
+  money is owed again.
+
+A bill that cannot be paid online, of a business without payment instructions, says
+whom to ask.
 
 A customer with more than one account chooses it above the tabs. A test account and
 its bills have a "Test" chip.
@@ -98,6 +111,8 @@ sign-up: `/billing/invoice/${subscription.pay_invoice}`. The page of the list is
 1. The dialog offers the saved methods, the default first, and "Another way". It
    sends the `revision` of the bill, so nobody pays an amount that they did not see.
    When the bill changed, the dialog shows the new amount and waits for a new click.
+   A business can have a limit for cards and bank accounts. The server names it only
+   after a try, so a saved method over it is then switched off, and the next one chosen.
 2. A saved method is charged at once. "Another way" leaves for the provider's page,
    and `return_url` brings the person back to `…/invoices/<invoice>/return`.
 3. That page asks the server until the payment has a result. Coming back proves
@@ -106,15 +121,16 @@ sign-up: `/billing/invoice/${subscription.pay_invoice}`. The page of the list is
 | `status` | What the customer reads |
 |---|---|
 | `waiting` | Checking your payment. After two minutes: This is taking longer than usual. You can close this page. |
+| `awaiting_transfer` | You chose a bank transfer. This bill is paid when the money arrives. |
 | `pending` | Your payment is on its way. A bank payment can take days. |
 | `cleared` | Paid. Thank you. |
 | `failed` | The payment did not go through. |
 | `canceled` | You did not pay. |
-| `returned` | The bank took this payment back. |
+| `returned` | The bank took this payment back. This bill is owed again. |
 
 Pay is hidden while a payment is checked, and there again when it failed. How to pay
-by hand is also hidden then, and while automatic payment is going to charge the
-bill, so that nobody pays twice.
+by hand is also hidden then, while automatic payment is going to charge the bill, and
+while it waits for a bank transfer, so that nobody pays twice.
 
 The `uuid` of the payment is in `sessionStorage` as
 `mojo-billing-payment:<invoice uuid>`. In another tab the address shows the bill
@@ -128,7 +144,7 @@ group:
 
 | Permission | Opens |
 |---|---|
-| `view_account_billing` | Everything to read, and Print |
+| `view_account_billing` | Everything to read, where to send a bank transfer, and Print |
 | `pay_account_billing` | Pay, Use credit, Allow this charge, payment methods and automatic payment |
 | `change_account_plan` | Cancel a plan, when the business allows it |
 
@@ -150,6 +166,10 @@ from `portal-mojo/client` decides how the next payment ends, once.
 click on Add. The rest is in [The mock](billing.md#the-mock). It has no page to
 print: that address is an example.
 
+Disputes, refunds, a transfer that arrived in part, and a sign-up whose first bill was
+cancelled are on the account Acme Corp Engineering, which the operator does not see.
+[The mock](billing.md#the-mock) says how to sign in for it.
+
 `npm run verify:billing-pages` checks the pages in jsdom over the mock. Name a part
 to run it alone, such as `npm run verify:billing-pages -- paying`.
 
@@ -164,4 +184,6 @@ to run it alone, such as `npm run verify:billing-pages -- paying`.
   can take days. They are part of the first period and are not given back.
 - **A path router loses `?group=` on the way back.** `return_url` is the path of the
   page. In a hash router the query stands before the `#` and stays.
-- Changing a plan (#14835) and tax details (#14832) are not here yet.
+- **Customers cannot change their address, tax number or exemptions.** The page tells
+  them to ask the business, so its email must be in its billing settings.
+- Changing a plan (#14835) is not here yet.

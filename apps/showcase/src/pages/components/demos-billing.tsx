@@ -9,7 +9,7 @@ import { toast } from 'portal-mojo/ui';
 import { useDemoStepUp } from './demo-step-up';
 
 const RESULTS: { result: MyPaymentStatus; label: string }[] = [
-    { result: 'cleared', label: 'Paid' }, { result: 'pending', label: 'On its way' }, { result: 'failed', label: 'Failed' },
+    { result: 'cleared', label: 'Paid' }, { result: 'pending', label: 'On its way' }, { result: 'awaiting_transfer', label: 'Bank transfer' }, { result: 'failed', label: 'Failed' },
     { result: 'canceled', label: 'Not paid' }, { result: 'returned', label: 'Taken back' }, { result: 'waiting', label: 'No answer' },
 ];
 /** Who sends the bills of Acme Corp. */
