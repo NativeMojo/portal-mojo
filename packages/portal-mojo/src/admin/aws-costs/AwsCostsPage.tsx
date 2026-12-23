@@ -1,28 +1,57 @@
-import type { ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { fmt, MetricCard } from '../../ui';
 import {
     awsCostsByService, awsCostsMessage, awsDayName, awsMonthIncomplete, awsMonthName, formatAwsCost, useAwsCosts,
     type AwsCostAmount, type AwsCosts,
 } from './data';
+import { Message, NUM } from './parts';
+import { AllStatements, LatestStatements, Statement, useAwsCostsAddress, type AwsCostsAddress, type OpenYears } from './Statements';
 
+/** The costs, every statement by year, or one statement: the address says which. */
 export function AwsCostsPage() {
     const { data: costs, error, refetch } = useAwsCosts();
-    return <div className="admin-dashboard">
+    const address = useAwsCostsAddress(), { month, all } = address;
+    // Here, so that going back to the list finds the same years open.
+    const [years, setYears] = useState<OpenYears>({});
+    const page = useRef<HTMLDivElement>(null);
+    useNewScreen(page, month ?? (all ? 'statements' : 'costs'));
+    const failed = error && <Message alert icon="bi-exclamation-triangle" title="Could not load AWS costs" detail={error.message}>
+        <button className="btn" type="button" onClick={() => void refetch()}>Retry</button>
+    </Message>;
+    return <div className="admin-dashboard" ref={page}>
+        {month !== null ? <Statement month={month} statements={costs?.statements} address={address} />
+            : all ? <AllStatements statements={costs && (costs.statements ?? [])} currency={costs?.currency ?? null} failed={failed} address={address} years={years} onYears={setYears} />
+            : <CostsNow costs={costs} failed={failed} address={address} />}
+    </div>;
+}
+
+/** A new screen starts at its top, with the focus on its heading. The first one leaves both as they are. */
+function useNewScreen(page: RefObject<HTMLDivElement | null>, screen: string) {
+    const shown = useRef(screen);
+    useLayoutEffect(() => {
+        if (shown.current === screen) return;
+        shown.current = screen;
+        // Which of them scrolls depends on where the page is embedded.
+        for (let box: HTMLElement | null = page.current; box; box = box.parentElement) box.scrollTop = 0;
+        page.current?.querySelector('h1')?.focus({ preventScroll: true });
+    }, [page, screen]);
+}
+
+function CostsNow({ costs, failed, address }: { costs: AwsCosts | undefined; failed: ReactNode; address: AwsCostsAddress }) {
+    return <>
         <header className="admin-dashboard-header">
             <div className="eyebrow">Infrastructure · AWS</div>
-            <h1 className="panel-title">AWS costs</h1>
+            <h1 className="panel-title aws-costs-title" tabIndex={-1}>AWS costs</h1>
             <p className="dim">{costs?.available
                 ? <>{costs.account_id && `AWS account ${costs.account_id}, with any accounts it pays for. `}Read {fmt.datetime(costs.read_at)}.</>
                 : 'What AWS charges, read once a day.'}</p>
         </header>
-        {error && <Message alert icon="bi-exclamation-triangle" title="Could not load AWS costs" detail={error.message}>
-            <button className="btn" type="button" onClick={() => void refetch()}>Retry</button>
-        </Message>}
-        {costs ? costs.available ? <Costs costs={costs} /> : <NothingSaved reason={costs.reason ?? 'not_read_yet'} /> : !error && <Loading />}
-    </div>;
+        {failed}
+        {costs ? costs.available ? <Costs costs={costs} address={address} /> : <NothingSaved reason={costs.reason ?? 'not_read_yet'} /> : !failed && <Loading />}
+    </>;
 }
 
-function Costs({ costs }: { costs: AwsCosts }) {
+function Costs({ costs, address }: { costs: AwsCosts; address: AwsCostsAddress }) {
     const { currency, current, previous, projection, reason } = costs;
     return <>
         {reason && <Notice reason={reason} />}
@@ -35,6 +64,7 @@ function Costs({ costs }: { costs: AwsCosts }) {
             <p>AWS can run a day or two behind, so this month and the expected month end may be slightly low.</p>
             <p>{creditsText(costs)}</p>
         </div>
+        {costs.statements && <LatestStatements statements={costs.statements} currency={currency} address={address} />}
         <Services costs={{ current, previous, currency }} />
     </>;
 }
@@ -81,9 +111,6 @@ function creditsText({ current, previous, currency }: AwsCosts): string {
     return `Credits and refunds are left out${amounts.length ? `: ${amounts.join(' and ')}` : ''}.`;
 }
 
-/** Lets a header or an amount wrap, so that both months fit on a phone. */
-const NUM = 'num whitespace-normal!';
-
 function Services({ costs }: { costs: Pick<AwsCosts, 'current' | 'previous' | 'currency'> }) {
     const rows = awsCostsByService(costs);
     if (!rows.length) return null;
@@ -111,12 +138,6 @@ function Notice({ reason }: { reason: string }) {
 function NothingSaved({ reason }: { reason: string }) {
     const icon = reason === 'disabled' ? 'bi-pause-circle' : reason === 'not_read_yet' ? 'bi-hourglass-split' : 'bi-exclamation-triangle';
     return <Message icon={icon} {...awsCostsMessage(reason)} />;
-}
-
-function Message({ icon, title, detail, alert, children }: { icon: string; title: string; detail: string; alert?: boolean; children?: ReactNode }) {
-    return <div className="panel"><div className="empty-state" role={alert ? 'alert' : undefined}>
-        <i className={`bi ${icon}`} aria-hidden="true" /><h3>{title}</h3><p>{detail}</p>{children}
-    </div></div>;
 }
 
 function Loading() {
