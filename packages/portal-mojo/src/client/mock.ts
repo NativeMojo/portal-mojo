@@ -22,6 +22,7 @@ import { describeRenditions, validateRenditionSetting } from './renditions-mock'
 import { getDnsAdminIntegration, type ManagedDnsRecordInput } from '../admin/dns/dns-integration';
 import { markdownToHtml } from './markdown-parse';
 import type { Params, User } from './types';
+import type { MyPaymentStatus } from '../billing/types';
 import { mockRouteEntries, mockRouteNoticeOnce, type MockRouteContext, type MockRouteEntry, type MockRouteRequest } from './route-registry';
 
 // Deterministic dataset — same 57 users on every load so the demo is stable.
@@ -6349,6 +6350,21 @@ export function armMockReauth(method: string, path: string): void {
     armedReauth = { method: method.toUpperCase(), path };
 }
 
+let armedPayment: MyPaymentStatus | null = null;
+
+/**
+ * Mock-only, one-shot: how the next payment that a customer starts will end. Without
+ * it the payment is `cleared`, and one from a saved bank account `pending`.
+ */
+export function armMockPayment(result: MyPaymentStatus): void {
+    armedPayment = result;
+}
+function takeArmedPayment(): MyPaymentStatus | null {
+    const result = armedPayment;
+    armedPayment = null;
+    return result;
+}
+
 interface MockOnceArm {
     method: string; path: string; extraDelayMs: number; stripGrantTokens: boolean;
     mapData?: (data: Record<string, unknown>) => Record<string, unknown>;
@@ -10450,7 +10466,7 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
     }
     if (path.startsWith('/api/billing/')) {
         const { billingMock } = await import('./billing-mock');
-        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, users: db.users, listRows, exportRows });
+        return billingMock(path, opts, { user: userFromBearer(opts.headers), members: db.members, groups: db.groups, users: db.users, listRows, exportRows, takePayment: takeArmedPayment });
     }
     const pushResult = await pushFetch(path, opts);
     if (pushResult !== undefined) return pushResult;

@@ -11,8 +11,9 @@ import { InvoiceModel, PaymentModel } from 'portal-mojo/admin/billing';         
 
 The endpoints, fields and rules are on django-mojo's own page,
 `docs/web_developer/billing/README.md`. This page says how to use them from React.
-A field or record marked with a task number (`// #14831`) in the types is not on
-the server yet. The mock already sends it.
+A field or record marked with a task number (`// #14832`) in the types is not on
+the server yet. The mock already sends it. The server has everything without such a
+mark.
 
 `portal-mojo/billing` never loads Admin code. Importing either entry point
 registers nothing and sends nothing. The Admin section of the staff pages is one that
@@ -56,10 +57,10 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
 | Invoices, money received, history | `InvoiceModel`, `PaymentModel`, `BillingEventModel` |
 | Prices | `DiscountModel`, `PendingItemModel`, `ShippingOptionModel`, `CreditNoteModel` |
 | A second person | `ApprovalModel` |
-| Paying online (#14831) | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
-| Plans (#14834) | `BillingPlanModel`, `SubscriptionModel` |
-| Emails that were sent (#14836) | `BillingNoticeModel` |
-| Accounting (#14838) | `AccountingConnectionModel`, `AccountingLinkModel` |
+| Paying online | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
+| Plans | `BillingPlanModel`, `SubscriptionModel` |
+| Emails that were sent | `BillingNoticeModel` |
+| Accounting | `AccountingConnectionModel`, `AccountingLinkModel` |
 | Later | `TaxExemptionModel` (#14832), `RefundModel`, `DisputeModel`, `PayoutModel` (#14833) |
 
 - A list row and a full record have different fields, so they have different
@@ -68,7 +69,13 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
   worked out for each reply. The server cannot filter or sort on them, so the
   model drops them from list params. Use `state`, `balance_amount__gt` and
   `due_on__lt`. The same goes for the `status` of a subscription, where you use
-  `state`, and of an email, where you use `sent_at__isnull`.
+  `state`, and of an email, where you use `sent_at__isnull`. The `kind` of an email
+  cannot be filtered either.
+- `actor_name`, `requested_by_name` and `decided_by_name` are null when no person
+  and no API key did it. Billing itself does things too, such as
+  `invoice.paid` and `subscription.started`.
+- The price of a plan is never edited: `add_price` adds one. `prices` has the
+  latest day first, and of two for the same day the newer one counts.
 - **`period_end`, and `ends_on` of a subscription, are the first day after.** The
   last day is the one before. `ends_on` of a discount is its last day.
 - What one account can choose from, plans and shipping with prices in its
@@ -175,8 +182,10 @@ const invoice = useMyInvoice(invoiceUuid);
   `CHANGE_ACCOUNT_PLAN` only help to hide a menu item: a person's own account
   needs none of them.
 - Mark an invoice with `mode` `test` clearly. It is not a real bill.
-- Later on the server: `useMyOverview`, `useMySubscriptions`, `useMyCovered`,
-  `useMyMethods`, `useMyPayment` and `useMyBillingAction`.
+- `useMyInvoices({ account, open: true })` leaves only what is still owed. A draft
+  is never sent, and asking for one is `not_found`.
+- `useMyOverview`, `useMySubscriptions`, `useMyMethods` and `useMyAutopay` take the
+  `uuid` of one account.
 
 ```tsx
 const pay = useMyBillingAction('pay');
@@ -188,12 +197,18 @@ Coming back from the provider proves nothing. `useMyPayment(uuid)` asks the serv
 every three seconds until the payment is no longer `waiting`, and then reads the
 invoice and the account on the page again. After someone saved a payment method,
 `useMyMethods(account, { refresh: true })` makes the server ask the provider for it.
-`cancel`, a plan change and `approve_charge` also send the `revision` they were
-made from.
+`pay`, `use_credit`, `approve_charge` and `cancel` also send the `revision` they were
+made from, so nobody pays an amount that changed since it was shown.
 
-`my/autopay` answers a `GET` and a `POST` with `MyAutopay`: the words to agree to,
-and their `version`. Send that `version` back with the yes. `my/print/<uuid>`
-answers with `MyPrintLink`, a page to print that opens for 15 minutes.
+A payment with a saved `method` is charged at once: `redirect_url` is null, and a
+declined card is the error `payment_refused`. A bank account answers `pending`,
+and its money comes days later. `returned` means that the bank took it back.
+
+`useMyAutopay` has the words to agree to, and their `version`. Send that `version`
+back with the yes: `values: { account, enabled: true, version, max_amount }`. Its
+`method` is null when there is none that works, and then a yes is `wrong_state`.
+The action `print` answers with `MyPrintLink`, a page to print that opens for 15
+minutes.
 
 ## The mock
 
@@ -223,14 +238,26 @@ and `billing.member@nativemojo.com` bills one business, Acme Corp.
 | Someone to approve | The waiting $9,000.00 payment. The company's limit is $5,000.00. |
 | A test account, and one in yen | Acme Corp (test), and Acme Corp Japan |
 
+There is no provider behind the mock. `pay` sends the person straight back to
+`return_url`, where the payment waits for the first read and is `cleared` on the
+second. A check or a demo asks for another end before it pays:
+
+```ts
+import { armMockPayment } from 'portal-mojo/client';
+armMockPayment('failed');   // the next new payment: 'cleared', 'pending', 'failed', 'canceled', 'returned' or 'waiting'
+```
+
+`save_method` sends the person back too, and the next
+`useMyMethods(account, { refresh: true })` has one more card.
+
 It is simpler than the server in a few places: an odd cent of a shared discount
 goes to the first line, every shipping option costs its flat amount, only the
 single amount is compared with the approval limit and not the total of 24
-hours, records of later tasks change in one step, and no provider is imitated.
-Nothing happens by itself: while the page is open no plan is billed, no card is
-charged and no document is sent. An automatic charge waits only when it is above
-the customer's own limit, and not because it is unusual. When it differs from the
-server, the server is right.
+hours, voiding the bill of a sign-up ends that sign-up at once, and records of later
+tasks change in one step. Nothing happens by itself: while the page is open no plan
+is billed, no card is charged and no document is sent. An automatic charge waits only
+when it is above the customer's own limit, and not because it is unusual. When it
+differs from the server, the server is right.
 
 An app's own mock routes for `/api/billing/` run first, so they still win.
 
@@ -247,5 +274,10 @@ BILLING_LIVE_GROUP=1 npm run verify:billing -- --live
 
 It refuses any other host. Billing rows cannot be deleted, so use a throwaway
 database. The user needs `view_billing`, `manage_billing`, `record_payments` and
-`configure_billing`, held globally. When a server task lands, add its number to
+`configure_billing`, held globally. The server's settings need
+`BILLING_ALLOW_FAKE_PROVIDER = True` and
+`MOJO_SENSITIVE_BODY_PATHS = ["/api/billing"]`, as in django-mojo's test project. Pay
+links and printing also need `BASE_URL`, and emails `BILLING_EMAIL_ENABLED = True`.
+Without those two the run still passes, and its last line says what it did not
+check. When a server task lands, add its number to
 `LANDED` in `scripts/verify-billing.mjs`, with its steps.

@@ -8,8 +8,10 @@
 //
 // Simpler than the server, on purpose: an odd cent of a shared discount goes to
 // the first line, every shipping option costs its flat amount, the second
-// person is asked by single amount and not by the total of a day, records of
-// tasks that are not built yet change in one step, and no provider is imitated.
+// person is asked by single amount and not by the total of a day, and records of
+// tasks that are not built yet change in one step. A provider's page sends the
+// person straight back, and `armMockPayment` in mock.ts says how the payment ends.
+// Voiding the bill of a sign-up ends that sign-up at once.
 // Nothing happens by itself either: no plan is billed, no card is charged and no
 // document is sent while the page is open, and an automatic charge waits only
 // when it is above the customer's own limit.
@@ -28,6 +30,8 @@ interface Context {
     users: { id: number; display_name: string | null }[];
     listRows(all: Row[], params: Params, searchText: (row: Row) => string, defaultSort?: string): Row;
     exportRows(rows: Row[], params: Params, modelName: string): unknown;
+    /** How the next payment of a customer ends, when a page asked for it with `armMockPayment`. */
+    takePayment(): MyPaymentStatus | null;
 }
 interface Request { method?: string; body?: Row; params?: Params }
 
@@ -40,6 +44,8 @@ const HTTP: Record<string, number> = {
 };
 class Refusal extends Error {
     reply: Row;
+    /** What was done before it stays, as with a card that was declined. */
+    keeps = false;
     constructor(code: string | number, message: string) {
         super(message);
         // A refusal by the framework itself has no `error_code`.
@@ -117,7 +123,7 @@ const EMPTY: Row = {
         address: {}, email: '', timezone: 'UTC', currency: 'USD', invoice_prefix: 'INV-', credit_prefix: 'CN-', terms_days: 30,
         payment_instructions: '', second_approval_amount: null, is_active: true, return_origins: [], tax_ids: [], card_max_amount: null,
         ach_hold_days: 5, auto_issue_days: null, customer_can_cancel: false, upgrade_when: 'paid', change_timing: 'now', logo_url: '', brand_color: '',
-        reminder_days: [3, 7, 14],
+        footer: '', reminder_days: [3, 7, 14],
     },
     account: {
         group: null, user: null, email: '', extra_emails: [], billing_address: {}, shipping_address: {}, mode: 'live', terms_days: null,
@@ -129,6 +135,8 @@ const EMPTY: Row = {
         balance_amount: 0, written_off_amount: 0, credited_amount: 0, pending_amount: 0, discounts: [], shipping: {}, ship_to: {},
         issued_on: null, due_on: null, reference: '', bill_to: {}, issued_by_profile: {}, customer_note: '', internal_notes: '',
         payment_instructions: '', tax_status: 'none', disputed: false, recurring_on: null, autopay_state: '', tax_bps: 0, tax_fails: false,
+        // How it had no balance at the last count, or empty.
+        settled: '',
     },
     line: {
         kind: 'item', description: '', tax_category: '', detail: {}, list_amount: 0, discount_amount: 0, waived_amount: 0, net_amount: 0,
@@ -138,7 +146,7 @@ const EMPTY: Row = {
         reference: '', hold_until: null, state: 'cleared', unused_amount: 0, attempt: null, provider_ref: '', returned_amount: 0,
         fee_amount: null, net_amount: null, payout: null,
     },
-    event: { account: null, invoice: null, payment: null, actor: { credential_kind: 'jwt' }, reason: '', data: {}, request_key: null },
+    event: { account: null, invoice: null, payment: null, reason: '', data: {}, request_key: null },
     discount: {
         percent_bps: null, fixed_amount: null, covers: [], starts_on: null, ends_on: null, next_invoice_only: false, used_on: null, is_active: true,
         subscription: null,
@@ -153,17 +161,16 @@ const EMPTY: Row = {
         account: null, invoice: null, payment: null, state: 'waiting', reason: '', requested_actor: { credential_kind: 'jwt' }, decided_by: null,
         decided_actor: {}, decided_at: null, decision_reason: '', error: '', result_id: null, request_key: null,
     },
-    provider: { is_active: true, account_ref: '', has_keys: false, capabilities: ['hosted_payment', 'save_method', 'refund'] },
+    provider: { is_active: true, account_ref: '', has_keys: false, capabilities: ['charge_saved_method', 'hosted_payment', 'payouts', 'refund', 'save_method', 'transactions'] },
     method: { status: 'active', exp_month: null, exp_year: null },
-    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', checked_at: null, source: '', polls: 0 },
+    attempt: { payment_method: null, status: 'action_required', provider_ref: '', failure_code: '', checked_at: null, source: '', polls: 0, result: 'cleared' },
     tax_exemption: {
         certificate_number: '', certificate_file: null, starts_on: null, expires_on: null, status: 'pending', approved_by: null, approved_at: null,
     },
     plan: { description: '', interval: 'month', calendar_month: false, tax_category: '', is_active: true, accounting_code: '', prices: [] },
     subscription: {
-        // `beneficiary_group` is only read for `my/covered`. No other reply shows it.
         quantity: 1, custom_unit_amount: null, state: 'active', period_start: null, period_end: null, bills_on: null, ends_on: null, reference: '',
-        detail: {}, scheduled_change: null, beneficiary_group: null,
+        detail: {}, scheduled_change: null,
     },
     notice: { invoice: null, sent_at: null },
     accounting: { is_active: true },
@@ -222,7 +229,7 @@ const ATTEMPT = 'id uuid revision created account_id invoice_id invoice_number p
 const PLAN = 'id revision issuer_id slug name interval calendar_month is_active';
 const SUBSCRIPTION = 'id uuid revision created account_id plan_id quantity state status reference account:account plan:plan unit_amount '
     + 'custom_unit_amount currency starts_on period_start period_end bills_on ends_on scheduled_change';
-const CONNECTION = 'id revision issuer_id kind mode starts_on is_active created';
+const CONNECTION = 'id revision kind mode starts_on is_active created';
 const DOCUMENT = 'id created connection_id status remote_ref error tried_at event';
 const MINE = 'uuid number mode currency total_amount balance_amount issued_on due_on revision customer:status disputed needs_approval charge_on';
 const GRAPHS: Record<string, Record<string, string>> = {
@@ -313,12 +320,13 @@ const GRAPHS: Record<string, Record<string, string>> = {
         mine: 'uuid revision customer:plan quantity unit_amount currency status reference starts_on period_start period_end bills_on ends_on pay_invoice '
             + 'customer:scheduled_change',
     },
-    notice: { full: 'id created kind recipient status sent_at invoice_id invoice_number account:account' },
-    accounting: { list: CONNECTION, full: `${CONNECTION} modified issuer:issuer queue` },
+    notice: { full: 'id created kind recipient status sent_at account_id invoice_id invoice_number account:account' },
+    accounting: { list: `${CONNECTION} issuer_id`, full: `${CONNECTION} modified issuer:issuer queue` },
     accounting_link: { list: DOCUMENT, full: `${DOCUMENT} modified` },
 };
 
-const nameOf = (user: number | null) => context.users.find((row) => row.id === user)?.display_name ?? '';
+/** null when billing did it by itself, or nobody has decided yet. */
+const nameOf = (user: number | null) => context.users.find((row) => row.id === user)?.display_name || null;
 const numberOf = (row: Row) => row.invoice == null ? null : get('invoice', row.invoice).number;
 
 /** Values that are worked out. `customer:` is what a customer reads under the same name. */
@@ -344,8 +352,10 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         tax_notes: () => [],
         needs_approval: (row) => row.autopay_state === 'held' && row.balance_amount > 0,
         charge_on: chargeOn,
+        // Not while money is on its way, a person must look, or an automatic charge has no answer yet.
         can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && takesOnline(get('account', row.account))
-            && !where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'),
+            && !where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'
+                || (attempt.source === 'autopay' && ['created', 'unknown'].includes(attempt.status))),
         // One row for each payment, also when part of it came as credit later.
         payments: (row) => {
             const paid = new Map<number, Row>();
@@ -370,16 +380,17 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         needs_action: (row) => row.status === 'needs_action',
     },
     plan: {
-        current_prices: (row) => [...new Set<string>(row.prices.map((old: Row) => old.currency))]
+        prices: (row) => [...row.prices].sort(latest),
+        current_prices: (row) => [...new Set<string>(row.prices.map((old: Row) => old.currency))].sort()
             .map((currency) => ({ currency, unit_amount: priceOf(row, currency) })).filter((found) => found.unit_amount != null),
     },
-    notice: { status: (row) => row.sent_at ? 'sent' : 'unknown', invoice_number: numberOf },
+    notice: { kind: (row) => row.about, status: (row) => row.sent_at ? 'sent' : 'unknown', invoice_number: numberOf },
     accounting: { queue: queueOf },
     accounting_link: { event: (row) => show('event', get('event', row.event), 'document') },
     subscription: {
         status: (row) => row.state === 'active' && db.invoice!.some((bill) => statusOf(bill) === 'overdue'
             && linesOf(bill).some((line) => line.subscription === row.id)) ? 'past_due' : row.state,
-        unit_amount: (row) => unitAmount(row),
+        unit_amount: (row) => unitAmount(row, today(zoneOf(get('account', row.account)))),
         pay_invoice: (row) => signUpBill(row)?.uuid ?? null,
         scheduled_change: (row) => row.scheduled_change && { ...row.scheduled_change, plan: show('plan', get('plan', row.scheduled_change.plan), 'basic') },
         'customer:plan': (row) => show('plan', get('plan', row.plan), 'mine'),
@@ -423,29 +434,36 @@ function recountPayment(payment: Row) {
     bump(payment, { unused_amount: payment.state === 'cleared' ? payment.amount - spent : 0 });
 }
 function recountInvoice(invoice: Row) {
+    const { settled } = invoice;
     let owed = 0;
     if (invoice.state === 'issued') {
         invoice.credited_amount = sum(where('credit_note', 'invoice', invoice.id), 'total_amount');
         owed = invoice.total_amount - invoice.credited_amount - sum(net('invoice', invoice), 'net');
     }
     invoice.written_off_amount = Math.min(invoice.written_off_amount, owed);
-    bump(invoice, { balance_amount: owed - invoice.written_off_amount });
-    if (statusOf(invoice) !== 'paid') return;
-    for (const row of signUpsOn(invoice)) {
-        schedule(row, { state: 'active' });
-        record('subscription.started', { ...ofInvoice(invoice), data: { subscription: row.id } });
-    }
+    const pending_amount = sum(where('attempt', 'invoice', invoice.id).filter((row) => row.status === 'submitted'), 'amount');
+    bump(invoice, { balance_amount: owed - invoice.written_off_amount, pending_amount });
+    if (invoice.state !== 'issued') return;
+    invoice.settled = invoice.balance_amount ? '' : statusOf(invoice);
+    const kind = invoice.settled === 'paid' && settled !== 'paid' ? 'invoice.paid' : settled && !invoice.settled ? 'invoice.reopened' : null;
+    if (!kind) return;
+    record(kind, { ...ofInvoice(invoice), user: null, data: { total_amount: invoice.total_amount, balance_amount: invoice.balance_amount } });
+    if (kind === 'invoice.paid') signUpsOn(invoice).forEach((row) => begin(row, null));
 }
 function recountAccount(account: Row) {
     bump(account, { credit_amount: sum(where('payment', 'account', account.id), 'unused_amount') });
 }
 
 /** One line of history. */
-const record = (kind: string, values: Row) => add('event', { kind, user: me(), sent_at: now(), ...values });
+function record(kind: string, values: Row): Row {
+    const row = add('event', { kind, user: me(), sent_at: now(), ...values });
+    row.actor = { credential_kind: row.user == null ? 'system' : 'jwt' };
+    return row;
+}
 /** A plain create or edit, with field names only. */
 function logEdit(kind: string, row: Row, verb: string, fields: string[] = []) {
     const linked = ['issuer', 'account', 'invoice'].includes(kind);
-    if (!linked && !['shipping_option', 'plan', 'subscription', 'accounting'].includes(kind)) return;
+    if (!linked && !['shipping_option', 'plan', 'subscription', 'provider', 'accounting'].includes(kind)) return;
     const account = accountOf(kind, row);
     record(`${kind}.${verb}`, {
         issuer: kind === 'issuer' ? row.id : row.issuer ?? account?.issuer, account: account?.id ?? null, invoice: kind === 'invoice' ? row.id : null,
@@ -679,7 +697,7 @@ function issue(invoice: Row, v: Row, key: string, revision?: number): Row {
             bill_to: { name: account.name, address: account.billing_address, email: account.email },
             issued_by_profile: {
                 name: issuer.legal_name, address: issuer.address, email: issuer.email, timezone: issuer.timezone,
-                logo_url: issuer.logo_url, brand_color: issuer.brand_color,
+                logo_url: issuer.logo_url, brand_color: issuer.brand_color, footer: issuer.footer,
             },
         });
         recountInvoice(invoice);
@@ -835,24 +853,28 @@ function returnPayment(payment: Row, v: Row, key: string, revision?: number): Ro
         const reason = text(v.reason, 'reason');
         check(payment, revision, 'cleared');
         if (payment.attempt) refuse('wrong_state', 'This payment came through a provider. Refund it instead.');
-        for (const part of net('payment', payment)) {
-            const invoice = get('invoice', part.invoice);
-            move(payment, invoice, -part.net, part.kind);
-            recountInvoice(invoice);
-        }
-        payment.state = 'returned';
-        recountPayment(payment);
-        recountAccount(account);
+        takeBack(payment);
         return { kind: 'payment', row: payment, reason, data: { amount: payment.amount } };
     });
+}
+/** The money is gone: what it paid is owed again. */
+function takeBack(payment: Row) {
+    for (const part of net('payment', payment)) {
+        const invoice = get('invoice', part.invoice);
+        move(payment, invoice, -part.net, part.kind);
+        recountInvoice(invoice);
+    }
+    payment.state = 'returned';
+    recountPayment(payment);
+    recountAccount(get('account', payment.account));
 }
 
 function createDiscount(account: Row, v: Row, key: string): Row {
     return once('discount.created', account, key, v, () => {
         const { starts_on = null, ends_on = null, next_invoice_only = false, subscription = null } = v;
         if (subscription != null) {
-            if (!where('subscription', 'account', account.id).some((row) => row.id === subscription)) refuse('not_found', 'Subscription not found on this account');
-            if (v.percent_bps == null || v.covers?.length) refuse('invalid_field', 'A discount for one plan is a percent, without covers');
+            const own = where('subscription', 'account', account.id).some((row) => row.id === subscription);
+            if (!own || v.percent_bps == null || v.covers?.length) refuse('invalid_field', 'A discount for one of the account\'s subscriptions takes percent_bps, and no covers');
         }
         if (starts_on) day(starts_on, 'starts_on');
         if (ends_on && day(ends_on, 'ends_on') < (starts_on ?? '')) refuse('invalid_field', 'ends_on is before starts_on');
@@ -987,19 +1009,60 @@ function endAttempt(invoice: Row) {
     bump(attempt, { status: 'canceled' });
 }
 function customerPayment(attempt: Row): Row {
-    const status: MyPaymentStatus = attempt.status === 'submitted' ? 'pending' : attempt.status === 'succeeded' ? 'cleared'
+    const back = where('payment', 'attempt', attempt.id).some((row) => row.state === 'returned');
+    const status: MyPaymentStatus = attempt.status === 'submitted' ? 'pending' : attempt.status === 'succeeded' ? back ? 'returned' : 'cleared'
         : attempt.status === 'failed' || attempt.status === 'canceled' ? attempt.status : 'waiting';
     return { uuid: attempt.uuid, status, amount: attempt.amount, currency: attempt.currency };
 }
-
-/** The plan's price on a day: the newest that has started, or null. */
-const priceOf = (plan: Row, currency: string, date = today()): number | null => plan.prices
-    .filter((row: Row) => row.currency === currency && row.starts_on <= date)
-    .sort((a: Row, b: Row) => a.starts_on.localeCompare(b.starts_on) || a.id - b.id).at(-1)?.unit_amount ?? null;
-/** What a subscription costs on a day, today by default. One that has not started costs what it will then. */
-function unitAmount(row: Row, date = today()): number {
-    return row.custom_unit_amount ?? priceOf(get('plan', row.plan), row.currency, date < row.starts_on ? row.starts_on : date) ?? 0;
+/** The provider says how it ended, and the money moves with it. */
+function settle(attempt: Row, result: MyPaymentStatus) {
+    if (result === 'waiting') return;
+    const account = get('account', attempt.account), invoice = get('invoice', attempt.invoice), { amount } = attempt;
+    const say = (kind: string, more: Row = {}, data: Row = {}) => record(kind, { ...ofInvoice(invoice), user: null, data: { attempt: attempt.uuid, amount, ...data }, ...more });
+    if (result === 'canceled') bump(attempt, { status: 'canceled' });
+    else if (result === 'failed') {
+        bump(attempt, { status: 'failed', failure_code: 'declined' });
+        say('payment.failed', {}, { failure_code: 'declined' });
+        mail('payment_failed', account, invoice);
+    } else if (result === 'pending') {
+        bump(attempt, { status: 'submitted' });
+        recountInvoice(invoice);
+        say('payment.pending');
+    } else {
+        bump(attempt, { status: 'succeeded' });
+        const payment = add('payment', {
+            account: account.id, amount, currency: attempt.currency, method_kind: attempt.payment_method ? get('method', attempt.payment_method).kind : 'card',
+            received_on: today(zoneOf(account)), attempt: attempt.id, provider_ref: attempt.provider_ref,
+        });
+        move(payment, invoice, amount, 'payment');
+        recountInvoice(invoice);
+        recountPayment(payment);
+        recountAccount(account);
+        say('payment.cleared', { payment: payment.id });
+        mail('receipt', account, invoice);
+        if (result === 'cleared') return;
+        takeBack(payment);
+        say('payment.returned', { payment: payment.id });
+        mail('payment_failed', account, invoice);
+    }
 }
+/** A saved method. The first one that works becomes the default. */
+function keepMethod(account: Row, values: Row) {
+    const method = add('method', { account: account.id, provider: providerOf(account)!.id, ...values });
+    const is_default = !workingMethod(account);
+    if (is_default) bump(account, { default_payment_method: method.id });
+    noteMethod('saved', method, { is_default }, null);
+}
+const noteMethod = (verb: string, method: Row, data: Row = {}, user = me()) =>
+    record(`method.${verb}`, { issuer: get('account', method.account).issuer, account: method.account, user, data: { method: method.uuid, ...data } });
+
+/** The latest first. Of two prices for one day the newer counts. */
+const latest = (a: Row, b: Row) => b.starts_on.localeCompare(a.starts_on) || b.id - a.id;
+/** The plan's price on a day, by default today where its issuer is, or null. */
+const priceOf = (plan: Row, currency: string, date = today(get('issuer', plan.issuer).timezone)): number | null => plan.prices
+    .filter((row: Row) => row.currency === currency && row.starts_on <= date).sort(latest)[0]?.unit_amount ?? null;
+/** What one costs on a day, at its own price or the plan's. null when the plan has none yet. */
+const unitAmount = (row: Row, date: string): number | null => row.custom_unit_amount ?? priceOf(get('plan', row.plan), row.currency, date);
 const planOf = (value: unknown) => db.plan!.find((row) => row.slug === value || row.id === value) ?? refuse('not_found', 'Plan not found');
 const zoneOf = (account: Row) => get('issuer', account.issuer).timezone as string;
 
@@ -1023,6 +1086,12 @@ function schedule(row: Row, values: Row, from = ''): Row {
     row.bills_on = nothing ? null : next;
     return row;
 }
+/** It runs from now on. The days until a late first payment are not billed. */
+function begin(row: Row, user = me(), from = '') {
+    const account = get('account', row.account), date = today(zoneOf(account));
+    schedule(row, { state: 'active', ...(row.period_end && row.period_end < date ? { period_end: date } : {}) }, from);
+    record('subscription.started', { issuer: account.issuer, account: account.id, user, data: { subscription: row.id, ends_on: row.ends_on } });
+}
 /** One period of a plan as an invoice line. `part` is how many of its days are billed. */
 function planLine(row: Row, period_start: string): Row {
     const plan = get('plan', row.plan), months = plan.interval === 'year' ? 12 : 1;
@@ -1034,7 +1103,7 @@ function planLine(row: Row, period_start: string): Row {
     const part = [daysBetween(period_start, period_end), daysBetween(first, next)];
     return {
         kind: 'subscription', description: `${plan.name}${row.reference && `: ${row.reference}`}${part[0]! < part[1]! ? ` (${part[0]} of ${part[1]} days)` : ''}`,
-        quantity: row.quantity, unit_amount: unitAmount(row, period_start), tax_category: plan.tax_category, detail: row.detail,
+        quantity: row.quantity, unit_amount: unitAmount(row, period_start) ?? 0, tax_category: plan.tax_category, detail: row.detail,
         accounting_code: plan.accounting_code, subscription: row.id, period_start, period_end, part,
     };
 }
@@ -1055,29 +1124,34 @@ function billPlans(account: Row, subscriptions: Row[], date: string, include_pen
 }
 
 function subscribe(account: Row, v: Row, key: string): Row {
-    return once('subscription.created', account, key, v, () => {
+    const created = once('subscription.created', account, key, v, () => {
         const { plan: slug, quantity = 1, starts_on, custom_unit_amount = null, pay_first = false, ...more } = v;
         const plan = db.plan!.find((row) => row.issuer === account.issuer && row.slug === slug && row.is_active) ?? refuse('not_found', 'Plan not found');
-        const date = today(zoneOf(account)), first = pay_first || starts_on == null ? date : day(starts_on, 'starts_on');
+        const date = today(zoneOf(account)), first = starts_on == null ? date : day(starts_on, 'starts_on');
         if (whole(quantity, 'quantity') < 1) refuse('invalid_field', 'quantity: Ensure this value is greater than or equal to 1.');
+        if (pay_first && first !== date) refuse('invalid_field', 'With pay_first it starts today');
         if (custom_unit_amount == null && priceOf(plan, account.currency, first) == null) refuse('invalid_field', 'This plan has no price in this currency on that day');
         const row = add('subscription', {
             ...more, account: account.id, plan: plan.id, currency: account.currency, quantity, custom_unit_amount, starts_on: first,
-            state: pay_first || first > date ? 'pending' : 'active',
+            state: 'pending',
         });
         if (pay_first) issue(billPlans(account, [row], date, false), { due_on: date }, hex());
         else schedule(row, {}, date);
         return { kind: 'subscription', row, data: { subscription: row.id } };
     });
+    const date = today(zoneOf(account));
+    if (created.state === 'pending' && !created.period_start && created.starts_on <= date) begin(created, me(), date);
+    return created;
 }
-/** `ends_on` is the first day without it. By default that is where the last billed period ends. */
+/** `ends_on` is the first day without it. By default that is where the last billed period ends, or an earlier end that is set. */
 function cancelPlan(row: Row, v: Row, key: string, revision?: number): Row {
     const account = get('account', row.account);
     return once('subscription.end_set', account, key, [row.id, v], () => {
         check(row, revision, 'pending', 'active');
         const date = today(zoneOf(account)), unpaid = signUpBill(row);
-        const ends_on = unpaid ? row.starts_on : v.ends_on == null ? row.period_end ?? date : day(v.ends_on, 'ends_on');
-        if (unpaid) voidInvoice(unpaid, { reason: 'The sign-up was stopped' }, hex());
+        const paidUntil = [row.period_end ?? date, date].sort()[1]!;
+        const ends_on = unpaid ? row.starts_on : v.ends_on != null ? day(v.ends_on, 'ends_on') : [row.ends_on ?? paidUntil, paidUntil].sort()[0]!;
+        if (unpaid) voidInvoice(unpaid, { reason: v.reason || 'The sign-up ended unpaid' }, hex());
         else schedule(row, { ends_on, state: ends_on <= date ? 'ended' : row.state });
         const ended = row.state === 'ended';
         return {
@@ -1115,9 +1189,13 @@ function consent(account: Row): { text: string; version: string } {
     const hash = [...words].reduce((sum, letter) => (sum * 31 + letter.charCodeAt(0)) % 2 ** 44, 7);
     return { text: words, version: hash.toString(16).padStart(12, '0') };
 }
-const defaultMethod = (account: Row): Row | null => account.default_payment_method == null ? null : get('method', account.default_payment_method);
+/** The default method, when the provider that takes payments now can charge it. */
+function workingMethod(account: Row): Row | null {
+    const method = account.default_payment_method == null ? null : get('method', account.default_payment_method);
+    return method?.status === 'active' && method.provider === providerOf(account)?.id ? method : null;
+}
 function autopayOf(account: Row): Row {
-    const { max_amount = null, starts_on = null } = account.autopay ?? {}, method = defaultMethod(account);
+    const { max_amount = null, starts_on = null } = account.autopay ?? {}, method = workingMethod(account);
     return { enabled: account.autopay != null, max_amount, starts_on, method: method && show('method', method, 'mine'), ...consent(account) };
 }
 const isCovered = (invoice: Row, { autopay }: Row) => invoice.recurring_on != null && autopay != null && invoice.due_on >= autopay.starts_on;
@@ -1138,20 +1216,41 @@ function setAutopay(account: Row, autopay: Row | null): Row {
     openBills(account).forEach(review);
     return account;
 }
-/** The due date, or three days after a try that failed. null: it is not charged by itself. */
+/** For the customer or for staff. Off already: nothing happens. */
+function stopAutopay(account: Row, v: Row, key: string, revision?: number): Row {
+    const repeat = db.event!.some((row) => row.request_key === key && row.account === account.id);
+    if (!repeat) check(account, revision);
+    return account.autopay || repeat ? once('autopay.turned_off', account, key, v, () => ({ kind: 'account', row: setAutopay(account, null), reason: v.reason })) : account;
+}
+/** Days to wait after each failed try. After any other code, or the last one, it gives up. */
+const WAITS: Record<string, number[]> = { 'card declined': [3, 2, 2], 'card insufficient_funds': [3, 2, 2], 'bank insufficient_funds': [3] };
+/** The due date, or the day of the next try. null: it is not charged by itself. */
 function chargeOn(invoice: Row): string | null {
-    const account = get('account', invoice.account), zone = zoneOf(account), tries = where('attempt', 'invoice', invoice.id);
+    const account = get('account', invoice.account), zone = zoneOf(account), attempts = where('attempt', 'invoice', invoice.id);
     if (invoice.state !== 'issued' || !invoice.balance_amount || !isCovered(invoice, account) || !['', 'approved'].includes(invoice.autopay_state)
-        || defaultMethod(account)?.status !== 'active' || tries.some((row) => OPEN.includes(row.status)) || signUpsOn(invoice).length) return null;
-    const failed = tries.filter((row) => row.source === 'autopay' && row.status === 'failed').at(-1);
-    const date = failed ? addDays(dayOf(failed.created, zone), 3) : invoice.due_on;
+        || !workingMethod(account) || attempts.some((row) => OPEN.includes(row.status)) || signUpsOn(invoice).length
+        || where('allocation', 'invoice', invoice.id).some((part) => get('payment', part.payment).state === 'returned')) return null;
+    const tries = attempts.filter((row) => row.source === 'autopay' && (row.status !== 'canceled' || row.failure_code)), last = tries.at(-1);
+    const wait = last && WAITS[`${get('method', last.payment_method).kind} ${last.failure_code}`]?.[tries.length - 1];
+    if (last && wait == null) return null;
+    const date = last ? addDays(dayOf(last.created, zone), wait!) : invoice.due_on;
     return date < today(zone) ? today(zone) : date;
+}
+/** The next bill for plans, with its discounts and what waits for it. Nothing is kept. */
+function upcoming(account: Row): Row | null {
+    const date = where('subscription', 'account', account.id).map((row) => row.bills_on).filter(Boolean).sort()[0];
+    if (!date) return null;
+    const before = db;
+    db = structuredClone(db);
+    const { total_amount } = billPlans(account, where('subscription', 'account', account.id).filter((row) => row.bills_on === date), date);
+    db = before;
+    return { date, estimated_amount: total_amount };
 }
 
 /** One email to each address of an account. */
 function mail(kind: string, account: Row, invoice: Row | null) {
     for (const recipient of [account.email, ...account.extra_emails].filter(Boolean)) {
-        add('notice', { account: account.id, invoice: invoice?.id ?? null, kind, recipient, sent_at: now() });
+        add('notice', { account: account.id, invoice: invoice?.id ?? null, about: kind, recipient, sent_at: now() });
     }
 }
 
@@ -1160,7 +1259,7 @@ function planChange(row: Row, v: Row): Row {
     const plan = v.plan == null ? get('plan', row.plan) : planOf(v.plan);
     const quantity = v.quantity == null ? row.quantity : whole(v.quantity, 'quantity');
     const next = (priceOf(plan, row.currency) ?? 0) * quantity;
-    const last = unitAmount(row) * row.quantity;
+    const last = (unitAmount(row, today(zoneOf(get('account', row.account)))) ?? 0) * row.quantity;
     const up = next > last && plan.interval === get('plan', row.plan).interval;
     return {
         kind: up ? 'upgrade' : plan.interval === get('plan', row.plan).interval ? 'downgrade' : 'interval',
@@ -1284,11 +1383,7 @@ const STAFF: Record<string, Kind> = {
         actions: {
             hold: step('account.hold', 'reason', (_row, v) => ({ on_hold: true, hold_reason: text(v.reason, 'reason') })),
             release_hold: step('account.release_hold', 'reason', () => ({ on_hold: false, hold_reason: '' })),
-            stop_autopay: manage('reason', (row, v, key, revision) => once('autopay.turned_off', row, key, [row.id, v], () => {
-                const reason = text(v.reason, 'reason');
-                check(row, revision);
-                return { kind: 'account', row: setAutopay(row, null), reason };
-            })),
+            stop_autopay: manage('reason', (row, v, key, revision) => stopAutopay(row, { reason: text(v.reason, 'reason') }, key, revision)),
         },
     },
     invoice: {
@@ -1437,13 +1532,15 @@ const STAFF: Record<string, Kind> = {
     provider: {
         global: true, view: `${VIEW} configure_billing`, save: 'configure_billing', search: 'kind account_ref', edits: 'is_active',
         create: (body) => {
-            const issuer = issuerFor(body.issuer).id, mode = body.mode ?? 'live';
-            if (where('provider', 'issuer', issuer).some((row) => row.mode === mode && row.is_active)) refuse('already_exists', 'This issuer already has an active provider for this mode');
-            return add('provider', { issuer, kind: text(body.kind, 'kind'), mode });
+            const { issuer: slug, kind, mode } = only(body, 'issuer kind mode is_active'), issuer = issuerFor(slug).id;
+            if (!['fake', 'stripe'].includes(kind)) refuse('invalid_field', 'kind is not a known provider');
+            if (!['live', 'test'].includes(mode)) refuse('invalid_field', 'mode is live or test');
+            if (where('provider', 'issuer', issuer).some((row) => row.mode === mode && row.is_active)) refuse('already_exists', 'This issuer already has an active provider');
+            return make('provider', { issuer, kind, mode });
         },
         actions: {
             // The keys themselves are not kept.
-            set_keys: step('provider.set_keys', 'api_key webhook_secret', (row) => ({ has_keys: true, account_ref: row.account_ref || `acct_${hex()}` }), 'configure_billing'),
+            set_keys: step('provider.keys_set', 'api_key webhook_secret', (row) => ({ has_keys: true, account_ref: row.account_ref || `acct_${hex()}` }), 'configure_billing'),
         },
     },
     provider_event: { global: true, view: `${VIEW} configure_billing`, search: 'event_ref kind object_ref' },
@@ -1468,7 +1565,7 @@ const STAFF: Record<string, Kind> = {
     plan: {
         global: true, view: VIEW, save: 'manage_billing', search: 'slug name', edits: PLAN_FIELDS,
         create: (body) => {
-            const issuer = issuerFor(body.issuer), { interval = 'month', calendar_month = false } = body;
+            const issuer = issuerFor(body.issuer), { interval, calendar_month = false } = body;
             if (where('plan', 'slug', text(body.slug, 'slug')).some((row) => row.issuer === issuer.id)) refuse('already_exists', 'That slug is taken');
             text(body.name, 'name');
             if (!['month', 'year'].includes(interval)) refuse('invalid_field', 'interval is not a valid choice');
@@ -1478,7 +1575,7 @@ const STAFF: Record<string, Kind> = {
         actions: {
             add_price: step('plan.price_added', 'currency unit_amount starts_on', (row, v) => ({
                 prices: [...row.prices, {
-                    id: row.prices.length + 1, currency: text(v.currency, 'currency'), unit_amount: whole(v.unit_amount, 'unit_amount'),
+                    id: row.prices.length + 1, created: now(), currency: text(v.currency, 'currency'), unit_amount: whole(v.unit_amount, 'unit_amount'),
                     starts_on: day(v.starts_on, 'starts_on'),
                 }],
             })),
@@ -1495,7 +1592,8 @@ const STAFF: Record<string, Kind> = {
             cancel: manage('reason ends_on', cancelPlan),
             undo_cancel: manage('reason', (row, v, key, revision) => once('subscription.end_cleared', get('account', row.account), key, [row.id, v], () => {
                 check(row, revision, 'pending', 'active');
-                return { kind: 'subscription', row: schedule(row, { ends_on: null }), reason: v.reason, data: { subscription: row.id } };
+                if (!row.ends_on) refuse('wrong_state', 'This subscription has no end');
+                return { kind: 'subscription', row: schedule(row, { ends_on: null }), reason: v.reason, data: { subscription: row.id, ends_on: null } };
             })),
             change: manage('plan quantity preview reason', (row, { preview, ...v }, key, revision) => preview
                 ? { reply: previewOf(planChange(row, v)) }
@@ -1511,10 +1609,11 @@ const STAFF: Record<string, Kind> = {
     accounting: {
         global: true, view: `${VIEW} configure_billing`, save: 'configure_billing', search: 'kind', edits: 'starts_on is_active',
         create: (body) => {
-            const v = only(body, 'issuer kind mode starts_on'), issuer = issuerFor(v.issuer).id, { kind, mode = 'live' } = v;
+            const v = only(body, 'issuer kind mode starts_on'), issuer = issuerFor(v.issuer).id, { kind, mode } = v;
             const starts_on = day(v.starts_on, 'starts_on');
-            if (kind !== 'fake' || mode !== 'test') refuse('not_supported', 'This accounting system is not available. `fake` is, for `test`.');
-            if (where('accounting', 'issuer', issuer).some((row) => row.kind === kind && row.mode === mode)) refuse('already_exists', 'This connection exists already');
+            if (kind !== 'fake') refuse('invalid_field', 'kind is not a known accounting system');
+            if (mode !== 'test') refuse('not_supported', 'The fake accounting system is only for tests');
+            if (where('accounting', 'issuer', issuer).some((row) => row.kind === kind && row.mode === mode)) refuse('already_exists', 'This issuer already has this connection');
             return make('accounting', { issuer, kind, mode, starts_on });
         },
     },
@@ -1523,8 +1622,8 @@ const STAFF: Record<string, Kind> = {
         actions: {
             retry: {
                 perm: 'manage_billing', takes: '', plain: true,
-                run: (row) => row.status === 'failed' ? Object.assign(row, { status: 'unknown', tried_at: null, modified: now() })
-                    : refuse('wrong_state', `This document is ${row.status}`),
+                run: (row) => row.status === 'failed' ? Object.assign(row, { status: 'unknown', tried_at: null, error: '', modified: now() })
+                    : refuse('wrong_state', 'Only a failed document can be tried again'),
             },
         },
     },
@@ -1690,13 +1789,15 @@ function documentRows(event: Row): Row[] {
     } else if (kind === 'payment' || kind === 'goodwill') {
         const parts = where('allocation', 'payment', payment.id).filter((part) => part.kind === 'payment' && part.amount > 0);
         const rest = payment.amount - sum(parts, 'amount');
-        lines = [...parts.map((part) => ({ line_kind: 'payment', amount: -part.amount, invoice_number: get('invoice', part.invoice).number })),
-            ...(rest ? [{ line_kind: 'credit', amount: -rest }] : [])];
-    } else lines = [{ line_kind: kind, amount: payment.amount }];
+        lines = [...parts.map((part) => {
+            const { number } = get('invoice', part.invoice);
+            return { line_kind: 'applied', description: `Applied to ${number}`, amount: -part.amount, invoice_number: number };
+        }), ...(rest ? [{ line_kind: 'credit', description: 'Kept as credit', amount: -rest }] : [])];
+    } else lines = [{ line_kind: 'returned', description: 'Taken back', amount: payment.amount }];
     const undone = corrects && db.event!.find((row) => row.kind === corrects && row.invoice === event.invoice && row.payment === event.payment);
     return lines.map((line, i) => ({
         mode: account.mode, kind, reference: event.uuid, recorded_on, date: note.issued_on ?? (kind === 'invoice' ? invoice.issued_on : sign < 0 && payment.id ? payment.received_on : recorded_on),
-        due_on: kind === 'invoice' ? invoice.due_on : '', number: note.number ?? invoice.number, invoice_number: line.invoice_number ?? (corrects ? invoice.number : ''),
+        due_on: kind === 'invoice' ? invoice.due_on : '', number: note.number ?? (corrects ? '' : invoice.number), invoice_number: line.invoice_number ?? (corrects ? invoice.number : ''),
         corrects: undone ? undone.uuid : '', customer_ref: account.uuid, customer_name: invoice.bill_to?.name ?? account.name, currency: account.currency,
         document_total: i ? '' : plain(totalOf(event)), line_kind: line.line_kind, description: line.description, quantity: line.quantity, unit_amount: line.unit_amount,
         list_amount: line.list_amount, discount_amount: line.discount_amount, waived_amount: line.waived_amount, amount: plain(line.amount), discounts: line.discounts,
@@ -1716,10 +1817,11 @@ function accounting(name: string, params: Params): unknown {
     const issuer = issuerFor(params.issuer), mode = String(params.mode ?? '');
     if (!['live', 'test'].includes(mode)) refuse('invalid_field', 'mode is live or test');
     if (name === 'missing') {
-        const numbered = db.invoice!.filter((row) => row.issuer === issuer.id && row.mode === mode && row.number);
+        const numbered = db.invoice!.filter((row) => row.issuer === issuer.id && row.mode === mode && row.number)
+            .sort((a, b) => a.issued_on.localeCompare(b.issued_on));
         const missing = numbered.flatMap((row) => linesOf(row).filter((line) => line.net_amount > 0 && !line.accounting_code).map((line) => ({
             invoice: row.id, number: row.number, line: line.id, kind: line.kind, description: line.description, net_amount: line.net_amount, currency: row.currency,
-        }))).sort((a, b) => a.line - b.line);
+        })));
         const start = Number(params.start ?? 0), size = Math.min(100, Number(params.size ?? 10));
         return { status: true, count: missing.length, start, size, data: missing.slice(start, start + size) };
     }
@@ -1733,7 +1835,8 @@ function accounting(name: string, params: Params): unknown {
             const row = totals.get(`${kind} ${currency}`) ?? { kind, currency, count: 0, total_amount: 0 };
             totals.set(`${kind} ${currency}`, { ...row, count: row.count + 1, total_amount: row.total_amount + totalOf(event) });
         }
-        return { status: true, data: [...totals.values()] };
+        const order = Object.values(DOCUMENTS).map(({ kind }) => kind);
+        return { status: true, data: [...totals.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.currency.localeCompare(b.currency)) };
     }
     const lines = found.flatMap(documentRows).map((row) => Object.entries(row).map(([column, value]) => cell(column, value)).join(','));
     const content = `\uFEFF${[CSV.replaceAll(' ', ','), ...lines].join('\r\n')}\r\n`;
@@ -1746,10 +1849,11 @@ const CSV = 'mode kind reference recorded_on date due_on number invoice_number c
 /** What an account can choose from, for whoever may bill it. */
 function choices(params: Params): Row {
     const account = accountFor(params as Row, 'manage_billing'), { issuer, currency } = account, date = today(zoneOf(account));
-    const plans = db.plan!.filter((row) => row.issuer === issuer && row.is_active && priceOf(row, currency, date) != null)
+    const byName = (a: Row, b: Row) => a.name.localeCompare(b.name) || a.id - b.id;
+    const plans = db.plan!.filter((row) => row.issuer === issuer && row.is_active && priceOf(row, currency, date) != null).sort(byName)
         .map((row) => ({ slug: row.slug, name: row.name, interval: row.interval, calendar_month: row.calendar_month, unit_amount: priceOf(row, currency, date) }));
     const address = firstAddress(account.shipping_address, account.billing_address);
-    const shipping_options = db.shipping_option!.filter((row) => row.issuer === issuer && row.is_active && row.currency === currency && serves(row, address))
+    const shipping_options = db.shipping_option!.filter((row) => row.issuer === issuer && row.is_active && row.currency === currency && serves(row, address)).sort(byName)
         .map(({ slug, name, rule, amount, unit_amount }) => ({ slug, name, rule, amount, unit_amount }));
     return { plans, shipping_options };
 }
@@ -1759,7 +1863,9 @@ function choices(params: Params): Row {
 const GONE = () => refuse('not_found', 'Not found');
 const owned = (kind: string, uuid: unknown, permission: string) => {
     const accounts = mine(permission).map((row) => row.id);
-    return db[kind]!.find((row) => row.uuid === uuid && accounts.includes(kind === 'account' ? row.id : row.account)) ?? GONE();
+    const row = db[kind]!.find((found) => found.uuid === uuid && accounts.includes(kind === 'account' ? found.id : found.account));
+    // A draft has no number yet, and a removed method is gone.
+    return row && !(kind === 'invoice' && !row.number) && row.status !== 'removed' ? row : GONE();
 };
 const CHANGES = 'change preview_change cancel_change';
 
@@ -1780,38 +1886,30 @@ function customer(path: string, method: string, body: Row, params: Params): unkn
     if (name === 'invoices') return page('invoice', numbered().filter((row) => !params.open || (row.state === 'issued' && row.balance_amount)));
     if (name === 'subscriptions') return page('subscription', of('subscription'));
     if (name === 'autopay') return { status: true, data: autopayOf(owned('account', params.account, view)) };
-    if (name === 'methods') return page('method', of('method').filter((row) => row.status !== 'removed'), { can_save: accounts.some(takesOnline) });
-    if (name === 'invoice') {
-        const invoice = owned('invoice', uuid, view);
-        return { status: true, data: invoice.number ? show('invoice', invoice, 'one') : GONE(), graph: 'customer_detail' };
+    if (name === 'methods') {
+        const account = owned('account', params.account, view), provider = providerOf(account);
+        if (params.refresh && account.saving) {
+            account.saving = false;
+            keepMethod(account, { kind: 'card', brand: 'mastercard', last4: '4444', exp_month: 12, exp_year: 2031 });
+        }
+        const working = where('method', 'account', account.id).filter((row) => row.provider === provider?.id && row.status !== 'removed');
+        return page('method', working, { can_save: takesOnline(account) });
     }
+    if (name === 'invoice') return { status: true, data: show('invoice', owned('invoice', uuid, view), 'one'), graph: 'customer_detail' };
     if (name === 'payment') {
         const attempt = owned('attempt', uuid, view);
-        if (attempt.status === 'action_required' && (attempt.polls += 1) >= 2) {
-            bump(attempt, { status: 'submitted' });
-            bump(get('invoice', attempt.invoice), { pending_amount: attempt.amount });
-        }
+        // The first read shows a payment that waits. The second one hears from the provider.
+        if (attempt.status === 'action_required' && (attempt.polls += 1) >= 2) settle(attempt, attempt.result);
         return { status: true, data: customerPayment(attempt) };
     }
-    if (name === 'covered') {
-        // Plans that another account pays for a group this person belongs to.
-        const covered = db.subscription!.filter((row) => row.beneficiary_group != null && (holds(row.beneficiary_group, [view])
-            || accounts.some((account) => account.group === row.beneficiary_group || account.id === row.account)));
-        const data = covered.map((row) => ({ plan: { name: get('plan', row.plan).name }, status: WORKED.subscription!.status!(row), billed_to: 'Your parent organization' }));
-        return { status: true, count: data.length, start: 0, size: 10, data };
-    }
     if (name === 'overview') {
-        const [account] = accounts;
-        if (!account) return GONE();
+        const account = owned('account', params.account, view);
         const open = numbered().filter((row) => row.account === account.id && row.state === 'issued');
-        const plans = where('subscription', 'account', account.id).filter((row) => row.bills_on);
-        const date = plans.map((row) => row.bills_on as string).sort()[0];
-        const lines = date ? plans.filter((row) => row.bills_on === date).map((row) => planLine(row, row.period_end ?? row.starts_on)) : [];
         return {
             status: true, data: {
                 balance_amount: sum(open, 'balance_amount'), overdue_amount: sum(open.filter((row) => statusOf(row) === 'overdue'), 'balance_amount'),
                 credit_amount: account.credit_amount, currency: account.currency,
-                next_invoice: date ? { date, estimated_amount: lines.reduce((total, line) => total + Math.round(line.unit_amount * line.quantity * line.part[0] / line.part[1]), 0) } : null,
+                next_invoice: upcoming(account),
             },
         };
     }
@@ -1827,24 +1925,38 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
     if (name === 'pay') {
         const invoice = owned('invoice', uuid, PAY);
         const account = get('account', invoice.account);
-        const { v, key } = read('return_url method amount');
+        const { v: { return_url, ...v }, key, revision } = read('return_url method amount');
         const attempt = once('payment.started', account, key, [invoice.id, v], () => {
-            check(invoice, undefined, 'issued');
+            check(invoice, revision, 'issued');
             if (!invoice.balance_amount) refuse('wrong_state', 'This invoice has no balance');
-            const provider = providerOf(account) ?? refuse('not_supported', 'This invoice cannot be paid online');
             const amount = v.amount == null ? invoice.balance_amount : whole(v.amount, 'amount');
             if (!(amount > 0 && amount <= invoice.balance_amount)) refuse('over_limit', 'More than the invoice owes');
-            const method = v.method == null ? null : owned('method', v.method, PAY).id;
+            const provider = providerOf(account) ?? refuse('not_supported', 'This account cannot pay online');
+            text(return_url, 'return_url');
+            const method = v.method == null ? null : where('method', 'account', account.id)
+                .find((row) => row.uuid === v.method && row.provider === provider.id && row.status === 'active')?.id ?? refuse('not_found', 'Payment method not found');
             endAttempt(invoice);
             return {
                 kind: 'attempt', data: { amount }, row: add('attempt', {
                     account: account.id, invoice: invoice.id, provider: provider.id, payment_method: method, amount, currency: account.currency,
-                    provider_ref: `pi_${hex()}`, expires_at: now() + 1800,
+                    provider_ref: `pi_${hex()}`, expires_at: now() + 1800, status: 'created',
                 }),
             };
         });
+        if (attempt.status === 'created') {
+            const saved = attempt.payment_method && get('method', attempt.payment_method);
+            attempt.result = context.takePayment() ?? (saved?.kind === 'bank' ? 'pending' : 'cleared');
+            attempt.status = 'action_required';
+            // A saved method is charged at once, and the others at the provider.
+            if (saved) settle(attempt, attempt.result);
+            if (saved && attempt.result === 'failed') {
+                const declined = new Refusal('payment_refused', 'The payment was declined');
+                declined.keeps = true;
+                throw declined;
+            }
+        }
         // Straight back to the page that asked: there is no provider here.
-        return { payment: customerPayment(attempt), redirect_url: OPEN.includes(attempt.status) ? v.return_url ?? null : null };
+        return { payment: customerPayment(attempt), redirect_url: attempt.status === 'action_required' ? return_url : null };
     }
     if (name === 'use_credit') {
         const invoice = owned('invoice', uuid, PAY);
@@ -1863,36 +1975,41 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
     if (name === 'print') {
         // Both are allowed and neither has an effect.
         only(body, 'idempotency_key expected_revision');
-        const invoice = owned('invoice', uuid, 'view_account_billing');
-        if (!invoice.number) return GONE();
-        check(invoice, undefined, 'issued');
+        check(owned('invoice', uuid, 'view_account_billing'), undefined, 'issued');
         return link(now() + 900);
     }
     if (name === 'save_method') {
-        const { v } = read('account return_url');
-        owned('account', v.account, PAY);
-        return { redirect_url: v.return_url ?? null };
+        // No request ID is needed for a method. It is kept once the person comes back.
+        const account = owned('account', body.account, PAY), v = only(body, 'account return_url idempotency_key expected_revision');
+        if (!providerOf(account)) refuse('not_supported', 'This account cannot pay online');
+        account.saving = true;
+        return { redirect_url: text(v.return_url, 'return_url') };
     }
     if (name === 'default_method' || name === 'remove_method') {
-        const method = owned('method', uuid, PAY);
-        read('');
-        const account = get('account', method.account);
-        if (name === 'default_method') bump(account, { default_payment_method: method.id });
-        else {
+        const method = owned('method', uuid, PAY), account = get('account', method.account);
+        const was_default = account.default_payment_method === method.id;
+        only(body, 'idempotency_key expected_revision');
+        if (name === 'remove_method') {
             bump(method, { status: 'removed' });
-            if (account.default_payment_method === method.id) bump(account, { default_payment_method: null });
+            if (was_default) bump(account, { default_payment_method: null });
+            noteMethod('removed', method, { was_default });
+        } else if (method.status !== 'active') refuse('wrong_state', 'This payment method cannot be used');
+        else if (!was_default) {
+            bump(account, { default_payment_method: method.id });
+            noteMethod('default_changed', method);
         }
         return show('method', method, 'mine');
     }
     if (name === 'autopay') {
         const { v, key } = read('account enabled version max_amount');
         const account = owned('account', v.account, PAY);
-        return autopayOf(once(v.enabled ? 'autopay.turned_on' : 'autopay.turned_off', account, key, v, () => {
-            if (!v.enabled) return { kind: 'account', row: setAutopay(account, null) };
+        if (typeof v.enabled !== 'boolean') refuse('invalid_field', 'enabled must be true or false');
+        if (!v.enabled) return autopayOf(stopAutopay(account, {}, key));
+        return autopayOf(once('autopay.turned_on', account, key, v, () => {
             const max_amount = v.max_amount == null ? null : whole(v.max_amount, 'max_amount');
             if (max_amount != null && max_amount < 1) refuse('invalid_field', 'max_amount: Ensure this value is greater than or equal to 1.');
-            if (v.version !== consent(account).version) refuse('record_changed', 'The wording changed. Read it again.');
-            if (defaultMethod(account)?.status !== 'active') refuse('wrong_state', 'Add a payment method first');
+            if (v.version !== consent(account).version) refuse('record_changed', 'This text changed. Read it and agree again.');
+            if (!workingMethod(account)) refuse('wrong_state', 'Save a payment method first');
             // A new limit keeps the day it started.
             const starts_on = account.autopay?.starts_on ?? today(zoneOf(account));
             return { kind: 'account', row: setAutopay(account, { max_amount, starts_on }), data: { max_amount } };
@@ -1900,8 +2017,8 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
     }
     if (name === 'cancel') {
         const row = owned('subscription', uuid, 'change_account_plan');
+        if (!get('issuer', get('account', row.account).issuer).customer_can_cancel) refuse('not_supported', 'Ask the business to end this subscription');
         const { v, key, revision } = read('reason');
-        if (!get('issuer', get('account', row.account).issuer).customer_can_cancel) refuse('not_supported', 'Ask the business to end this plan');
         return show('subscription', cancelPlan(row, v, key, revision), 'mine');
     }
     if (CHANGES.split(' ').includes(name)) {
@@ -1934,6 +2051,7 @@ function seed() {
         address: { line1: '10 Harbor Way', city: 'Portland', region: 'ME', postal_code: '04101', country: 'US' },
         payment_instructions: 'Pay by bank transfer. Put the invoice number in the reference.', return_origins: ['https://portal.example.com'],
         auto_issue_days: 3, customer_can_cancel: true, brand_color: '#0b5cad',
+        footer: 'Northwind Services LLC, registered in Maine\nThank you for your business',
     });
     const sakura = add('issuer', { slug: 'sakura', legal_name: 'Sakura Trading KK', email: 'billing@sakura.example', timezone: 'Asia/Tokyo', currency: 'JPY', invoice_prefix: 'SK-' });
 
@@ -2003,7 +2121,7 @@ function seed() {
     });
     tried(waiting, 'failed', { failure_code: 'declined', payment_method: null, source: 'guest' });
     tried(waiting, 'submitted');
-    waiting.pending_amount = waiting.balance_amount; // processing
+    recountInvoice(waiting); // processing
     // The provider says something else than the attempt does: a person has to look.
     const unclear = bill(main, -9, 52_000, 'Projector', { lines: [{ description: 'Projector', quantity: 1, unit_amount: 52_000 }] });
     const heard = (attempt: Row, status: string, error = '') => add('provider_event', {
@@ -2025,13 +2143,13 @@ function seed() {
 
     // Plans. Bills are three days old when they issue themselves, so a newer one is still a draft.
     const plan = (slug: string, name: string, unit_amount: number, more: Row = {}) => at(-200, () => add('plan', {
-        issuer: north.id, slug, name, accounting_code: '4200-PLANS', prices: [{ id: 1, currency: 'USD', unit_amount, starts_on: '2020-01-01' }], ...more,
+        issuer: north.id, slug, name, accounting_code: '4200-PLANS', prices: [{ id: 1, created: now(), currency: 'USD', unit_amount, starts_on: '2020-01-01' }], ...more,
     }));
     const basic = plan('basic', 'Basic', 9_900, { description: 'One kiosk, support by email' });
     plan('pro', 'Pro', 14_900, { description: 'One kiosk, support by phone' });
     plan('kiosk', 'Kiosk', 7_900, { description: 'Billed on the 1st', calendar_month: true });
     plan('pro-year', 'Pro, yearly', 149_000, { interval: 'year', accounting_code: '' });
-    basic.prices.push({ id: 2, currency: 'USD', unit_amount: 10_900, starts_on: addDays(today(), 60) });
+    basic.prices.push({ id: 2, created: now(), currency: 'USD', unit_amount: 10_900, starts_on: addDays(today(), 60) });
     const date = today(north.timezone);
     const start = (account: Row, days: number, slug: string, reference: string, more: Row = {}) => at(days, () => subscribe(account, { plan: slug, reference, ...more }, hex()));
     /** Every bill of a plan until today, as the server makes them by itself. */
@@ -2048,7 +2166,6 @@ function seed() {
     };
     at(-54, () => setAutopay(main, { max_amount: 20_000, starts_on: today(north.timezone) }));
     const kiosk = start(main, -53, 'basic', 'Kiosk K-1042');
-    kiosk.beneficiary_group = team.id;
     at(-53, () => createDiscount(main, { name: 'First month', percent_bps: 2000, reason: 'Agreed at sign-up', subscription: kiosk.id, ends_on: addDays(date, -40) }, hex()));
     // Its first charge failed for good. The second bill is charged when it is due.
     const failed = run(kiosk)[0]!;
@@ -2118,7 +2235,7 @@ export function billingMock(path: string, options: Request, from: Context): unkn
         return structuredClone(staff(name, rest == null ? null : Number(rest), method, body, params));
     } catch (error) {
         if (error instanceof Waiting) return structuredClone({ status: true, data: { approval: show('approval', error.approval, 'basic') } });
-        db = before;
+        if (!(error instanceof Refusal && error.keeps)) db = before;
         if (error instanceof Refusal) return error.reply;
         throw error;
     }

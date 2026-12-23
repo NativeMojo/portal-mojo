@@ -10,7 +10,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { mojoCall, useAuthSnapshot, type Envelope, type Params } from '../client/runtime';
 import { invalidateBilling, useBillingWrite } from './request';
 import type {
-    MyAccount, MyCoveredPlan, MyInvoice, MyInvoiceRow, MyOverview, MyPayment, MyPaymentMethod, MyPaymentMethods,
+    MyAccount, MyAutopay, MyInvoice, MyInvoiceRow, MyOverview, MyPayment, MyPaymentMethod, MyPaymentMethods,
     MySubscription,
 } from './types';
 
@@ -56,9 +56,9 @@ export function useMyAccounts() {
     return useMy('accounts', { size: 100 }, page<MyAccount>);
 }
 
-/** Issued and void invoices, newest first. `account` is a `uuid`. */
-export function useMyInvoices(params: { account?: string; start?: number; size?: number } = {}) {
-    return useMy('invoices', params, page<MyInvoiceRow>, { paged: true });
+/** Issued and void invoices, newest first. `account` is a `uuid`. `open` leaves only what is still owed. */
+export function useMyInvoices({ open, ...params }: { account?: string; open?: boolean; start?: number; size?: number } = {}) {
+    return useMy('invoices', { ...params, ...(open ? { open: 1 } : {}) }, page<MyInvoiceRow>, { paged: true });
 }
 
 /** One invoice or receipt. An unknown one and another customer's are the same `not_found`. */
@@ -66,23 +66,26 @@ export function useMyInvoice(uuid: string | null) {
     return useMy(`invoice/${uuid}`, {}, one<MyInvoice>, { enabled: uuid != null });
 }
 
-/** #14834 */
+/** What one account owes, its credit, and its next bill for plans. */
 export function useMyOverview(account: string | null) {
     return useMy('overview', { account }, one<MyOverview>, { enabled: account != null });
 }
 
-/** #14834 */
+/** The plans of one account, newest first. */
 export function useMySubscriptions(account: string | null) {
     return useMy('subscriptions', { account }, page<MySubscription>, { enabled: account != null });
 }
 
-/** #14834. Plans that a parent organization pays for. */
-export function useMyCovered() {
-    return useMy('covered', {}, page<MyCoveredPlan>);
+/**
+ * Whether automatic payment is on, and the words to agree to. Send their `version` back
+ * with `useMyBillingAction('autopay')`.
+ */
+export function useMyAutopay(account: string | null) {
+    return useMy('autopay', { account }, one<MyAutopay>, { enabled: account != null });
 }
 
 /**
- * #14831. `can_save` is false when no provider can keep a method. `refresh` makes
+ * `can_save` is false when no provider can keep a method. `refresh` makes
  * the server read the provider again: use it when a person comes back from saving one.
  */
 export function useMyMethods(account: string | null, { refresh = false }: { refresh?: boolean } = {}) {
@@ -93,7 +96,7 @@ export function useMyMethods(account: string | null, { refresh = false }: { refr
 }
 
 /**
- * #14831. Coming back from the provider proves nothing: this asks the server
+ * Coming back from the provider proves nothing: this asks the server
  * until the payment is no longer `waiting`. The server reads the provider at
  * most every 3 seconds. Once the payment moves, the invoice and the account on
  * the same page are read again.

@@ -23,9 +23,9 @@ const SYS_MANAGE = ['sys.manage_billing'];
 const SYS_CONFIGURE = ['sys.configure_billing'];
 
 // Worked out for each reply, so the server cannot filter or sort on them.
-const SHOWN = new Set(['status', 'paid_amount']);
-const dropShown = (params: Params): Params => Object.fromEntries(Object.entries(params).filter(([key, value]) =>
-    !SHOWN.has(key.split('__')[0]!) && !(key === 'sort' && SHOWN.has(String(value).replace('-', '')))));
+const without = (...shown: string[]) => (params: Params): Params => Object.fromEntries(Object.entries(params).filter(([key, value]) =>
+    !shown.includes(key.split('__')[0]!) && !(key === 'sort' && shown.includes(String(value).replace('-', '')))));
+const dropShown = without('status', 'paid_amount');
 
 interface BillingConfig {
     view: string[];
@@ -57,7 +57,7 @@ export const IssuerModel = billingModel<IssuerRow, Issuer>('issuer', {
 export const BillingAccountModel = billingModel<BillingAccountRow, BillingAccount>('account', {
     view: VIEW_MONEY, manage: MANAGE,
     actions: {
-        ...rows(MANAGE, 'stop_autopay'), // #14834
+        ...rows(MANAGE, 'stop_autopay'),
         ...rows(MANAGE, 'hold', 'release_hold'), // #14837
     },
 });
@@ -66,13 +66,14 @@ export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
     view: VIEW_MONEY, manage: MANAGE,
     actions: {
         ...rows(MANAGE, 'issue', 'void', 'write_off', 'use_credit'),
-        ...rows(MANAGE, 'add_line', 'remove_line', 'add_discount', 'remove_discount', 'set_shipping'), // #14830
+        ...rows(MANAGE, 'add_line', 'remove_line', 'add_discount', 'remove_discount', 'set_shipping'),
         // Answers with the invoice. The note itself is in `credit_notes`.
-        ...rows(MANAGE, 'credit'), // #14830
+        ...rows(MANAGE, 'credit'),
         // A void bill of a plan: answers with the new draft, not with this invoice.
-        ...rows(MANAGE, 'rebill'), // #14834
-        ...rows(MANAGE, 'send', 'revoke_links'), // #14836
-        create_link: { permissions: MANAGE, response: 'payload' }, // #14836
+        ...rows(MANAGE, 'rebill'),
+        ...rows(MANAGE, 'send', 'revoke_links'),
+        // `url` and `expires_at`. The address cannot be shown again.
+        create_link: { permissions: MANAGE, response: 'payload' },
     },
     normalizeListParams: dropShown,
 });
@@ -87,7 +88,6 @@ export const PaymentModel = billingModel<PaymentRow, Payment>('payment', {
 
 export const BillingEventModel = billingModel<BillingEventRow, BillingEvent>('event', { view: VIEW });
 
-// #14830
 export const DiscountModel = billingModel<DiscountRow, Discount>('discount', {
     view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'end'),
 });
@@ -104,7 +104,6 @@ export const ApprovalModel = billingModel<ApprovalRow, Approval>('approval', {
     normalizeListParams: dropShown,
 });
 
-// #14831
 export const PaymentAttemptModel = billingModel<PaymentAttemptRow, PaymentAttempt>('attempt', { view: VIEW_MONEY });
 export const BillingProviderModel = billingModel<BillingProviderRow, BillingProvider>('provider', {
     view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE, actions: rows(SYS_CONFIGURE, 'set_keys'),
@@ -123,7 +122,6 @@ export const RefundModel = billingModel<Refund>('refund', { view: VIEW });
 export const DisputeModel = billingModel<Dispute>('dispute', { view: VIEW });
 export const PayoutModel = billingModel<Payout>('payout', { view: SYS_VIEW });
 
-// #14834
 export const BillingPlanModel = billingModel<BillingPlanRow, BillingPlan>('plan', {
     view: SYS_VIEW, manage: SYS_MANAGE, actions: rows(SYS_MANAGE, 'add_price'),
 });
@@ -139,11 +137,9 @@ export const SubscriptionModel = billingModel<SubscriptionRow, Subscription>('su
     normalizeListParams: dropShown,
 });
 
-// #14836
-/** Filter lists on `sent_at__isnull`, not `status`. */
-export const BillingNoticeModel = billingModel<BillingNotice>('notice', { view: VIEW, normalizeListParams: dropShown });
+/** Filter lists on `sent_at__isnull`, not `status`. `kind` cannot be filtered either. */
+export const BillingNoticeModel = billingModel<BillingNotice>('notice', { view: VIEW, normalizeListParams: without('status', 'kind') });
 
-// #14838
 export const AccountingConnectionModel = billingModel<AccountingConnectionRow, AccountingConnection>('accounting', {
     view: [...SYS_VIEW, ...SYS_CONFIGURE], manage: SYS_CONFIGURE,
 });
@@ -154,7 +150,7 @@ export const AccountingLinkModel = billingModel<AccountingLinkRow, AccountingLin
 
 /**
  * What an invoice would cost. Takes the same body as a new invoice, saves
- * nothing and needs no request ID. #14830
+ * nothing and needs no request ID.
  */
 export async function previewInvoice(body: Record<string, unknown>): Promise<InvoicePreview> {
     const { data } = await mojoCall('/api/billing/preview', { method: 'POST', body, unscoped: true });

@@ -7,8 +7,8 @@ import { useBillingScope } from './scope';
 export const invoiceName = (row: { invoice_id: number | null; invoice_number?: string | null }): string =>
     row.invoice_id == null ? '—' : row.invoice_number === null ? 'Draft' : row.invoice_number ?? `Invoice ${row.invoice_id}`;
 
-/** Who did something. The name comes with #14834. */
-export const personName = (name: string | undefined, id: number | null): string => name || (id == null ? 'An API key' : `Person ${id}`);
+/** Who did something. Someone who was erased has no name. */
+export const personName = (name: string | null, id: number | null): string => name || (id == null ? 'An API key' : `Person ${id}`);
 
 /** Reads the numbers of some bills at once. Someone who may not open bills gets their ids. */
 export function useInvoiceNumbers(ids: number[]): (id: number) => string {
