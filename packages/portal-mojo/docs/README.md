@@ -17,7 +17,7 @@ everything: run the showcase (`npm run dev:showcase`) → **Develop → Componen
 | [admin-presentation.md](admin-presentation.md) | KISS presentation rules, shared styles and required rendered visual QA |
 | [admin-dashboard.md](admin-dashboard.md) | Package-owned global Admin landing, authoritative signals, independent gates, caller-isolated caches, and root fallback |
 | [admin-cloudwatch.md](admin-cloudwatch.md) | Global EC2/RDS/Redis CloudWatch charts, exact resource/fetch wires, constrained controls, refresh ownership, and modal details |
-| [admin-aws-costs.md](admin-aws-costs.md) | What an AWS account costs: this month, the expected month end, last month and each service, and what the page says when a number is missing |
+| [admin-aws-costs.md](admin-aws-costs.md) | What an AWS account costs: this month, the expected month end, last month and each service, a printable statement for every finished month, and what the page says when a number is missing |
 | [admin-monitoring.md](admin-monitoring.md) | Monitoring Admin registration, logs, and exact Redis-backed metrics-permission mutations |
 | [admin-metrics-explorer.md](admin-metrics-explorer.md) | Read-only recorded-metrics discovery, full-slug adapters, KPI/fan-out/scalar contracts, and cache identity |
 | [admin-settings.md](admin-settings.md) | Runtime settings admin — direction-aware atomic writes, write-only secrets, and global/group scope |
