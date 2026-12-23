@@ -34,6 +34,7 @@
 @import "./components/admin-operations.css" layer(portal-mojo);
 @import "./components/admin-geolocation.css" layer(portal-mojo);
 @import "./components/admin-cloudwatch.css" layer(portal-mojo);
+@import "./components/admin-aws-costs.css" layer(portal-mojo);
 @import "./components/admin-monitoring.css" layer(portal-mojo);
 @import "./components/admin-bouncer.css" layer(portal-mojo);
 @import "./components/admin-incidents.css" layer(portal-mojo);

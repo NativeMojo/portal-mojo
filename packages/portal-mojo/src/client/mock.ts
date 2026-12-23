@@ -3,7 +3,7 @@ import type { AssistantSetupState, SetupCheck } from '../admin/assistant/setup';
 import { fleetMock, configureMockHubRecipient, consumeMockConnectionFault, getMockConnectionScenario, registerMockConsumerKey, setMockConnectionScenario, connectionFail } from './fleet-mock';
 export { setMockConnectionScenario };
 export type { MockConnectionScenario } from './fleet-mock';
-import { awsCostsMock } from './aws-costs-mock';
+import { awsCostsMock, awsStatementMock } from './aws-costs-mock';
 import { describeRenditions, validateRenditionSetting } from './renditions-mock';
 // In-memory django-mojo mock. Speaks the EXACT wire contract the real client
 // uses — envelope {status, data|rows..., message}, start/size paging, sort
@@ -5972,12 +5972,13 @@ function cloudWatchFetch(path: string, opts: MockFetchOpts): unknown | undefined
 }
 
 function awsCostsFetch(path: string, opts: MockFetchOpts): unknown | undefined {
-    if (path !== '/api/aws/costs') return undefined;
+    const month = path.startsWith('/api/aws/costs/statements/') ? path.slice('/api/aws/costs/statements/'.length) : null;
+    if (path !== '/api/aws/costs' && month === null) return undefined;
     const caller = userFromBearer(opts.headers);
     if (!caller) return permissionDenied(401);
     if (!hasGlobalPermission(caller, ['manage_aws'])) return permissionDenied();
     if ((opts.method ?? 'GET') !== 'GET') return { status: false, error: 'Method not allowed', error_code: 405 };
-    return awsCostsMock();
+    return month === null ? awsCostsMock() : awsStatementMock(month);
 }
 
 function fetchMetricPoint(params: Params, caller?: MockUser) {
@@ -10266,6 +10267,7 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         || path.startsWith('/api/metrics/')
         || path.startsWith('/api/aws/cloudwatch/')
         || path === '/api/aws/costs'
+        || path.startsWith('/api/aws/costs/statements/')
         || path.startsWith('/api/assistant/memory/')
         ? { ...(opts.params ?? {}) }
         // Owner-scoped credential/device lists: only the owner filter (a

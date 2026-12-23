@@ -485,7 +485,7 @@ const GROUPS: DemoGroup[] = [
             },
             {
                 key: 'admin-aws-costs', title: 'AWS costs', icon: 'bi-currency-dollar',
-                blurb: 'What an AWS account costs: this month so far, the expected month end, last month and each service, with plain words for a number that is missing or not final.',
+                blurb: 'What an AWS account costs: this month so far, the expected month end, last month and each service, and a printable statement for every finished month, with plain words for a number that is missing or not final.',
                 render: () => <AdminAwsCostsDemo />,
             },
             {
