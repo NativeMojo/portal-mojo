@@ -9,14 +9,15 @@
 // Simpler than the server, on purpose: an odd cent of a shared discount goes to
 // the first line, every shipping option costs its flat amount, the second
 // person is asked by single amount and not by the total of a day, and a change of
-// a plan is one step. A provider's page sends the person straight back, and
-// `armMockPayment` in mock.ts says how the payment ends. The tax service knows
+// a plan is one step. A provider's page sends the person straight back, its form
+// for your own page has a secret that no provider knows, and `armMockPayment` in
+// mock.ts says how the payment ends. The tax service knows
 // three places (`PLACES`), needs no keys and has recorded every sale at once.
 // Nothing happens by itself either: no plan is billed, no card is charged, no
 // document is sent and no transfer arrives while the page is open, and an
 // automatic charge waits only when it is above the customer's own limit.
 import { currencyDecimals } from '../billing/money';
-import type { MyPaymentStatus } from '../billing/types';
+import type { MyInvoice, MyPaymentStatus } from '../billing/types';
 import type { Params } from './types';
 
 /** One store holds every record, so a row is untyped here. The types of the replies are in ../billing. */
@@ -275,7 +276,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
             + 'supplied_on taxes',
         mine: MINE,
         one: `${MINE} subtotal_amount discount_amount shipping_amount credited_amount paid_amount po_number reference bill_to ship_to `
-            + 'customer_note payment_instructions customer:account issuer shipping_name can_pay_online taxes tax_notes customer:lines payments '
+            + 'customer_note payment_instructions customer:account issuer shipping_name can_pay_online pay_with taxes tax_notes customer:lines payments '
             + 'customer:credit_notes refunds transfer is_disputed',
     },
     line: {
@@ -385,11 +386,8 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
         refunds: (row) => db.refund!.filter((back) => billOf(back) === row.id).map(({ amount, currency, status, created }) => ({ amount, currency, status, created })),
         needs_approval: (row) => row.autopay_state === 'held' && row.balance_amount > 0,
         charge_on: chargeOn,
-        // Not while money is on its way, a person must look, or an automatic charge has no answer yet.
-        can_pay_online: (row) => row.balance_amount > 0 && !row.pending_amount && takesOnline(get('account', row.account))
-            && takes(get('issuer', row.issuer), null, row.balance_amount)
-            && !where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'
-                || (attempt.source === 'autopay' && ['created', 'unknown'].includes(attempt.status))),
+        can_pay_online: (row) => payWith(row).length > 0,
+        pay_with: payWith,
         // One row for each payment, also when part of it came as credit later.
         payments: (row) => {
             const paid = new Map<number, Row>();
@@ -1259,11 +1257,20 @@ function endAttempt(invoice: Row) {
 /** The bank transfer that a try waits for. */
 const transferOf = (attempt?: Row): Row | null => attempt?.status === 'action_required' ? attempt.transfer : null;
 const arrived = (attempt: Row): number => attempt.amount - attempt.transfer.missing_amount;
-/** Whether the business takes this much with a saved card or bank account, or without one in any way. */
-function takes(issuer: Row, kind: string | null, amount: number): boolean {
+/** What can pay this much online, within the limits of the business. Only dollars come from a bank. */
+function waysToPay(issuer: Row, currency: string, amount: number): MyInvoice['pay_with'] {
     const card = issuer.card_max_amount ?? Infinity, debit = issuer.bank_debit_max_amount ?? Infinity, transfer = issuer.bank_transfer_min_amount ?? Infinity;
-    return kind === 'bank' ? amount <= debit : kind ? amount <= card : amount <= card || amount <= debit || amount >= transfer;
+    const ways = { card: amount <= card, bank_debit: currency === 'USD' && amount <= debit, bank_transfer: currency === 'USD' && amount >= transfer };
+    return (Object.keys(ways) as MyInvoice['pay_with']).filter((way) => ways[way]);
 }
+/** Nothing while money is on its way, a person must look, or an automatic charge has no answer yet. */
+function payWith(row: Row): MyInvoice['pay_with'] {
+    const busy = row.pending_amount || where('attempt', 'invoice', row.id).some((attempt) => attempt.status === 'held'
+        || (attempt.source === 'autopay' && ['created', 'unknown'].includes(attempt.status)));
+    return row.balance_amount > 0 && !busy && takesOnline(get('account', row.account)) ? waysToPay(get('issuer', row.issuer), row.currency, row.balance_amount) : [];
+}
+/** A saved method pays in one of those ways. */
+const wayOf = (method: Row) => method.kind === 'bank' ? 'bank_debit' : 'card';
 function customerPayment(attempt: Row): Row {
     const back = where('payment', 'attempt', attempt.id).some((row) => row.state === 'returned');
     const status: MyPaymentStatus = attempt.status === 'submitted' ? 'pending' : attempt.status === 'succeeded' ? back ? 'returned' : 'cleared'
@@ -1513,7 +1520,7 @@ const WAITS: Record<string, number[]> = { 'card declined': [3, 2, 2], 'card insu
 function chargeOn(invoice: Row): string | null {
     const account = get('account', invoice.account), zone = zoneOf(account), attempts = where('attempt', 'invoice', invoice.id);
     if (invoice.state !== 'issued' || !invoice.balance_amount || !isCovered(invoice, account) || !['', 'approved'].includes(invoice.autopay_state)
-        || !workingMethod(account) || !takes(get('issuer', invoice.issuer), workingMethod(account)!.kind, invoice.balance_amount) || invoice.is_disputed
+        || !workingMethod(account) || !waysToPay(get('issuer', invoice.issuer), invoice.currency, invoice.balance_amount).includes(wayOf(workingMethod(account)!)) || invoice.is_disputed
         || attempts.some((row) => OPEN.includes(row.status)) || signUpsOn(invoice).length
         || where('allocation', 'invoice', invoice.id).some((part) => get('payment', part.payment).state === 'returned')) return null;
     const tries = attempts.filter((row) => row.source === 'autopay' && (row.status !== 'canceled' || row.failure_code)), last = tries.at(-1);
@@ -2250,17 +2257,21 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
     if (name === 'pay') {
         const invoice = owned('invoice', uuid, PAY);
         const account = get('account', invoice.account);
-        const { v: { return_url, ...v }, key, revision } = read('return_url method amount');
+        const { v: { return_url, ...v }, key, revision } = read('return_url method amount embedded transfer');
         const attempt = once('payment.started', account, key, [invoice.id, v], () => {
             check(invoice, revision, 'issued');
             if (!invoice.balance_amount) refuse('wrong_state', 'This invoice has no balance');
             const amount = v.amount == null ? invoice.balance_amount : whole(v.amount, 'amount');
             if (!(amount > 0 && amount <= invoice.balance_amount)) refuse('over_limit', 'More than the invoice owes');
             const provider = providerOf(account) ?? refuse('not_supported', 'This account cannot pay online');
-            text(return_url, 'return_url');
+            if (v.embedded && v.method == null && !provider.public_key) refuse('not_supported', 'Set the public key first');
+            if (!v.transfer) text(return_url, 'return_url');
             const saved = v.method == null ? null : where('method', 'account', account.id)
                 .find((row) => row.uuid === v.method && row.provider === provider.id && row.status === 'active') ?? refuse('not_found', 'Payment method not found');
-            if (!takes(get('issuer', account.issuer), saved && saved.kind, amount)) refuse('over_limit', 'This amount cannot be paid online in this way');
+            const ways = waysToPay(get('issuer', account.issuer), account.currency, amount);
+            if (!(v.transfer ? ways.includes('bank_transfer') : saved ? ways.includes(wayOf(saved)) : ways.some((way) => way !== 'bank_transfer'))) {
+                refuse('over_limit', 'This amount cannot be paid online in this way');
+            }
             endAttempt(invoice);
             return {
                 kind: 'attempt', data: { amount }, row: add('attempt', {
@@ -2271,14 +2282,26 @@ function customerAction(name: string, uuid: string | undefined, body: Row): Row 
         });
         if (attempt.status === 'created') {
             const saved = attempt.payment_method && get('method', attempt.payment_method);
-            attempt.result = context.takePayment() ?? (saved?.kind === 'bank' ? 'pending' : 'cleared');
+            attempt.result = context.takePayment() ?? (v.transfer ? 'awaiting_transfer' : saved?.kind === 'bank' ? 'pending' : 'cleared');
             attempt.status = 'action_required';
+            if (v.transfer) {
+                settle(attempt, 'awaiting_transfer');
+                // It takes what arrived before.
+                const there = Math.min(account.unplaced_amount, attempt.amount);
+                if (there) bump(account, { unplaced_amount: account.unplaced_amount - there });
+                attempt.transfer.missing_amount -= there;
+                if (!attempt.transfer.missing_amount) attempt.result = 'cleared';
+            }
             // A saved method is charged at once, and the others at the provider.
-            if (saved) settle(attempt, attempt.result);
+            if (saved || v.transfer) settle(attempt, attempt.result);
             if (saved && attempt.result === 'failed') refuse('payment_refused', 'The payment was declined', true);
         }
-        // Straight back to the page that asked: there is no provider here, and so no form of one.
-        return { payment: customerPayment(attempt), redirect_url: attempt.status === 'action_required' ? return_url : null, form: null };
+        const open = attempt.status === 'action_required' && !attempt.transfer, { kind, public_key } = get('provider', attempt.provider);
+        // The page of the provider is the page that asked, so the person comes straight back.
+        return {
+            payment: customerPayment(attempt), redirect_url: open && !v.embedded ? return_url : null,
+            form: open && v.embedded ? { provider: kind, client_secret: `${attempt.provider_ref}_secret_${attempt.uuid}`, public_key } : null,
+        };
     }
     if (name === 'use_credit') {
         const invoice = owned('invoice', uuid, PAY);

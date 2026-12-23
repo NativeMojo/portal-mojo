@@ -125,7 +125,7 @@ const REPLIES = {
     'my invoice': more(MY_INVOICE, {
         14829: 'subtotal_amount:n paid_amount:n po_number:s reference:s bill_to:o issuer:o customer_note:s payment_instructions:s lines:a payments:a',
         14830: 'discount_amount:n shipping_amount:n credited_amount:n ship_to:o shipping_name:s credit_notes:a', 14831: 'can_pay_online:b',
-        14832: 'taxes:a tax_notes:a', 14833: 'transfer:o? refunds:a is_disputed:b', 14834: 'account:s',
+        14832: 'taxes:a tax_notes:a', 14833: 'transfer:o? refunds:a is_disputed:b pay_with:a', 14834: 'account:s',
     }),
     'my line': {
         14829: 'description:s quantity:n unit_amount:n net_amount:n detail:o', 14830: 'kind:s list_amount:n discount_amount:n waived_amount:n',
@@ -535,8 +535,12 @@ async function online(issuer, slug, me) {
     let { row: bill } = await create(InvoiceModel, { account: account.id, lines: [{ description: 'Service', quantity: 1, unit_amount: 4200 }] });
     ({ row: bill } = await action(InvoiceModel, 'issue', bill));
     const fresh = async (hook) => { qc.clear(); return read(hook); };
-    const button = async () => (await fresh(() => billing.useMyInvoice(bill.uuid))).can_pay_online;
-    assert.equal(await button(), false, 'nobody takes payments yet');
+    const button = async () => {
+        const { can_pay_online, pay_with } = await fresh(() => billing.useMyInvoice(bill.uuid));
+        assert.equal(can_pay_online, pay_with.length > 0, 'both say the same');
+        return pay_with;
+    };
+    assert.deepEqual(await button(), [], 'nobody takes payments yet');
 
     const wanted = { issuer: slug, kind: 'fake', mode: 'test' };
     let provider = shaped('provider', await save(BillingProviderModel, wanted));
@@ -546,9 +550,9 @@ async function online(issuer, slug, me) {
     ({ row: provider } = await action(BillingProviderModel, 'set_keys', provider, { api_key: `fk_test_${hex(12)}_${hex(24)}`, webhook_secret }));
     has(provider, { has_keys: true, is_active: true }, 'its keys are set');
     shaped('provider list', (await list(BillingProviderModel, { issuer }))[0]);
-    assert.equal(await button(), false, 'there is no address to come back to');
+    assert.deepEqual(await button(), [], 'there is no address to come back to');
     await edit(IssuerModel, await one(IssuerModel, issuer), { return_origins: ['https://portal.example.com'] });
-    assert.equal(await button(), true, 'now the customer can pay');
+    assert.deepEqual(await button(), ['card', 'bank_debit'], 'now the customer can pay');
 
     const return_url = 'https://portal.example.com/billing';
     const pay = async (values) => (await my('pay', { uuid: bill.uuid, values: { return_url, ...values } })).result;
@@ -566,11 +570,35 @@ async function online(issuer, slug, me) {
     has(await fresh(() => billing.useMyMethods(account.uuid)), { rows: [], can_save: true }, 'no saved method yet');
     assert.match((await my('save_method', { values: { account: account.uuid, return_url } })).result.redirect_url, /^https:/, 'the page to save one');
 
+    // A form for the project's own page needs a public key. One hook, so what is refused keeps its request ID.
+    const own = await mount(() => billing.useMyBillingAction('pay'));
+    const press = async (values) => shaped('my pay', (await run(() => own.now.mutateAsync({ uuid: bill.uuid, values }))).result);
+    await refused(() => press({ return_url, embedded: true }), 400, 'not_supported', 'a form without a public key');
+    has(await press({ return_url }), { form: null }, 'the same request goes on without one');
+    const public_key = `fpk_test_${hex(24)}`;
+    ({ row: provider } = await action(BillingProviderModel, 'set_keys', provider, { public_key }));
+    const { form, redirect_url, payment } = await press({ return_url, embedded: true });
+    assert.deepEqual([{ ...form, client_secret: typeof form.client_secret }, redirect_url, payment.status], [{ provider: 'fake', client_secret: 'string', public_key }, null, 'waiting'], 'a form, and no page');
+    // A bank transfer needs neither, from the amount that the business names.
+    await edit(IssuerModel, await one(IssuerModel, issuer), { bank_transfer_min_amount: 4200 });
+    assert.deepEqual(await button(), ['card', 'bank_debit', 'bank_transfer'], 'a bank transfer as well');
+    await refused(() => my('pay', { uuid: bill.uuid, values: { transfer: true, amount: 4000 } }), 422, 'over_limit', 'a bank transfer of less');
+    const sent = await press({ transfer: true });
+    has(sent, { redirect_url: null, form: null, payment: { ...sent.payment, status: 'awaiting_transfer', amount: 4200 } }, 'it waits for the money');
+    has(shaped('my transfer', sent.payment.transfer), { missing_amount: 4200 }, 'and says where to send it');
+    assert.equal(await status(payment), 'canceled', 'which closes the form');
+    const waits = await fresh(() => billing.useMyInvoice(bill.uuid));
+    has(waits, { revision: bill.revision, status: 'open', transfer: sent.payment.transfer, pay_with: ['card', 'bank_debit', 'bank_transfer'] }, 'the bill waits, and is the same bill');
+    await own.close();
+    const last = await pay();
+    assert.equal(await status(sent.payment), 'canceled', 'paying in another way ends the transfer');
+    assert.equal((await fresh(() => billing.useMyInvoice(bill.uuid))).transfer, null, 'also on the bill');
+
     ({ row: bill } = await action(InvoiceModel, 'void', await one(InvoiceModel, bill.id), { reason: 'Not needed' }));
     has(bill, { status: 'void', pending_amount: 0 }, 'staff can void it while the page is open');
-    assert.equal(await status(second.payment), 'canceled', 'which closes the page');
+    assert.equal(await status(last.payment), 'canceled', 'which closes the page');
     const kinds = (await list(BillingEventModel, { invoice: bill.id, sort: 'id' })).map((row) => row.kind);
-    assert.deepEqual(kinds, ['invoice.created', 'invoice.issued', 'payment.started', 'payment.started', 'invoice.voided'], 'the history of that invoice');
+    assert.deepEqual(kinds, ['invoice.created', 'invoice.issued', ...Array(6).fill('payment.started'), 'invoice.voided'], 'the history of that invoice');
     if (LIVE) {     // the mock takes any address, so that it works on every dev server
         await refused(() => my('save_method', { values: { account: account.uuid, return_url: 'https://elsewhere.example.com/' } }), 400, 'invalid_field', 'another address to come back to');
         await webhook(provider, webhook_secret, attempts[1].provider_ref);
@@ -1508,7 +1536,7 @@ async function customerPays() {
     assert.equal(wire.calls.at(-1).params.open, 1);
     assert(rows.length && rows.every((row) => row.balance_amount > 0), '`open` leaves what is still owed');
     const bill = rows.find((row) => row.status === 'overdue');
-    assert.equal((await read(() => billing.useMyInvoice(bill.uuid))).can_pay_online, true);
+    has(await read(() => billing.useMyInvoice(bill.uuid)), { can_pay_online: true, pay_with: ['card', 'bank_debit', 'bank_transfer'] }, 'every way of paying');
     wire.calls.length = 0;
     const button = await mount(() => billing.useMyBillingAction('pay'));
     const press = () => run(() => button.now.mutateAsync({ uuid: bill.uuid, values: { return_url: 'https://portal.example.com/billing' } }));
@@ -1529,7 +1557,7 @@ async function customerPays() {
     await wait(() => back.now.payment.status !== 'waiting', 'the payment moves');
     assert.equal(back.now.payment.status, 'pending');
     await wait(() => back.now.bill.status !== 'overdue', 'the invoice on screen follows the payment');
-    has(back.now.bill, { status: 'processing', can_pay_online: false }, 'the money is on its way');
+    has(back.now.bill, { status: 'processing', can_pay_online: false, pay_with: [] }, 'the money is on its way');
     await back.close();
     await refused(() => my('pay', { uuid: bill.uuid, values: { return_url: 'x' } }), 409, 'payment_in_progress', 'paying again meanwhile');
     await payments(account);
@@ -1563,6 +1591,10 @@ async function payments(account) {
         else assert.equal(transfer, null, 'no bank transfer is waited for');
     }
     await refused(() => my('pay', { uuid, revision, values: { return_url } }), 409, 'record_changed', 'paying what was on screen before');
+    // The money of a transfer was there already.
+    mock.armMockPayment('cleared');
+    has((await my('pay', { uuid, values: { transfer: true, amount: 100 } })).result, { redirect_url: null, payment: { uuid: (await list(PaymentAttemptModel, { invoice: id }))[0].uuid, status: 'cleared', amount: 100, currency: 'USD', transfer: null } }, 'paid at once');
+    assert.equal((await list(PaymentModel, { method_kind: 'bank', account: mainInvoice.account_id }))[0].amount, 100, 'by bank');
 
     const methods = async (more) => { qc.clear(); return (await read(() => billing.useMyMethods(account.uuid, more))).rows; };
     const [bank, card] = await methods();
@@ -1571,19 +1603,23 @@ async function payments(account) {
     await refused(() => pay('failed', { method: card.uuid }), 422, 'payment_refused', 'a saved card that is declined');
     has((await list(PaymentAttemptModel, { invoice: id }))[0], { status: 'failed', failure_code: 'declined' }, 'which is on record');
     has((await pay(null, { method: bank.uuid })).payment, { status: 'pending' }, 'a saved bank account takes days');
-    has(await bill(), { balance_amount: 800, can_pay_online: false }, 'and until then nobody pays again');
+    has(await bill(), { balance_amount: 700, can_pay_online: false }, 'and until then nobody pays again');
     // The business can say how much it takes in which way.
     const issuer = await one(admin.IssuerModel, (await one(InvoiceModel, id)).issuer.id);
     const { row: limited } = await edit(admin.IssuerModel, issuer, { card_max_amount: 50, bank_debit_max_amount: 50, bank_transfer_min_amount: null });
     const other = (await action(InvoiceModel, 'issue', (await create(InvoiceModel, { account: mainInvoice.account_id, lines })).row)).row;
     qc.clear();
-    has(await read(() => billing.useMyInvoice(other.uuid)), { can_pay_online: false, charge_on: null }, 'too much for a card and for a bank debit');
-    await refused(() => my('pay', { uuid: other.uuid, values: { return_url } }), 422, 'over_limit', 'so nobody can pay it online');
-    await edit(admin.IssuerModel, limited, { card_max_amount: null, bank_debit_max_amount: null, bank_transfer_min_amount: 0 });
+    has(await read(() => billing.useMyInvoice(other.uuid)), { can_pay_online: false, pay_with: [], charge_on: null }, 'too much for a card and for a bank debit');
+    for (const values of [{ return_url }, { transfer: true }]) await refused(() => my('pay', { uuid: other.uuid, values }), 422, 'over_limit', 'so nobody can pay it online');
+    const { row: some } = await edit(admin.IssuerModel, limited, { bank_debit_max_amount: 1000 });
+    qc.clear();
+    assert.deepEqual((await read(() => billing.useMyInvoice(other.uuid))).pay_with, ['bank_debit'], 'only from a bank account');
+    await refused(() => my('pay', { uuid: other.uuid, values: { return_url, method: card.uuid } }), 422, 'over_limit', 'and with no saved card');
+    await edit(admin.IssuerModel, some, { card_max_amount: null, bank_debit_max_amount: null, bank_transfer_min_amount: 0 });
     const received = await list(PaymentModel, { method_kind: 'card', amount: 100 });
     assert.deepEqual(received.map((row) => row.state), ['cleared', 'cleared', 'returned'], 'only what cleared is a payment');
     const kinds = (await list(BillingEventModel, { invoice: id, sort: 'id', size: 100 })).map((row) => row.kind).filter((kind) => kind.startsWith('payment.') && kind !== 'payment.started');
-    assert.deepEqual(kinds, ['payment.failed', 'payment.cleared', 'payment.returned', 'payment.cleared', 'payment.cleared', 'payment.failed', 'payment.pending'], 'and each is in the history');
+    assert.deepEqual(kinds, ['payment.failed', 'payment.cleared', 'payment.returned', 'payment.cleared', 'payment.cleared', 'payment.cleared', 'payment.failed', 'payment.pending'], 'and each is in the history');
 
     assert.equal((await my('save_method', { values: { account: account.uuid, return_url } })).result.redirect_url, return_url);
     const saved = await methods({ refresh: true });

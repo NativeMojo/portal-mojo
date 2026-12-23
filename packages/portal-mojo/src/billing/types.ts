@@ -214,7 +214,10 @@ export interface MyInvoice extends MyInvoiceRow {
     ship_to: BillingAddress;
     shipping_name: string;
     credit_notes: MyCreditNote[];
+    /** `pay_with` is not empty. */
     can_pay_online: boolean;
+    /** What can pay the balance online now. A bank transfer is not a page: send `transfer: true`. */
+    pay_with: ('card' | 'bank_debit' | 'bank_transfer')[];
     /** A row for each tax. Empty when nothing was taxed. */
     taxes: InvoiceTax[];
     /** Sentences that the law wants on the bill. */
@@ -244,9 +247,9 @@ export interface MyPayment {
 /** The `result` of `useMyBillingAction('pay')`. */
 export interface MyPayResult {
     payment: MyPayment;
-    /** Send the person here. null when nothing is left for them to do, as with most saved methods. */
+    /** Send the person here. null with a `form`, with a bank transfer, and when nothing is left for them to do. */
     redirect_url: string | null;
-    /** The provider's form for your own page, when `embedded: true` was sent. null otherwise. */
+    /** The provider's form for your own page, when `embedded: true` was sent. null otherwise. Do not keep the secret. */
     form: { provider: string; client_secret: string; public_key: string } | null;
 }
 
