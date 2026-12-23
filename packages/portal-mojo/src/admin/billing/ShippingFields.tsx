@@ -1,12 +1,10 @@
-// Choosing how a bill ships. The server prices it.
+// Choosing how a bill ships, from what fits the account. The server prices it.
 import { AmountInput } from '../../billing';
-import { useCan } from '../../client/runtime';
-import { CollectionSelect } from '../../ui';
-import { ShippingOptionModel } from './models';
-import { Field } from './parts';
+import { Select } from '../../ui';
 import { readQuantity } from './LineEditor';
-import { useBillingScope } from './scope';
-import type { DraftShipping, Invoice, ShippingOptionRow } from './types';
+import { shippingPrice, useBillingOptions } from './options';
+import { Field } from './parts';
+import type { BillingAccountRef, DraftShipping, Invoice, ShippingOptionRow } from './types';
 
 export interface ShippingDraft {
     option: Pick<ShippingOptionRow, 'slug' | 'name' | 'rule'> | null;
@@ -21,12 +19,6 @@ export function newShipping(now?: Invoice['shipping']): ShippingDraft {
     return { option: { slug, name, rule }, weight, amount: rule === 'quoted' ? amount : null };
 }
 
-/** The list of shipping options is for the whole business, so one customer's portal has no picker. */
-export function useShippingPicker(): boolean {
-    const { can } = useCan(ShippingOptionModel.permissions.view!);
-    return can && useBillingScope().group == null;
-}
-
 /** As the server takes it, or null while something is missing. */
 export function shippingBody({ option, weight, amount }: ShippingDraft): Record<string, unknown> | null {
     if (!option) return null;
@@ -35,17 +27,23 @@ export function shippingBody({ option, weight, amount }: ShippingDraft): Record<
     return { option: option.slug };
 }
 
-export function ShippingFields({ issuer, currency, value, onChange }: { issuer: number; currency: string; value: ShippingDraft; onChange: (value: ShippingDraft) => void }) {
-    const { option } = value;
+export function ShippingFields({ account, value, onChange }: { account: BillingAccountRef; value: ShippingDraft; onChange: (value: ShippingDraft) => void }) {
+    const { currency } = account, { option } = value;
+    const { data, error } = useBillingOptions(account.id);
+    const offered = data?.shipping_options ?? [];
+    // A draft can have one that is no longer offered.
+    const kept = option && !offered.some(({ slug }) => slug === option.slug) ? [{ value: option.slug, label: option.name }] : [];
+    const options = [{ value: '', label: 'No shipping' }, ...kept, ...offered.map((row) => ({ value: row.slug, label: row.name, description: shippingPrice(row, currency) }))];
     return (
         <div className="form-grid">
-            <div className="col-6 billing-admin-half">
-                <CollectionSelect<ShippingOptionRow>
-                    model={ShippingOptionModel} valueField="slug" label="Shipping" placeholder="No shipping" value={option}
-                    defaultParams={{ issuer, currency, is_active: true, sort: 'name' }}
-                    onChange={(_, row) => onChange({ ...newShipping(), option: row ?? null })}
-                />
-            </div>
+            <Field label="Shipping" help={data && !offered.length ? 'No shipping option fits this customer.' : undefined}>
+                {(id) => (
+                    <>
+                        <Select id={id} value={option?.slug ?? ''} options={options} disabled={!data} onChange={(slug) => onChange({ ...newShipping(), option: offered.find((row) => row.slug === slug) ?? null })} />
+                        {error && <span className="field-error" role="alert">{error.message}</span>}
+                    </>
+                )}
+            </Field>
             {option?.rule === 'weight' && (
                 <Field label="Weight" required>{(id) => <input id={id} className="input" inputMode="decimal" autoComplete="off" value={value.weight} onChange={(event) => onChange({ ...value, weight: event.target.value })} />}</Field>
             )}

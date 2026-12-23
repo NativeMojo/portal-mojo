@@ -13,7 +13,7 @@ import { LineEditor, linesBody, newLine } from './LineEditor';
 import { InvoiceModel, previewInvoice } from './models';
 import { Field, TestBadge, today } from './parts';
 import { useBillingScope } from './scope';
-import { ShippingFields, newShipping, shippingBody, useShippingPicker } from './ShippingFields';
+import { ShippingFields, newShipping, shippingBody } from './ShippingFields';
 import type { BillingAccountRef, Invoice } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
 
@@ -50,7 +50,7 @@ const TEXTS = { reference: '', po_number: '', customer_note: '', payment_instruc
 export type InvoiceTexts = typeof TEXTS;
 
 function DraftForm({ dialog, account, customer, pending }: { dialog: FormDialog<Invoice>; account: BillingAccountRef; customer: ReactNode; pending?: boolean }) {
-    const { currency } = account, scope = useBillingScope(), canShip = useShippingPicker();
+    const { currency } = account, scope = useBillingScope();
     const create = useBillingCreate(InvoiceModel);
     const [lines, setLines] = useState(() => [newLine()]);
     const [discounts, setDiscounts] = useState<(DiscountDraft & { key: number })[]>([]);
@@ -109,7 +109,7 @@ function DraftForm({ dialog, account, customer, pending }: { dialog: FormDialog<
             <button type="button" className="btn btn-compact" onClick={() => setDiscounts([...discounts, { ...newDiscount(), key: (discounts.at(-1)?.key ?? 0) + 1 }])}><i className="bi bi-plus-lg" aria-hidden="true" /> Add discount</button>
 
             <Eyebrow>Shipping</Eyebrow>
-            {canShip && <ShippingFields issuer={account.issuer_id} currency={currency} value={shipping} onChange={setShipping} />}
+            <ShippingFields account={account} value={shipping} onChange={setShipping} />
             <label className="check-row">
                 <input type="checkbox" checked={shipTo != null} onChange={(event) => setShipTo(event.target.checked ? {} : null)} />
                 Ship to another address than the customer&apos;s own

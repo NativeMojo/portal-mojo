@@ -158,6 +158,7 @@ export const type = async (target, text) => {
 /** Choose from a list that opens under an input. */
 export const choose = async (target, option) => {
     const found = typeof target === 'string' ? input(target) : target;
+    await wait(() => !found.disabled, `"${name(found)}" must not be off`);
     await run(() => { found.focus(); found.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); found.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     const choice = await wait(() => [...document.querySelectorAll('[role="option"]')].find((entry) => entry.textContent.includes(option)), `"${option}" must be offered`);
     await run(() => { choice.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); choice.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });

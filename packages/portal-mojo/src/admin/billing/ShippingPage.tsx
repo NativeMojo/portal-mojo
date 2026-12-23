@@ -5,6 +5,7 @@ import { Badge, DetailView, FlatRow, ModelTable, Select, type FilterDef } from '
 import { TextField, WholeField, changedOnly, openSwitch, readWhole, shortName } from './editing';
 import { CurrencyField, IssuerPicker, isCurrency, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { IssuerModel, ShippingOptionModel } from './models';
+import { perUnit, shippingPrice } from './options';
 import { Fact, Field, RecordPending, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { ShippingOption, ShippingOptionRow, ShippingRule } from './types';
@@ -14,13 +15,6 @@ const RULES: { value: ShippingRule; label: string }[] = [
     { value: 'flat', label: 'One price' }, { value: 'quantity', label: 'By number of items' }, { value: 'weight', label: 'By weight' }, { value: 'quoted', label: 'Set on each bill' },
 ];
 const SPEEDS = [{ value: 'standard', label: 'Standard' }, { value: 'expedited', label: 'Expedited' }];
-const perUnit = (rule: ShippingRule) => rule === 'quantity' || rule === 'weight';
-
-function priceText({ rule, amount, unit_amount, currency }: ShippingOptionRow | ShippingOption): string {
-    if (rule === 'quoted') return 'Set on each bill';
-    if (!perUnit(rule)) return money(amount, currency);
-    return `${amount ? `${money(amount, currency)} + ` : ''}${money(unit_amount, currency)} for each ${rule === 'weight' ? 'unit of weight' : 'item'}`;
-}
 function daysText({ min_days: min, max_days: max }: Pick<ShippingOptionRow, 'min_days' | 'max_days'>): string {
     if (min == null && max == null) return '';
     const days = min == null ? `Up to ${max}` : max == null ? `${min} or more` : min === max ? min : `${min} to ${max}`;
@@ -34,7 +28,7 @@ export function ShippingPage() {
     const { context, params } = useBillingScope(), canCreate = useCan(ShippingOptionModel.permissions.manage!).can, issuer = useIssuerNames();
     const columns = listColumns<ShippingOptionRow>([
         { key: 'name', label: 'Name', sortable: true, hideable: false },
-        { key: 'rule', label: 'Price', render: priceText },
+        { key: 'rule', label: 'Price', render: (row) => shippingPrice(row, row.currency) },
         { key: 'free_over_amount', label: 'Free from', align: 'end', render: (row) => row.free_over_amount == null ? '—' : money(row.free_over_amount, row.currency) },
         { key: 'min_days', label: 'Takes', render: (row) => daysText(row) || '—' },
         { key: 'regions', label: 'Ships to', render: (row) => placesText(row.regions) },
@@ -71,7 +65,7 @@ function ShippingDetail({ id, close }: { id: number; close: () => void }) {
                 key: 'shipping', label: 'Shipping', icon: 'bi-truck',
                 render: () => (
                     <div className="detail-section">
-                        <FlatRow label="Price">{priceText(row)}</FlatRow>
+                        <FlatRow label="Price">{shippingPrice(row, row.currency)}</FlatRow>
                         <Fact label="Free from">{row.free_over_amount != null && money(row.free_over_amount, row.currency)}</Fact>
                         <FlatRow label="Speed">{SPEEDS.find(({ value }) => value === row.speed)?.label ?? row.speed}</FlatRow>
                         <Fact label="Takes">{daysText(row)}</Fact>

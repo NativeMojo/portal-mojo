@@ -13,7 +13,6 @@ import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
-import { useShippingPicker } from './ShippingFields';
 import type { Invoice, PaymentAttemptRow } from './types';
 
 export const openInvoice = (context: GroupContextValue | null, id: number) =>
@@ -29,7 +28,7 @@ function headline(row: Invoice): string {
 
 function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     const { context } = useBillingScope();
-    const canManage = useCan(InvoiceModel.permissions.manage!).can, canRecord = useCan(PaymentModel.permissions.manage!).can, canShip = useShippingPicker();
+    const canManage = useCan(InvoiceModel.permissions.manage!).can, canRecord = useCan(PaymentModel.permissions.manage!).can;
     const { data: row, error } = InvoiceModel.useOne(id);
     if (!row) return <RecordPending error={error} close={close} />;
     const draft = row.state === 'draft', owed = row.state === 'issued' && row.balance_amount > 0;
@@ -62,7 +61,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                                 <div className="billing-admin-buttons">
                                     <button type="button" className="btn btn-compact" onClick={() => void openAddLine(context, row)}>Add line</button>
                                     <button type="button" className="btn btn-compact" onClick={() => void openAddDiscount(context, row)}>Add discount</button>
-                                    {canShip && <button type="button" className="btn btn-compact" onClick={() => void openSetShipping(context, row)}>{row.shipping && 'option' in row.shipping ? 'Change shipping' : 'Add shipping'}</button>}
+                                    <button type="button" className="btn btn-compact" onClick={() => void openSetShipping(context, row)}>{row.shipping && 'option' in row.shipping ? 'Change shipping' : 'Add shipping'}</button>
                                 </div>
                             )}
                             <InvoiceTotals bill={row} />

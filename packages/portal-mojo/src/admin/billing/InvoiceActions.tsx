@@ -198,7 +198,7 @@ function SetShippingForm({ dialog, opened }: ActionProps) {
             write={() => run({ ...(body ?? { option: null }), ...(shipTo ? { ship_to: addressBody(shipTo) } : {}) })}
             intro={addressText(row.ship_to) ? <>It goes to {addressText(row.ship_to).replace(/\n/g, ', ')}.</> : undefined}
         >
-            <ShippingFields issuer={row.account.issuer_id} currency={row.currency} value={shipping} onChange={setShipping} />
+            <ShippingFields account={row.account} value={shipping} onChange={setShipping} />
             <label className="check-row"><input type="checkbox" checked={shipTo != null} onChange={(event) => setShipTo(event.target.checked ? row.ship_to ?? {} : null)} /> Change where it goes</label>
             {shipTo && <AddressFields value={shipTo} onChange={setShipTo} />}
         </WriteForm>

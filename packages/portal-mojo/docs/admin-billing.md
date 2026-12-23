@@ -46,7 +46,8 @@ membership in that group is enough.
 - A business sees its own accounts. Accounts of the groups below it are not in
   the list: switch to such a group to see them.
 - Companies, shipping options and payment providers belong to everybody. So
-  Shipping, Accounting and Setup are not there, and a bill offers no shipping.
+  Shipping, Accounting and Setup are not there. A bill still offers the shipping
+  options that fit its customer.
 - "Received in 30 days" is not on the overview until the server can leave out test
   accounts for a member (#14834).
 

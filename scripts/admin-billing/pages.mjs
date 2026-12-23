@@ -52,8 +52,6 @@ export default {
         await go('/invoices');
         await click('New invoice');
         await choose('Customer', 'Acme Corp · USD');
-        await wait(() => input('Due on'), 'the form');
-        assert(![...dialog().querySelectorAll('label')].some((label) => label.textContent.trim() === 'Shipping'), 'no shipping option of the company');
     },
     'a dialog keeps the business of its page, and a new bill is made in it': async () => {
         await open('/invoices', MEMBER, BUSINESS);
@@ -61,13 +59,15 @@ export default {
         await choose('Customer', 'Acme Corp · USD');
         await type(await wait(() => dialog().querySelector('[aria-label="Description"]'), 'the form'), 'Visit');
         await type(dialog().querySelector('[aria-label^="Price in"]'), '20');
+        await choose('Shipping', 'Ground');
+        assert.deepEqual(sent('GET', '/api/billing/options').map(({ params }) => Object.keys(params)), [['account']], 'what fits the customer is asked by customer');
         await wait(() => !buttons('Create draft')[0].disabled, 'the price');
         await click('Create draft');
         await opened('Draft invoice');
         assert.equal(sent('POST', '/api/billing/invoice')[0].body.group, BUSINESS);
         assert(!('group' in sent('POST', '/api/billing/preview')[0].body));
         await click('Issue invoice');
-        await opened('will owe $20.00');
+        await opened('will owe $35.00');
         await click('Issue invoice');
         await opened('Its lines and amounts');
         await click('Issue invoice');

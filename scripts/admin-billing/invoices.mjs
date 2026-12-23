@@ -166,7 +166,7 @@ export default {
         await wait(() => totals().Shipping === money(option.amount, 'USD'), 'the shipping');
         await click('Change shipping');
         await opened('Shipping of this draft');
-        await click(dialog().querySelector('[aria-label^="Clear"]') ?? assert.fail('the shipping can be cleared'));
+        await choose('Shipping', 'No shipping');
         await click('Take shipping off');
         await closed(1);
         await wait(() => totals().Total === '$25.00', 'without shipping');
