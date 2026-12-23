@@ -8,6 +8,7 @@ import {
     ApprovalModel, BillingAccountModel, BillingNoticeModel, BillingProviderModel, DisputeModel, InvoiceModel, PaymentAttemptModel, PaymentModel, ProviderEventModel, TaxRecordModel,
 } from './models';
 import { BillingPage, today } from './parts';
+import { silentSince } from './Providers';
 import { useBillingScope } from './scope';
 
 // Real money only: test accounts are left out where the server can tell.
@@ -17,7 +18,7 @@ const ANSWER = { status: 'open', account__mode: 'live' }, WHICH = { payment__isn
 export function OverviewPage() {
     const scope = useBillingScope();
     // Taken once, so a figure is asked for once.
-    const [{ day, from, now }] = useState(() => ({ day: today(), from: today(-30), now: Math.floor(Date.now() / 1000) }));
+    const [{ day, from, now, silence }] = useState(() => ({ day: today(), from: today(-30), now: Math.floor(Date.now() / 1000), silence: silentSince() }));
     const invoices = useParams(InvoiceModel.permissions.view!), payments = useParams(PaymentModel.permissions.view!), approvals = useParams(ApprovalModel.permissions.view!);
     const attempts = useParams(PaymentAttemptModel.permissions.view!), webhooks = useParams(ProviderEventModel.permissions.view!);
     const emails = useParams(BillingNoticeModel.permissions.view!);
@@ -38,8 +39,7 @@ export function OverviewPage() {
     const heldWebhooks = useCount(ProviderEventModel.endpoint, scope.group == null ? webhooks({ status: 'held' }) : null);
 
     const answer = useCount(DisputeModel.endpoint, disputes(ANSWER)), which = useCount(DisputeModel.endpoint, disputes(WHICH)), unplaced = useCount(BillingAccountModel.endpoint, accounts(UNPLACED));
-    // The daily check reads each provider once a day.
-    const SILENT = { is_active: true, checked_through__lt: now - 2 * 86_400 };
+    const SILENT = { is_active: true, checked_through__lt: silence };
     const untold = useCount(TaxRecordModel.endpoint, scope.group == null ? records({ status: 'failed' }) : null), silent = useCount(BillingProviderModel.endpoint, scope.group == null ? providers(SILENT) : null);
 
     const sums = (label: string, icon: string, figure: Figure<CurrencySum[]>, page: string, filters: Params, hint?: string) => (

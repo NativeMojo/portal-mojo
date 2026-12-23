@@ -65,6 +65,7 @@ export default {
         assert(params.is_active && days > 1.99 && days < 2.01, 'two days without an answer');
         await click(card('Payment providers without an answer').querySelector('a'));
         await wait(() => sent('GET', '/api/billing/provider').some((call) => Number(call.params.checked_through__lt) === params.checked_through__lt && !call.params._mode), 'the list of these providers');
+        assert.equal(main().querySelector('[aria-pressed="true"]').textContent, 'No answer');
         // One business has none of them.
         await open('', MEMBER, BUSINESS);
         await shown('Owed');

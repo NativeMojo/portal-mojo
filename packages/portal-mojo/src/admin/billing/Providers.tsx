@@ -1,5 +1,6 @@
 // Who takes card and bank payments for a company. Keys go in and never come back.
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useBillingAction } from '../../billing';
 import { apiOrigin, useCan, type GroupContextValue } from '../../client/runtime';
 import { Badge, DetailView, Eyebrow, FlatRow, ModelTable, SecretBox, Select, StatusPanel, fmt, type Chip, type FilterDef } from '../../ui';
@@ -16,8 +17,9 @@ import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 const KINDS = [{ value: 'stripe', label: 'Stripe' }, { value: 'fake', label: 'Trial provider, moves no money' }];
 const kindText = (kind: string) => KINDS.find(({ value }) => value === kind)?.label ?? kind;
 
-/** Billing asks each provider once a day. More than two days ago is too long. */
-const isSilent = ({ is_active, checked_through }: BillingProvider) => is_active && checked_through != null && Date.now() - +toDateSmart(checked_through)! > 2 * 86_400_000;
+/** Billing asks each provider once a day. What was asked before this got no answer for too long. */
+export const silentSince = (): number => Math.floor(Date.now() / 1000) - 2 * 86_400;
+const isSilent = ({ is_active, checked_through }: BillingProvider) => is_active && checked_through != null && +toDateSmart(checked_through)! < silentSince() * 1000;
 
 function statusOf({ is_active, has_keys }: Pick<BillingProviderRow, 'is_active' | 'has_keys'>): Chip {
     if (!is_active) return { text: 'Off', tone: 'muted' };
@@ -30,6 +32,9 @@ const filters: FilterDef[] = [
 ];
 
 export function Providers() {
+    const [search] = useSearchParams();
+    // The time of the link that opened it, or now.
+    const [since] = useState(() => search.get('checked_through__lt') ?? String(silentSince()));
     const { context, params } = useBillingScope(), canCreate = useCan(BillingProviderModel.permissions.manage!).can, issuer = useIssuerNames();
     const columns = listColumns<BillingProviderRow>([
         { key: 'kind', label: 'Provider', hideable: false, render: (row) => kindText(row.kind) },
@@ -41,6 +46,7 @@ export function Providers() {
     return (
         <ModelTable
             model={BillingProviderModel} title="Payment providers" embedded columns={columns} filters={filters} fixedParams={params()} defaultSort="-created"
+            presets={[{ key: 'all', label: 'All', params: {} }, { key: 'silent', label: 'No answer', params: { is_active: 'true', checked_through__lt: since } }]}
             onRowClick={(row) => void openProvider(context, row.id)} addLabel={canCreate ? 'New provider' : undefined} onAdd={canCreate ? () => void addProvider(context) : undefined}
         />
     );
