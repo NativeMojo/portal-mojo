@@ -10,7 +10,8 @@ import type { AccountingTotal } from './types';
 
 const KINDS: Record<AccountingTotal['kind'], string> = {
     invoice: 'Invoices', void: 'Voided invoices', credit_note: 'Credit notes', payment: 'Payments', payment_return: 'Returned payments',
-    goodwill: 'Goodwill credit', goodwill_return: 'Goodwill taken back',
+    payment_return_reversed: 'Disputes won', refund: 'Refunds', refund_failed: 'Failed refunds', goodwill: 'Goodwill credit', goodwill_return: 'Goodwill taken back',
+    payout: 'Payouts',
 };
 
 function lastMonth() {

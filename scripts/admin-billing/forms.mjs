@@ -23,7 +23,7 @@ const FORMS = [
     ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
-    ['/payments', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],
+    ['/payments?search=88120', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],
     ['/approvals', 'Reject this', async () => { await openRow('Waiting'); await click('Reject'); }, 'Reason'],
     ['/subscriptions', 'New subscription', async () => { await click('New subscription'); await CUSTOMER(); }, 'Agreed price'],
     ['/subscriptions', 'Edit Kiosk: Kiosk K-2001', from('Kiosk K-2001', 'Edit'), 'Agreed price'],

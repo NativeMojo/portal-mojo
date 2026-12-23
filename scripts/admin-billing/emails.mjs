@@ -81,11 +81,11 @@ export default {
         assert.equal(buttons('Emails').length, 0);
     },
     'an online try says who started it': async () => {
-        await open('/payments?billing_tab=online', OPERATOR);
         const tries = await list('attempt');
-        assert(tries.some((row) => row.source === 'autopay') && tries.some((row) => !row.source));
-        await wait(() => rows().length, 'the tries');
-        await wait(() => rows().some((row) => row.textContent.includes('Automatic payment')) && rows().some((row) => row.textContent.includes('The customer')), 'who started them');
+        for (const [source, who] of [['', 'The customer'], ['autopay', 'Automatic payment']]) {
+            await open(`/payments?billing_tab=online&search=${tries.find((row) => row.source === source).uuid}`, OPERATOR);
+            await wait(() => rows().length === 1 && rows()[0].textContent.includes(who), 'who started it');
+        }
         await openRow('Automatic payment');
         await wait(() => dialog()?.textContent.includes('Started byAutomatic payment'), 'the record says it too');
     },

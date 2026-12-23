@@ -14,6 +14,7 @@ const STARTED = 'mojo-billing-payment:';
 
 const RESULTS: Record<MyPaymentStatus, readonly [text: string, tone: fmt.Tone]> = {
     waiting: ['Checking your payment', 'info'],
+    awaiting_transfer: ['You chose a bank transfer. This bill is paid when the money arrives.', 'info'],
     pending: ['Your payment is on its way. A bank payment can take days.', 'info'],
     cleared: ['Paid. Thank you.', 'success'],
     failed: ['The payment did not go through.', 'danger'],

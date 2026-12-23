@@ -14,11 +14,11 @@ export const openAttempt = (context: GroupContextValue | null, id: number) =>
 
 export const FAILURE_LABELS: Record<Exclude<PaymentAttempt['failure_code'], ''>, string> = {
     declined: 'Declined', insufficient_funds: 'Not enough money', expired_card: 'The card has expired', canceled: 'Canceled', other: 'Another reason',
-    action_required: 'The bank wants to ask the customer',
+    action_required: 'The bank wants to ask the customer', method_unusable: 'The card or bank account can no longer be used',
 };
 
 /** Who started it. */
-export const SOURCE_LABELS: Record<PaymentAttempt['source'], string> = { '': 'The customer', autopay: 'Automatic payment', guest: 'Someone with a pay link' };
+export const SOURCE_LABELS: Record<PaymentAttempt['source'], string> = { '': 'The customer', autopay: 'Automatic payment', guest: 'Someone with a pay link', staff: 'Staff' };
 
 /** What a person should know about it, and do. */
 const MEANS: Partial<Record<AttemptStatus, string>> = {

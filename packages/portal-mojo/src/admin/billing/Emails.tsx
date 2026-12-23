@@ -8,7 +8,7 @@ import { StatusBadge, TestBadge, customerName, listColumns } from './parts';
 import { useBillingScope } from './scope';
 import type { BillingNotice } from './types';
 
-const ABOUT: Record<BillingNotice['kind'], string> = { invoice: 'An invoice', receipt: 'A payment', payment_failed: 'A charge that failed' };
+const ABOUT: Record<BillingNotice['kind'], string> = { invoice: 'An invoice', receipt: 'A payment', payment_failed: 'A charge that failed', refund: 'A refund' };
 const columns = listColumns<BillingNotice>([
     { key: 'created', label: 'When', sortable: true, hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
     { key: 'recipient', label: 'To', sortable: true, hideable: false },

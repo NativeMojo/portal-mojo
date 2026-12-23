@@ -5,11 +5,12 @@
 //
 // The live run needs BILLING_LIVE_API (localhost or 127.0.0.1 only), _USER,
 // _PASSWORD and _GROUP (a group's id). The user needs view_billing,
-// manage_billing, record_payments and configure_billing, held globally. The server
-// needs BILLING_ALLOW_FAKE_PROVIDER and MOJO_SENSITIVE_BODY_PATHS, which
+// manage_billing, record_payments, refund_payments and configure_billing, held
+// globally. The server needs BILLING_ALLOW_FAKE_PROVIDER and MOJO_SENSITIVE_BODY_PATHS, which
 // django-mojo's test project has. Links also need BASE_URL, and emails
 // BILLING_EMAIL_ENABLED: without them the run says what it did not check. Billing
-// rows cannot be deleted: use a throwaway database. Each run makes its own
+// rows cannot be deleted: use a throwaway database. Refunds, disputes and payouts are
+// checked when the database has some: only a provider makes them. Each run makes its own
 // issuer and sets it inactive at the end, so it can be repeated.
 //
 // REPLIES says what every reply holds, by the server task that adds it. The mock
@@ -21,7 +22,7 @@ import { createServer } from 'vite';
 
 const LIVE = process.argv.includes('--live');
 /** Server tasks that exist and that `journey` checks. */
-const LANDED = ['14829', '14830', '14831', '14834', '14836', '14838'];
+const LANDED = ['14829', '14830', '14831', '14832', '14833', '14834', '14836', '14838'];
 const landed = (task) => !LIVE || LANDED.includes(String(task));
 
 const env = (name) => process.env[`BILLING_LIVE_${name}`] || assert.fail(`--live needs BILLING_LIVE_${name}`);
@@ -41,15 +42,15 @@ const ACCOUNT = 'id:n uuid:s revision:n issuer_id:n group_id:n? user_id:n? name:
 const INVOICE = {
     14829: 'id:n uuid:s revision:n created:t mode:s currency:s state:s number:s? subtotal_amount:n total_amount:n balance_amount:n written_off_amount:n '
         + 'issued_on:d? due_on:d? reference:s po_number:s status:s paid_amount:n account:o',
-    14830: 'discount_amount:n shipping_amount:n credited_amount:n', 14831: 'pending_amount:n', 14832: 'tax_amount:n tax_status:s', 14833: 'disputed:b',
-    14834: 'recurring_on:d? autopay_state:s',
+    14830: 'discount_amount:n shipping_amount:n credited_amount:n', 14831: 'pending_amount:n', 14832: 'tax_amount:n tax_status:s tax_warning:b',
+    14833: 'is_disputed:b', 14834: 'recurring_on:d? autopay_state:s',
 };
 const PAYMENT = {
     14829: 'id:n uuid:s revision:n created:t method_kind:s amount:n unused_amount:n currency:s state:s reference:s received_on:d hold_until:t? account:o',
-    14831: 'attempt_id:n? provider_ref:s', 14833: 'returned_amount:n fee_amount:n? net_amount:n? payout_id:n?',
+    14831: 'attempt_id:n? provider_ref:s', 14833: 'refunded_amount:n returned_amount:n shortfall_amount:n',
 };
 const MY_INVOICE = {
-    14829: 'uuid:s number:s mode:s currency:s total_amount:n balance_amount:n issued_on:d due_on:d revision:n status:s', 14833: 'disputed:b',
+    14829: 'uuid:s number:s mode:s currency:s total_amount:n balance_amount:n issued_on:d due_on:d revision:n status:s', 14832: 'tax_amount:n',
     14834: 'needs_approval:b charge_on:d?',
 };
 const more = (base, extra) => {
@@ -64,6 +65,11 @@ const NOTE = 'id:n uuid:s account_id:n invoice_id:n mode:s currency:s number:s t
 const APPROVAL = 'id:n revision:n created:t status:s kind:s account_id:n? invoice_id:n? payment_id:n? amount:n? currency:s reason:s expires_at:t requested_by_id:n? decided_by_id:n? decided_at:t?';
 const ATTEMPT = 'id:n uuid:s revision:n created:t account_id:n invoice_id:n provider_id:n amount:n currency:s status:s provider_ref:s failure_code:s expires_at:t checked_at:t?';
 const NAMES = 'requested_by_name:s? decided_by_name:s? invoice_number:s?';
+const REFUND = 'id:n uuid:s revision:n created:t amount:n currency:s reason:s source:s status:s provider_ref:s failure_code:s account:o';
+const DISPUTE = 'id:n uuid:s revision:n created:t provider_id:n provider_ref:s kind:s amount:n taken_amount:n currency:s reason:s status:s due_at:t? opened_at:t closed_at:t? account:o';
+const PAYOUT = 'id:n uuid:s created:t provider_ref:s amount:n currency:s status:s arrives_on:d contents:s';
+const EXEMPTION = 'id:n revision:n created:t region:s reason:s starts_on:d expires_on:d? is_active:b account:o';
+const TAX_RECORD = 'id:n created:t invoice_id:n invoice:o credit_note_id:n? provider_id:n part:s kind:s reference:s remote_ref:s posted_at:t? status:s error:s tried_at:t?';
 const PLAN = 'id:n revision:n issuer_id:n slug:s name:s interval:s calendar_month:b is_active:b';
 const PLAN_ROW = { 14834: `${PLAN} created:t current_prices:a`, 14838: 'accounting_code:s' };
 const SUBSCRIPTION = {
@@ -80,43 +86,53 @@ const REPLIES = {
     issuer: {
         14829: 'id:n created:t modified:t revision:n slug:s legal_name:s address:o email:s timezone:s currency:s invoice_prefix:s credit_prefix:s terms_days:n '
             + 'payment_instructions:s is_active:b',
-        14830: 'second_approval_amount:n?', 14831: 'return_origins:a', 14832: 'tax_ids:a', 14833: 'card_max_amount:n? ach_hold_days:n',
-        14834: 'auto_issue_days:n? customer_can_cancel:b', 14835: 'upgrade_when:s change_timing:s', 14836: 'logo_url:s brand_color:s footer:s', 14837: 'reminder_days:a',
+        14830: 'second_approval_amount:n?', 14831: 'return_origins:a', 14836: 'logo_url:s brand_color:s footer:s', 14837: 'reminder_days:a',
+        14832: 'tax_provider:s tax_rates:a default_tax_category:s tax_ids:a ships_from:o reverse_charge_note:s tax_exchange_rates:a',
+        14833: 'card_max_amount:n? bank_debit_max_amount:n? bank_transfer_min_amount:n? bank_hold_days:n transfer_wait_days:n',
+        14834: 'auto_issue_days:n? customer_can_cancel:b', 14835: 'upgrade_when:s change_timing:s',
     },
     'account ref': { 14829: ACCOUNT },
-    'account list': { 14829: `${ACCOUNT} created:t` },
+    'account list': { 14829: `${ACCOUNT} created:t`, 14833: 'unplaced_amount:n' },
     account: {
         14829: 'id:n uuid:s revision:n created:t modified:t group:n? user:n? name:s email:s extra_emails:a billing_address:o currency:s mode:s terms_days:n? '
             + 'po_number:s internal_notes:s credit_amount:n issuer:o',
-        14830: 'shipping_address:o', 14831: 'default_payment_method:o?', 14832: 'contact_name:s phone:s tax_ids:a',
+        14830: 'shipping_address:o', 14831: 'default_payment_method:o?', 14832: 'tax_number:s tax_number_confirmed:b', 14833: 'unplaced_amount:n',
         14834: 'autopay:o?', 14837: 'on_hold:b hold_reason:s',
     },
     'invoice list': more(INVOICE, { 14829: 'account_id:n issuer_id:n' }),
     invoice: more(INVOICE, {
         14829: 'modified:t bill_to:o issued_by_profile:o customer_note:s internal_notes:s payment_instructions:s issuer:o lines:a allocations:a',
-        14830: 'ship_to:o discounts:a shipping:o credit_notes:a',
+        14830: 'ship_to:o discounts:a shipping:o credit_notes:a', 14832: 'tax_problem:s tax_provider:s tax_facts:o taxes:a supplied_on:d?',
     }),
+    'invoice tax': { 14832: 'name:s percent:s taxable_amount:n amount:n' },
     line: {
         14829: 'id:n position:n description:s quantity:n unit_amount:n net_amount:n detail:o',
-        14830: 'kind:s list_amount:n discount_amount:n waived_amount:n discounts:a tax_category:s', 14832: 'tax_amount:n taxes:a zero_tax_reason:s',
+        14830: 'kind:s list_amount:n discount_amount:n waived_amount:n discounts:a tax_category:s',
+        14832: 'tax_amount:n taxable_amount:n tax_name:s tax_percent:s zero_tax_reason:s tax_part:s',
         14834: 'subscription_id:n? period_start:d? period_end:d?', 14838: 'accounting_code:s',
     },
     allocation: { 14829: 'id:n created:t payment_id:n invoice_id:n amount:n kind:s' },
     'payment list': more(PAYMENT, { 14829: 'account_id:n' }),
-    payment: more(PAYMENT, { 14829: 'modified:t allocations:a' }),
+    payment: more(PAYMENT, { 14829: 'modified:t allocations:a', 14833: 'refunds:a disputes:a' }),
+    'payment ref': more(Object.fromEntries(Object.entries(PAYMENT).map(([task, keys]) => [task, keys.replace(' created:t', '').replace(' account:o', '')])), { 14829: 'account_id:n' }),
     'event list': { 14829: 'id:n uuid:s created:t issuer_id:n account_id:n? invoice_id:n? payment_id:n? kind:s user_id:n? reason:s', 14834: 'actor_name:s?' },
     event: { 14829: 'id:n uuid:s created:t modified:t account:n? invoice:n? payment:n? kind:s user:n? actor:o reason:s data:o issuer:o', 14831: 'sent_at:t?', 14834: 'actor_name:s?' },
-    'my account': { 14829: 'uuid:s name:s mode:s currency:s credit_amount:n', 14834: 'can:o group:n?' },
+    'my account': {
+        14829: 'uuid:s name:s mode:s currency:s credit_amount:n', 14834: 'can:o group:n?',
+        14832: 'billing_address:o shipping_address:o tax_number:s tax_number_confirmed:b tax_exemptions:a',
+    },
     'my invoice list': MY_INVOICE,
     'my invoice': more(MY_INVOICE, {
         14829: 'subtotal_amount:n paid_amount:n po_number:s reference:s bill_to:o issuer:o customer_note:s payment_instructions:s lines:a payments:a',
         14830: 'discount_amount:n shipping_amount:n credited_amount:n ship_to:o shipping_name:s credit_notes:a', 14831: 'can_pay_online:b',
-        14832: 'tax_amount:n tax_notes:a', 14834: 'account:s',
+        14832: 'taxes:a tax_notes:a', 14833: 'transfer:o? refunds:a is_disputed:b', 14834: 'account:s',
     }),
     'my line': {
         14829: 'description:s quantity:n unit_amount:n net_amount:n detail:o', 14830: 'kind:s list_amount:n discount_amount:n waived_amount:n',
-        14832: 'tax_amount:n taxes:a zero_tax_reason:s', 14834: 'period_start:d? period_end:d?',
+        14832: 'tax_amount:n tax_name:s tax_percent:s zero_tax_reason:s', 14834: 'period_start:d? period_end:d?',
     },
+    'my transfer': { 14833: 'url:s waits_until:d missing_amount:n' },
+    'my refund': { 14833: 'amount:n currency:s status:s created:t' },
     'my issuer': { 14829: 'name:s address:o email:s timezone:s', 14832: 'tax_ids:a', 14836: 'logo_url:s brand_color:s footer:s' },
     'my payment line': { 14829: 'uuid:s status:s amount:n currency:s method_kind:s received_on:d' },
     // Whole records of later tasks.
@@ -126,35 +142,38 @@ const REPLIES = {
     pending_item: { 14830: `${PENDING} modified:t account:o detail:o`, 14838: 'accounting_code:s' },
     'shipping_option list': { 14830: `${SHIPPING} issuer_id:n`, 14838: 'accounting_code:s' },
     shipping_option: { 14830: `${SHIPPING} modified:t issuer:o description:s tax_category:s`, 14838: 'accounting_code:s' },
-    'credit_note list': { 14830: `${NOTE} created:t reason:s`, 14834: 'account:o' },
-    credit_note: { 14830: `${NOTE} created:t modified:t reason:s issuer:o customer_note:s lines:a` },
+    'credit_note list': { 14830: `${NOTE} created:t reason:s`, 14832: 'tax_amount:n', 14834: 'account:o' },
+    credit_note: { 14830: `${NOTE} created:t modified:t reason:s issuer:o customer_note:s lines:a`, 14832: 'tax_amount:n' },
     'approval ref': {
         14830: 'id:n revision:n status:s kind:s issuer_id:n account_id:n? invoice_id:n? payment_id:n? amount:n? currency:s expires_at:t requested_by_id:n?',
     },
     'approval list': { 14830: `${APPROVAL} issuer_id:n`, 14834: `account:o? ${NAMES}` },
     approval: { 14830: `${APPROVAL} modified:t issuer:o values:o requested_actor:o decided_actor:o decision_reason:s error:s result_id:n?`, 14834: NAMES },
-    preview: { 14830: 'currency:s subtotal_amount:n discount_amount:n shipping_amount:n total_amount:n ship_to:o discounts:a shipping:o lines:a' },
-    'attempt list': { 14831: ATTEMPT, 14834: 'account:o invoice_number:s? source:s' },
-    attempt: { 14831: `${ATTEMPT} modified:t payment_method:o?`, 14834: 'invoice_number:s? source:s' },
+    preview: { 14830: 'currency:s subtotal_amount:n discount_amount:n shipping_amount:n total_amount:n ship_to:o discounts:a shipping:o lines:a', 14832: 'tax_amount:n? tax_status:s tax_problem:s tax_warning:b taxes:a' },
+    'attempt list': { 14831: ATTEMPT, 14833: 'transfer:o?', 14834: 'account:o invoice_number:s? source:s' },
+    attempt: { 14831: `${ATTEMPT} modified:t payment_method:o?`, 14833: 'transfer:o?', 14834: 'invoice_number:s? source:s' },
     'method ref': { 14831: 'id:n uuid:s kind:s brand:s last4:s exp_month:n? exp_year:n? status:s' },
-    'provider list': { 14831: 'id:n uuid:s revision:n created:t issuer_id:n kind:s mode:s is_active:b account_ref:s has_keys:b' },
+    'provider list': { 14831: 'id:n uuid:s revision:n created:t issuer_id:n kind:s mode:s is_active:b account_ref:s has_keys:b', 14833: 'public_key:s' },
     provider: {
         14831: 'id:n uuid:s revision:n created:t modified:t issuer:o kind:s mode:s is_active:b account_ref:s has_keys:b capabilities:a webhook_path:s',
+        14833: 'public_key:s checked_through:t?',
     },
     'provider_event list': { 14831: PROVIDER_EVENT },
     provider_event: { 14831: `${PROVIDER_EVENT} modified:t` },
     'my method': { 14831: 'uuid:s kind:s brand:s last4:s exp_month:n? exp_year:n? is_default:b needs_action:b' },
-    'my payment': { 14831: 'uuid:s status:s amount:n currency:s' },
-    tax_exemption: {
-        14832: 'id:n revision:n created:t modified:t account_id:n region:s reason:s certificate_number:s certificate_file:n? starts_on:d? expires_on:d? status:s '
-            + 'approved_by:n? approved_at:t?',
-    },
-    refund: { 14833: 'id:n uuid:s created:t modified:t account_id:n payment_id:n amount:n currency:s reason:s source:s status:s provider_ref:s' },
-    dispute: {
-        14833: 'id:n uuid:s created:t modified:t account_id:n payment_id:n amount:n fee_amount:n currency:s reason:s status:s provider_ref:s evidence_due_at:t? '
-            + 'opened_at:t closed_at:t?',
-    },
-    payout: { 14833: 'id:n uuid:s created:t modified:t provider_id:n mode:s amount:n currency:s status:s arrives_on:d provider_ref:s trace_ref:s items:a' },
+    'my payment': { 14831: 'uuid:s status:s amount:n currency:s', 14833: 'transfer:o?' },
+    'my pay': { 14831: 'payment:o redirect_url:s?', 14833: 'form:o?' },
+    'tax_exemption list': { 14832: `${EXEMPTION} account_id:n` },
+    tax_exemption: { 14832: `${EXEMPTION} modified:t certificate_number:s certificate_file_id:n?` },
+    'tax_record list': { 14832: TAX_RECORD },
+    tax_record: { 14832: `${TAX_RECORD} modified:t calculation_ref:s` },
+    'refund list': { 14833: `${REFUND} account_id:n payment_id:n` },
+    refund: { 14833: `${REFUND} modified:t payment:o` },
+    'dispute list': { 14833: `${DISPUTE} account_id:n payment_id:n?` },
+    dispute: { 14833: `${DISPUTE} modified:t payment:o?` },
+    'payout list': { 14833: `${PAYOUT} provider_id:n` },
+    payout: { 14833: `${PAYOUT} modified:t provider:o items:a` },
+    payout_item: { 14833: 'id:n created:t payout_id:n provider_ref:s kind:s payment_id:n? gross_amount:n fee_amount:n net_amount:n' },
     'plan ref': { 14834: PLAN },
     'plan list': PLAN_ROW,
     plan: more(PLAN_ROW, { 14834: 'modified:t issuer:o description:s tax_category:s prices:a' }),
@@ -178,7 +197,7 @@ const REPLIES = {
     accounting: { 14838: `${CONNECTION} modified:t issuer:o queue:o` },
     'accounting_link list': { 14838: DOCUMENT },
     accounting_link: { 14838: `${DOCUMENT} modified:t` },
-    'accounting event': { 14838: 'id:n uuid:s created:t kind:s reason:s account:o invoice:o? payment:o?' },
+    'accounting event': { 14838: 'id:n uuid:s created:t kind:s reason:s account:o? invoice:o? payment:o?' },
     'accounting total': { 14838: 'kind:s currency:s count:n total_amount:n' },
     'missing code': { 14838: 'invoice:n number:s line:n kind:s description:s net_amount:n currency:s' },
 };
@@ -417,7 +436,9 @@ async function journey(group, me) {
         if (landed(14834)) await recurring(issuer.id, slug, tester);
         if (landed(14836)) await links(issuer.id, tester);
         if (landed(14838)) await books(slug, tester);
+        if (landed(14832)) await taxes(issuer.id, personal, tester);
     }
+    if (LIVE) await provided();
     await edit(IssuerModel, await one(IssuerModel, issuer.id), { is_active: false });
 }
 
@@ -502,6 +523,7 @@ async function pricing(account, slug) {
 
     // Goodwill that is taken back was never money.
     const { row: gift } = await create(PaymentModel, { amount: 700, method_kind: 'goodwill', received_on: today(), reason: 'Sorry' }, await one(BillingAccountModel, account.id));
+    if (landed(14833)) await refused(() => action(PaymentModel, 'refund', gift, { reason: 'By mistake' }), 409, 'wrong_state', 'a refund of what did not come online');
     await action(PaymentModel, 'return_payment', gift, { reason: 'By mistake' });
     assert.deepEqual((await list(BillingEventModel, { payment: gift.id, sort: 'id' })).map((event) => event.kind), ['credit.granted', 'credit.taken_back'], 'the history of goodwill');
 }
@@ -616,7 +638,7 @@ async function recurring(issuer, slug, account) {
     await refused(() => create(DiscountModel, { ...discount, fixed_amount: 500 }), 400, 'invalid_field', 'a discount for one plan is a percent');
     has(shaped('discount', (await create(DiscountModel, { ...discount, percent_bps: 1000 })).row), { subscription_id: row.id }, 'and takes its account and its plan');
     const overview = shaped('my overview', await fresh(() => billing.useMyOverview(account.uuid)));
-    has(overview, { balance_amount: 0, overdue_amount: 0, next_invoice: { date: row.period_end, estimated_amount: 5400 } }, 'the next bill, with that discount');
+    has(overview, { balance_amount: 0, overdue_amount: 0, next_invoice: { date: row.period_end, estimated_amount: 5400, plus_tax: false } }, 'the next bill, with that discount');
     const leave = () => my('cancel', { uuid: row.uuid, revision: row.revision });
     await refused(leave, 400, 'not_supported', 'customers cannot end a plan by default');
     await edit(IssuerModel, await one(IssuerModel, issuer), { customer_can_cancel: true });
@@ -643,11 +665,16 @@ async function recurring(issuer, slug, account) {
     ({ row } = await action(SubscriptionModel, 'cancel', row, { reason: 'Changed their mind' }));
     has(row, { state: 'ended', ends_on: row.starts_on, pay_invoice: null }, 'a sign-up that was not paid never ran');
     has(await billOf(), { state: 'void' }, 'and nobody owes its bill');
+    row = await start({ pay_first: true });
+    await action(InvoiceModel, 'void', await billOf(), { reason: 'Wrong plan' });
+    row = await one(SubscriptionModel, row.id);
+    has(row, { state: 'pending', pay_invoice: null }, 'without its bill a sign-up goes on waiting');
+    has((await action(SubscriptionModel, 'cancel', row, { reason: 'Never paid' })).row, { state: 'ended', ends_on: row.starts_on }, 'until someone ends it');
     ({ row } = await action(SubscriptionModel, 'cancel', await start({}), { reason: 'By mistake' }));
     has(row, { state: 'ended', ends_on: today() }, 'a plan that was never billed ends at once');
     (await list(SubscriptionModel, { account: account.id })).forEach((each) => shaped('subscription list', each));
     const kinds = (await list(BillingEventModel, { account: account.id, sort: 'id', size: 100 })).filter((event) => event.kind.startsWith('subscription.'));
-    assert.deepEqual(kinds.map((event) => event.kind.split('.')[1]), ['created', 'created', 'started', 'end_set', 'end_cleared', 'ended', 'created', 'ended', 'created', 'started', 'ended'],
+    assert.deepEqual(kinds.map((event) => event.kind.split('.')[1]), ['created', 'created', 'started', 'end_set', 'end_cleared', 'ended', 'created', 'ended', 'created', 'ended', 'created', 'started', 'ended'],
         'the history of these plans');
     assert.deepEqual([kinds[2].user_id, kinds[2].actor_name], [null, null], 'a plan that starts because it was paid was started by nobody');
 
@@ -745,13 +772,114 @@ async function books(slug, account) {
     await refused(() => ask('summary', { ...days, mode: undefined }), 400, 'invalid_field', 'neither live nor test');
 }
 
+/** #14832: the rates of the business itself, on a draft, a bill and a credit, and what a tax service is told. */
+async function taxes(issuer, account, tester) {
+    const { IssuerModel, BillingAccountModel, InvoiceModel, TaxExemptionModel, TaxRecordModel, BillingEventModel } = admin;
+    const setUp = async (values) => (await edit(IssuerModel, await one(IssuerModel, issuer), values)).row;
+    const tax_ids = [{ name: 'EIN', value: '12-3456789' }];
+    has(shaped('issuer', await setUp({
+        tax_provider: 'fixed', tax_ids, tax_rates: [{ region: 'US-TX', name: 'Sales tax', percent: '8.25' }, { region: 'DE', name: 'VAT', percent: '19', reverse_charge: true }],
+    })), { tax_provider: 'fixed', tax_ids, bank_hold_days: 5, transfer_wait_days: 14 }, 'a business with rates of its own');
+    const texas = { line1: '1 Main Street', city: 'Austin', region: 'TX', postal_code: '78701', country: 'US' };
+    const lines = [{ description: 'Kit', quantity: 1, unit_amount: 10_010 }, { description: 'Course', quantity: 1, unit_amount: 5000, tax_category: 'nontaxable' }];
+    const taxOf = async (id) => (await write(() => InvoiceModel.useAction('calculate_tax'), { id, payload: true })).row;
+    const mine = async (bill) => { qc.clear(); return shaped('my invoice', await read(() => billing.useMyInvoice(bill.uuid))); };
+
+    // Without an address nobody knows the rate.
+    has(shaped('preview', await admin.previewInvoice({ account: account.id, lines })), { tax_status: 'held', tax_problem: 'address_incomplete', tax_amount: null, total_amount: 15_010, taxes: [] }, 'a preview without the tax');
+    let { row: bill } = await create(InvoiceModel, { account: account.id, lines, supplied_on: today(-1) });
+    await refused(() => taxOf(bill.id), 422, 'tax_problem', 'the tax without an address');
+    has(await one(InvoiceModel, bill.id), { tax_status: 'held', tax_problem: 'address_incomplete', tax_amount: 0, total_amount: 15_010, revision: bill.revision }, 'and the draft says why');
+    await refused(() => action(InvoiceModel, 'issue', bill), 422, 'tax_problem', 'issuing it');
+
+    account = await one(BillingAccountModel, account.id);
+    ({ row: account } = await edit(BillingAccountModel, account, { billing_address: texas }));
+    const sales = [{ name: 'Sales tax', percent: '8.25', taxable_amount: 10_010, amount: 826 }];
+    bill = await taxOf(bill.id);
+    has(shaped('invoice', bill), { tax_status: 'ready', tax_problem: '', tax_provider: 'fixed', tax_warning: false, tax_amount: 826, total_amount: 15_836, taxes: sales }, 'now it is worked out');
+    shaped('invoice tax', bill.taxes[0]);
+    has(shaped('line', bill.lines[0]), { net_amount: 10_010, taxable_amount: 10_010, tax_amount: 826, tax_name: 'Sales tax', tax_percent: '8.25', zero_tax_reason: '', tax_part: 'goods' }, 'a line with tax');
+    has(bill.lines[1], { tax_amount: 0, zero_tax_reason: 'nontaxable' }, 'and one that has none');
+    has(await taxOf(bill.id), { revision: bill.revision }, 'asking again changes nothing');
+
+    // An exemption that arrives before the bill is issued.
+    let exemption = shaped('tax_exemption', await save(TaxExemptionModel, { account: account.id, region: 'US-TX', reason: 'Resale', certificate_number: 'R-1', starts_on: today(), expires_on: today(30) }));
+    has(exemption, { revision: 1, is_active: true, certificate_file_id: null }, 'it needs no approval');
+    shaped('tax_exemption list', (await list(TaxExemptionModel, { account: account.id }))[0]);
+    qc.clear();
+    has((await read(() => billing.useMyAccounts())).rows.map((row) => shaped('my account', row)).find((row) => row.uuid === account.uuid),
+        { billing_address: texas, tax_number: '', tax_exemptions: [{ region: 'US-TX', expires_on: today(30) }] }, 'the customer sees it');
+    await refused(() => action(InvoiceModel, 'issue', bill), 409, 'record_changed', 'issuing another total than was on screen');
+    has(await one(InvoiceModel, bill.id), { state: 'draft', tax_amount: 0, total_amount: 15_010, taxes: [] }, 'the draft has the new one');
+    ({ row: exemption } = await edit(TaxExemptionModel, exemption, { region: 'US', is_active: false }));
+    has(exemption, { revision: 2, is_active: false, region: 'US-TX' }, 'switched off, and always for the same place');
+    bill = await taxOf(bill.id);
+    ({ row: bill } = await action(InvoiceModel, 'issue', bill));
+    has(bill, { state: 'issued', tax_amount: 826, balance_amount: 15_836, supplied_on: today(-1), taxes: sales }, 'issued with its tax');
+    assert.deepEqual([bill.issued_by_profile.tax_ids, bill.bill_to.tax_number], [tax_ids, ''], 'with the tax numbers of both');
+    await refused(() => taxOf(bill.id), 409, 'wrong_state', 'the tax of an issued bill is final');
+    let shown = await mine(bill);
+    has(shown, { tax_amount: 826, taxes: sales, tax_notes: [], transfer: null, refunds: [], is_disputed: false }, 'what the customer reads');
+    has(shaped('my line', shown.lines[0]), { tax_amount: 826, tax_name: 'Sales tax', tax_percent: '8.25' });
+    ({ row: bill } = await action(InvoiceModel, 'credit', bill, { reason: 'Damaged', lines: [{ line: bill.lines[0].id, amount: 4004 }] }));
+    has(bill, { credited_amount: 4334, balance_amount: 11_502 }, 'a credit gives its tax back');
+    assert.deepEqual([bill.credit_notes[0].tax_amount, bill.credit_notes[0].total_amount], [330, 4334]);
+    await refused(() => action(InvoiceModel, 'use_transfer', bill), 409, 'wrong_state', 'no bank transfer has arrived');
+    assert.deepEqual(await list(BillingAccountModel, { issuer, unplaced: 1 }), [], 'and no account has one');
+
+    // A tax number changes the tax only after someone looked it up.
+    ({ row: account } = await edit(BillingAccountModel, account, { billing_address: { line1: 'Beispielweg 1', city: 'Berlin', postal_code: '10115', country: 'DE' }, tax_number: 'DE123456789' }));
+    has(account, { tax_number: 'DE123456789', tax_number_confirmed: false }, 'a new tax number');
+    has(await admin.previewInvoice({ account: account.id, lines }), { tax_amount: 1902, total_amount: 16_912 }, 'VAT');
+    await refused(() => action(BillingAccountModel, 'confirm_tax_number', account, {}), 400, 'invalid_field', 'confirming it without a reason');
+    ({ row: account } = await action(BillingAccountModel, 'confirm_tax_number', account, { reason: 'Looked up' }));
+    has(account, { tax_number_confirmed: true }, 'confirmed');
+    ({ row: bill } = await create(InvoiceModel, { account: account.id, lines }));
+    ({ row: bill } = await action(InvoiceModel, 'issue', await taxOf(bill.id)));
+    has(bill.lines[0], { tax_amount: 0, zero_tax_reason: 'reverse_charge' }, 'so the customer accounts for the VAT');
+    shown = await mine(bill);
+    assert.deepEqual(shown.tax_notes, [(await one(IssuerModel, issuer)).reverse_charge_note], 'and the bill says so');
+    assert.equal(shown.bill_to.tax_number, 'DE123456789');
+    ({ row: bill } = await create(InvoiceModel, { account: account.id, lines, ship_to: { ...texas, region: 'NV' } }));
+    bill = await taxOf(bill.id);
+    has(bill, { tax_status: 'ready', tax_warning: true, tax_amount: 0 }, 'a place without a rate');
+    assert.equal(bill.lines[0].zero_tax_reason, 'not_registered');
+    const kinds = (await list(BillingEventModel, { account: account.id, sort: 'id', size: 100 })).map((row) => row.kind);
+    for (const kind of ['exemption.created', 'exemption.updated', 'account.tax_number_confirmed']) assert(kinds.includes(kind), `${kind} is in the history`);
+
+    // A tax service is told of each sale, and of what is taken back.
+    await setUp({ tax_provider: 'fake' });
+    await edit(BillingAccountModel, await one(BillingAccountModel, tester.id), { billing_address: texas });
+    ({ row: bill } = await create(InvoiceModel, { account: tester.id, lines }));
+    ({ row: bill } = await action(InvoiceModel, 'issue', await taxOf(bill.id)));
+    has(bill, { tax_provider: 'fake', tax_amount: 826 }, 'a bill whose tax came from a tax service');
+    await action(InvoiceModel, 'void', bill, { reason: 'By mistake' });
+    const records = await list(TaxRecordModel, { invoice: bill.id, sort: 'id' });
+    assert.deepEqual(records.map((row) => [shaped('tax_record list', row).kind, row.part]), [['sale', 'goods'], ['reversal', 'goods']], 'its sale and what was taken back');
+    shaped('tax_record', await one(TaxRecordModel, records[0].id));
+    await refused(() => write(() => TaxRecordModel.useAction('retry'), { id: records[0].id, payload: true }), 409, 'wrong_state', 'only a failed one is sent again');
+    await setUp({ tax_provider: '' });
+}
+
+/** What only a provider makes: every row that this server has. */
+async function provided() {
+    for (const [model, name] of [['RefundModel', 'refund'], ['DisputeModel', 'dispute'], ['PayoutModel', 'payout'], ['PayoutItemModel', 'payout_item']]) {
+        const rows = await list(admin[model], { size: 100 });
+        if (!rows.length) unchecked.push(`${name} (no rows)`);
+        for (const row of rows) {
+            shaped(REPLIES[`${name} list`] ? `${name} list` : name, row);
+            shaped(name, await one(admin[model], row.id));
+        }
+    }
+}
+
 // ── What only the mock can show ───────────────────────────────────────
 
 /** The type that describes each reply. */
 const TYPES = {
     'billing/types.ts': {
         BillingApproval: 'approval ref', InvoiceIssuer: 'my issuer', MyAccount: 'my account', MyInvoiceRow: 'my invoice list', MyInvoice: 'my invoice', MyInvoiceLine: 'my line',
-        MyInvoicePayment: 'my payment line', MyPayment: 'my payment', MyPaymentMethod: 'my method', MyPlan: 'my plan', MySubscription: 'my subscription',
+        InvoiceTax: 'invoice tax', MyTransfer: 'my transfer', MyRefund: 'my refund', MyPayResult: 'my pay', MyInvoicePayment: 'my payment line', MyPayment: 'my payment', MyPaymentMethod: 'my method', MyPlan: 'my plan', MySubscription: 'my subscription',
         MyScheduledChange: 'my scheduled change', MyOverview: 'my overview', MyAutopay: 'my autopay', MyPrintLink: 'my print link',
     },
     'admin/billing/types.ts': {
@@ -760,8 +888,9 @@ const TYPES = {
         BillingEventRow: 'event list', BillingEvent: 'event', DiscountRow: 'discount list', Discount: 'discount', PendingItemRow: 'pending_item list', PendingItem: 'pending_item',
         ShippingOptionRow: 'shipping_option list', ShippingOption: 'shipping_option', CreditNoteRow: 'credit_note list', CreditNote: 'credit_note', ApprovalRow: 'approval list',
         Approval: 'approval', PaymentAttemptRow: 'attempt list', PaymentAttempt: 'attempt', PaymentMethodRef: 'method ref', BillingProviderRow: 'provider list',
-        BillingProvider: 'provider', ProviderEventRow: 'provider_event list', ProviderEvent: 'provider_event', TaxExemption: 'tax_exemption', Refund: 'refund', Dispute: 'dispute',
-        Payout: 'payout', PlanRef: 'plan ref', BillingPlanRow: 'plan list', BillingPlan: 'plan', PlanPrice: 'plan price', SubscriptionRow: 'subscription list', Subscription: 'subscription',
+        BillingProvider: 'provider', ProviderEventRow: 'provider_event list', ProviderEvent: 'provider_event', TaxExemptionRow: 'tax_exemption list', TaxExemption: 'tax_exemption',
+        TaxRecordRow: 'tax_record list', TaxRecord: 'tax_record', PaymentRef: 'payment ref', RefundRow: 'refund list', Refund: 'refund', DisputeRow: 'dispute list', Dispute: 'dispute',
+        PayoutRow: 'payout list', Payout: 'payout', PayoutItem: 'payout_item', PlanRef: 'plan ref', BillingPlanRow: 'plan list', BillingPlan: 'plan', PlanPrice: 'plan price', SubscriptionRow: 'subscription list', Subscription: 'subscription',
         ScheduledChange: 'scheduled change', BillingOptions: 'options', BillingNotice: 'notice', AccountingConnectionRow: 'accounting list',
         AccountingConnection: 'accounting', AccountingLinkRow: 'accounting_link list', AccountingLink: 'accounting_link', AccountingEvent: 'accounting event',
         AccountingTotal: 'accounting total', MissingCode: 'missing code',
@@ -789,14 +918,14 @@ async function types() {
 const LETTERS = { v: 'view_billing', m: 'manage_billing', r: 'record_payments', f: 'refund_payments', a: 'approve_money', c: 'configure_billing' };
 const ACCESS = {
     issuer: 'sys.vmc sys.c',
-    account: 'vmr m stop_autopay=m hold=m release_hold=m',
+    account: 'vmr m stop_autopay=m confirm_tax_number=m hold=m release_hold=m',
     invoice: 'vmr m issue=m void=m write_off=m use_credit=m add_line=m remove_line=m add_discount=m remove_discount=m set_shipping=m credit=m rebill=m send=m '
-        + 'revoke_links=m create_link=m',
-    payment: 'vmr r return_payment=r refund=f',
+        + 'revoke_links=m create_link=m use_transfer=m calculate_tax=m',
+    payment: 'vmrf r return_payment=r refund=f',
     event: 'vm -', discount: 'vm m end=m', pending_item: 'vm m remove=m', shipping_option: 'sys.vm sys.m', credit_note: 'vm -',
-    approval: 'vmra a approve=a reject=a',
+    approval: 'vmrfa a approve=a reject=a',
     attempt: 'vmr -', provider: 'sys.vmc sys.c set_keys=sys.c', provider_event: 'sys.vmc -',
-    tax_exemption: 'vm m approve=m reject=m', refund: 'vm -', dispute: 'vm -', payout: 'sys.vm -',
+    refund: 'vmrf -', dispute: 'vmrf - set_payment=r', payout: 'sys.vm -', payout_item: 'sys.vm -', tax_exemption: 'vm m', tax_record: 'vm - retry=m',
     plan: 'sys.vm sys.m add_price=sys.m', subscription: 'vm m cancel=m undo_cancel=m change=m force_change=m cancel_change=m preview_change=m',
     notice: 'vm -', accounting: 'sys.vmc sys.c', accounting_link: 'sys.vm sys.m retry=sys.m',
 };
@@ -879,7 +1008,6 @@ async function examples() {
     assert(invoices.some((row) => row.mode === 'test' && row.number.startsWith('TEST-')), 'a test invoice');
     assert(invoices.some((row) => row.currency === 'JPY'), 'an invoice in yen');
     assert(invoices.some((row) => row.credited_amount && row.balance_amount), 'an invoice that is credited in part');
-    assert(invoices.some((row) => row.state === 'issued' && row.tax_status === 'pending' && row.tax_amount), 'an invoice that waits for its tax record');
     const books = (row) => row.state !== 'issued' || row.total_amount === row.paid_amount + row.balance_amount + row.written_off_amount + row.credited_amount;
     assert(invoices.every(books), 'every invoice adds up');
     const processing = invoices.find((row) => row.status === 'processing');
@@ -889,11 +1017,11 @@ async function examples() {
     assert(!payments.some((row) => row.attempt_id === attempts[0].id), 'and not a payment yet');
     const returned = payments.find((row) => row.state === 'returned');
     const { allocations } = await one(admin.PaymentModel, returned.id);
-    has(await one(admin.InvoiceModel, allocations[0].invoice_id), { status: 'open', paid_amount: 0 }, 'the invoice of a returned payment is open again');
+    has(await one(admin.InvoiceModel, allocations[0].invoice_id), { state: 'issued', paid_amount: 0 }, 'the invoice of a returned payment is open again');
     assert((await list(admin.BillingAccountModel, { credit_amount__gt: 0 })).length, 'an account with credit');
     const untaxed = invoices.find((row) => row.state === 'draft' && row.total_amount === 73_000);
-    await refused(() => action(admin.InvoiceModel, 'issue', untaxed), 422, 'tax_unavailable', 'issuing while the tax service is down');
-    has(await one(admin.InvoiceModel, untaxed.id), { state: 'draft', revision: untaxed.revision }, 'and nothing was issued');
+    await refused(() => action(admin.InvoiceModel, 'issue', untaxed), 503, 'tax_unavailable', 'issuing while the tax service is down');
+    has(await one(admin.InvoiceModel, untaxed.id), { state: 'draft', revision: untaxed.revision, tax_status: 'waiting', tax_problem: 'no_answer' }, 'and nothing was issued');
     const subscription = (await list(admin.SubscriptionModel, {})).find((row) => row.scheduled_change);
     has(shaped('scheduled change', subscription.scheduled_change), { kind: 'downgrade', effective_on: subscription.period_end }, 'a smaller plan at the period end');
     shaped('plan ref', subscription.plan);
@@ -905,8 +1033,10 @@ async function examples() {
         [['autopay', 'failed', 'insufficient_funds'], ['autopay', 'canceled', 'action_required']], 'a charge that failed twice');
     await found('InvoiceModel', { autopay_state: 'held', mode: 'live', balance_amount__gt: 0 });
     await found('InvoiceModel', { state: 'void', recurring_on__isnull: false });
-    const { pay_invoice } = await one(admin.SubscriptionModel, (await found('SubscriptionModel', { state: 'pending', period_start__isnull: false })).id);
-    has(await found('InvoiceModel', { uuid: pay_invoice }), { state: 'issued', due_on: here() }, 'the bill of a sign-up');
+    const signUps = [];
+    for (const row of await list(admin.SubscriptionModel, { state: 'pending', period_start__isnull: false })) signUps.push((await one(admin.SubscriptionModel, row.id)).pay_invoice);
+    assert(signUps.includes(null), 'a sign-up whose first bill was cancelled');
+    has(await found('InvoiceModel', { uuid: signUps.find(Boolean) }), { state: 'issued', due_on: here() }, 'the bill of a sign-up');
     await found('SubscriptionModel', { state: 'active', ends_on__isnull: false });
     const uncoded = { is_active: true, accounting_code__in: ',' };
     assert.deepEqual([(await found('BillingPlanModel', uncoded)).slug, (await found('ShippingOptionModel', uncoded)).slug], ['pro-year', 'freight'], 'without an accounting code');
@@ -917,11 +1047,38 @@ async function examples() {
     for (const status of ['sent', 'failed', 'unknown']) shaped('accounting event', (await found('AccountingLinkModel', { status })).event);
     has(await one(admin.AccountingConnectionModel, (await found('AccountingConnectionModel', {})).id), { kind: 'fake', mode: 'test', queue: { waiting: 0, unknown: 1, failed: 1 } }, 'the books of the test accounts');
 
+    // Tax, and what comes after a payment.
+    for (const [params, values] of [[{ tax_status: 'needed' }, { tax_amount: 0 }], [{ tax_status: 'held' }, { tax_problem: 'address_incomplete' }], [{ tax_status: 'ready', tax_warning: true }, { taxes: [] }]]) {
+        has(await one(admin.InvoiceModel, (await found('InvoiceModel', { state: 'draft', ...params })).id), values, `a draft with ${JSON.stringify(params)}`);
+    }
+    await found('InvoiceModel', { state: 'issued', tax_warning: true });
+    for (const status of ['recorded', 'failed', 'waiting']) await found('TaxRecordModel', { status });
+    await found('TaxRecordModel', { kind: 'reversal', credit_note__isnull: false });
+    for (const params of [{ region: 'US-TX', expires_on__gte: here(), expires_on__lte: here(30) }, { expires_on__lt: here() }, { expires_on__isnull: true }, { is_active: false }]) await found('TaxExemptionModel', params);
+    assert.deepEqual((await list(admin.BillingAccountModel, { unplaced: 1 })).map((row) => row.unplaced_amount), [10_000], 'a bank transfer that pays no bill');
+    for (const status of ['created', 'submitted', 'action_required', 'succeeded', 'failed']) await found('RefundModel', { status });
+    await found('RefundModel', { source: 'provider' });
+    await found('PaymentModel', { shortfall_amount__gt: 0 });
+    for (const params of [{ status: 'open', taken_amount: 0 }, { status: 'open', taken_amount__gt: 0 }, { status: 'won' }, { kind: 'dispute', status: 'lost' }, { kind: 'return', payment__isnull: false },
+        { kind: 'return', payment__isnull: true }]) await found('DisputeModel', params);
+    for (const contents of ['waiting', 'complete', 'mismatch', 'not_listed']) await found('PayoutModel', { contents });
+    for (const row of await list(admin.PayoutModel, { contents: 'complete' })) {
+        const { items } = await one(admin.PayoutModel, row.id);
+        assert.equal(items.reduce((sum, item) => sum + shaped('payout_item', item).net_amount, 0), row.amount, 'a payout adds up');
+    }
+    const online = await list(admin.PaymentModel, { attempt__isnull: false, size: 100 });
+    for (const { data: paid } of await Promise.all(online.map((row) => client.mojoCall(`/api/billing/payment/${row.id}`)))) {
+        const back = (rows, name) => rows.reduce((sum, each) => sum + (each.status === 'failed' ? 0 : each[name]), 0);
+        assert.deepEqual([paid.refunded_amount, paid.returned_amount], [back(paid.refunds, 'amount'), back(paid.disputes, 'taken_amount')], 'what went back of a payment');
+        const used = paid.allocations.reduce((sum, part) => sum + part.amount, 0);
+        assert.equal(used + paid.unused_amount + paid.refunded_amount + paid.returned_amount - paid.shortfall_amount, paid.amount, 'every online payment adds up');
+    }
+
     const names = {
         BillingEventModel: 'event', IssuerModel: 'issuer', BillingAccountModel: 'account', PaymentModel: 'payment', DiscountModel: 'discount', PendingItemModel: 'pending_item',
         ShippingOptionModel: 'shipping_option', CreditNoteModel: 'credit_note', ApprovalModel: 'approval', PaymentAttemptModel: 'attempt',
         BillingProviderModel: 'provider', ProviderEventModel: 'provider_event', TaxExemptionModel: 'tax_exemption', RefundModel: 'refund', DisputeModel: 'dispute',
-        PayoutModel: 'payout', BillingPlanModel: 'plan', SubscriptionModel: 'subscription', BillingNoticeModel: 'notice',
+        PayoutModel: 'payout', PayoutItemModel: 'payout_item', TaxRecordModel: 'tax_record', BillingPlanModel: 'plan', SubscriptionModel: 'subscription', BillingNoticeModel: 'notice',
         AccountingConnectionModel: 'accounting', AccountingLinkModel: 'accounting_link', InvoiceModel: 'invoice',
     };
     assert.deepEqual(Object.keys(names).sort(), Object.keys(admin).filter((name) => name.endsWith('Model')).sort(), 'every model is checked');
@@ -934,14 +1091,17 @@ async function examples() {
         shaped(name, await one(admin[model], rows[0].id));
     }
 
-    const saved = await one(admin.BillingAccountModel, (await list(admin.PaymentAttemptModel, {}))[0].account_id);
+    const saved = await one(admin.BillingAccountModel, attempts[0].account_id);
     shaped('method ref', saved.default_payment_method);
     shaped('method ref', (await one(admin.PaymentAttemptModel, attempts[0].id)).payment_method);
 
     // The customer pages of the same person.
     const accounts = (await read(() => billing.useMyAccounts())).rows;
     assert.deepEqual([...new Set(accounts.map((row) => `${row.mode} ${row.currency}`))].sort(), ['live JPY', 'live USD', 'test USD'], 'my accounts');
+    accounts.forEach((row) => shaped('my account', row));
+    assert(accounts.some((row) => row.tax_number_confirmed) && accounts.some((row) => row.tax_number && !row.tax_number_confirmed), 'a tax number that is confirmed, and one that is not');
     const main = accounts.find((row) => row.credit_amount);
+    assert.deepEqual(main.tax_exemptions.map((row) => [row.region, row.expires_on]), [['US-TX', here(20)], ['US-NM', null]], 'where the customer pays no tax now');
     const states = (await read(() => billing.useMyInvoices({ size: 100 }))).rows.map((row) => row.status);
     assert(states.includes('closed') && !states.includes('written_off') && !states.includes('draft'), 'a customer sees `closed` and no draft');
     const overview = shaped('my overview', await read(() => billing.useMyOverview(main.uuid)));
@@ -1047,7 +1207,7 @@ async function requestIds() {
     await form.close();
 
     // A repeat is not compared with a newer revision.
-    const [draft] = await list(InvoiceModel, { state: 'draft', total_amount__lt: 73_000 });
+    const [draft] = await list(InvoiceModel, { account: mainInvoice.account_id, state: 'draft', total_amount__lt: 73_000 });
     const act = await mount(() => billing.useBillingAction(InvoiceModel, 'issue'));
     wire.lose = true;
     await assert.rejects(() => run(() => act.now.mutateAsync({ row: draft })), { message: 'Failed to fetch' });
@@ -1067,7 +1227,7 @@ async function approvals() {
     const { ApprovalModel, BillingAccountModel, BillingEventModel, PaymentModel, InvoiceModel, IssuerModel } = admin;
     const [waiting] = await list(ApprovalModel, { state: 'waiting' });
     has(waiting, { kind: 'manual_payment', status: 'waiting', amount: 900_000 }, 'someone else asked for this');
-    if (landed(14834)) assert.deepEqual(Object.keys(waiting.account).sort(), ['id', 'name', 'uuid'], 'the customer\'s name and no more: whoever approves may not read accounts');
+    if (landed(14834)) assert.deepEqual(Object.keys(waiting.account).sort(), ['id', 'mode', 'name', 'uuid'], 'the customer\'s name and no more: whoever approves may not read accounts');
     let account = await one(BillingAccountModel, waiting.account_id);
     const { row: agreed } = await action(ApprovalModel, 'approve', waiting);
     has(shaped('approval', agreed), { status: 'approved' }, 'approve answers with the request');
@@ -1140,48 +1300,75 @@ async function approvals() {
     await signIn(SHOWCASE);
 }
 
-/** What is left of a payment after a refund, and of an invoice with tax after a credit. */
+/** Credit after a refund, and an invoice with tax after a credit. */
 async function balances() {
-    const { PaymentModel, InvoiceModel, RefundModel, BillingAccountModel, CreditNoteModel } = admin;
-    const total = (rows, name) => rows.reduce((sum, row) => sum + row[name], 0);
-    const [card] = await list(PaymentModel, { method_kind: 'card', unused_amount__gt: 0 });
-    const adds = async () => {
-        const row = await one(PaymentModel, card.id);
-        const refunds = (await list(RefundModel, { payment: card.id })).filter((refund) => refund.status !== 'failed');
-        assert(refunds.length, 'the example has a refund');
-        assert.equal(row.amount, total(row.allocations, 'amount') + row.unused_amount + total(refunds, 'amount'), 'a payment adds up');
-        return row.unused_amount;
-    };
-    const unused = await adds();
+    const { PaymentModel, InvoiceModel, BillingAccountModel, CreditNoteModel } = admin;
+    const [card] = await list(PaymentModel, { method_kind: 'card', amount: 40_000 }), unused = async () => (await one(PaymentModel, card.id)).unused_amount;
+    assert(card.refunded_amount, 'the example has a refund');
     const { credit_amount } = await one(BillingAccountModel, card.account_id);
     const part = (await list(InvoiceModel, { account: card.account_id, state: 'issued', size: 100 })).find((row) => row.status === 'part_paid' && !row.pending_amount);
     await action(InvoiceModel, 'use_credit', part, { amount: 100 });
-    assert.equal(await adds(), unused - 100, 'the oldest payment gives the credit, and no refunded money comes back');
+    assert.equal(await unused(), card.unused_amount - 100, 'the oldest payment gives the credit, and no refunded money comes back');
     assert.equal((await one(BillingAccountModel, card.account_id)).credit_amount, credit_amount - 100);
 
-    let taxed = await one(InvoiceModel, (await list(InvoiceModel, { state: 'issued', tax_status: 'pending' }))[0].id);
-    has(taxed, { total_amount: 54_125, tax_amount: 4125 }, 'the example with tax');
+    let taxed = await one(InvoiceModel, (await list(InvoiceModel, { state: 'issued', total_amount: 54_125 }))[0].id);
+    has(taxed, { tax_amount: 4125, taxes: [{ name: 'Sales tax', percent: '8.25', taxable_amount: 50_000, amount: 4125 }] }, 'the example with tax');
     ({ row: taxed } = await action(InvoiceModel, 'credit', taxed, { reason: 'Part', lines: [{ line: taxed.lines[0].id, amount: 20_000 }] }));
     has(taxed, { credited_amount: 21_650, balance_amount: 32_475 }, 'a credit gives its tax back');
     ({ row: taxed } = await action(InvoiceModel, 'credit', taxed, { reason: 'The rest' }));
     has(taxed, { status: 'credited', credited_amount: 54_125, balance_amount: 0 }, 'and all of it can be credited');
-    assert.deepEqual((await list(CreditNoteModel, { invoice: taxed.id, sort: 'id' })).map((note) => note.total_amount), [21_650, 32_475]);
+    assert.deepEqual((await list(CreditNoteModel, { invoice: taxed.id, sort: 'id' })).map((note) => [note.total_amount, note.tax_amount]), [[21_650, 1650], [32_475, 2475]]);
+}
+
+/** Refunds, what a bank takes back, and a bank transfer that pays no bill. */
+async function goesBack() {
+    const { PaymentModel, RefundModel, DisputeModel, InvoiceModel, BillingAccountModel, PaymentAttemptModel } = admin;
+    const first = async (model, params) => one(model, ((await list(model, params))[0] ?? assert.fail(`no example for ${JSON.stringify(params)}`)).id);
+    let card = await first(PaymentModel, { method_kind: 'card', amount: 40_000 });
+    const { unused_amount, refunded_amount } = card, sendBack = (row, values) => action(PaymentModel, 'refund', row, { reason: 'Returned one', ...values });
+    await refused(() => sendBack(card, { amount: unused_amount + 1 }), 422, 'over_limit', 'more than what is left');
+    ({ row: card } = await sendBack(card, { amount: 2500 }));
+    has(card, { state: 'cleared', unused_amount: unused_amount - 2500, refunded_amount: refunded_amount + 2500 }, 'a refund answers with its payment');
+    has(shaped('refund', await first(RefundModel, { payment: card.id })), { amount: 2500, status: 'submitted', source: 'staff', reason: 'Returned one' }, 'and is a record of its own');
+    await refused(async () => sendBack(await first(PaymentModel, { method_kind: 'bank', hold_until__gt: Math.floor(Date.now() / 1000), unused_amount__gt: 0 })), 409, 'wrong_state', 'a bank payment that can still be taken back');
+    const [asked] = await list(DisputeModel, { status: 'open', taken_amount__gt: 0 });
+    await refused(async () => sendBack(await one(PaymentModel, asked.payment_id)), 409, 'dispute_open', 'a payment that the bank holds');
+
+    // The bank took 60,000 back, and does not say of which payment.
+    let taken = await first(DisputeModel, { kind: 'return', payment__isnull: true });
+    has(taken, { amount: 60_000, taken_amount: 60_000, payment: null });
+    const paid = async (amount) => first(PaymentModel, { account: taken.account.id, method_kind: 'bank', amount });
+    await refused(async () => sendBack(await paid(20_000)), 409, 'wrong_state', 'a refund before someone said which');
+    await refused(async () => action(DisputeModel, 'set_payment', taken, { payment: card.id }), 404, 'not_found', 'the payment of another customer');
+    ({ row: taken } = await action(DisputeModel, 'set_payment', taken, { payment: (await paid(50_000)).id }));
+    has(shaped('dispute', taken), { amount: 50_000, taken_amount: 50_000 }, 'as much as that payment was');
+    has(shaped('payment ref', taken.payment), { state: 'returned', returned_amount: 50_000 }, 'which is gone');
+    const rest = await first(DisputeModel, { account: taken.account.id, payment__isnull: true });
+    has(rest, { amount: 10_000, provider_ref: taken.provider_ref }, 'the rest waits for the next answer');
+    await action(DisputeModel, 'set_payment', rest, { payment: (await paid(20_000)).id });
+    const part = await paid(20_000);
+    has(part, { state: 'cleared', returned_amount: 10_000, unused_amount: 0 }, 'a payment of which a part was taken back');
+    has(await one(InvoiceModel, part.allocations[0].invoice_id), { paid_amount: 10_000, balance_amount: 10_000 }, 'so its bill is owed again in part');
+
+    const [owner] = await list(BillingAccountModel, { unplaced: 1 });
+    let bill = await first(InvoiceModel, { account: owner.id, state: 'issued', balance_amount__gt: 0 });
+    qc.clear();
+    has(await read(() => billing.useMyInvoice(bill.uuid)), { tax_amount: 0, taxes: [], tax_notes: ['Reverse charge: the customer accounts for the tax.'] }, 'a bill where the customer accounts for the tax');
+    const { total_amount } = bill;
+    ({ row: bill } = await action(InvoiceModel, 'use_transfer', bill));
+    has(bill, { status: 'paid', paid_amount: total_amount }, 'paid with money that had arrived');
+    has(await one(BillingAccountModel, owner.id), { unplaced_amount: owner.unplaced_amount - total_amount, credit_amount: owner.credit_amount }, 'and the rest still pays no bill');
+    has(await first(PaymentAttemptModel, { invoice: bill.id }), { source: 'staff', status: 'succeeded', transfer: null });
+    await refused(() => action(InvoiceModel, 'use_transfer', bill), 409, 'wrong_state', 'a paid bill');
+    const waits = (await list(PaymentAttemptModel, { status: 'action_required', size: 100 })).find((row) => row.transfer);
+    has(shaped('my transfer', waits.transfer), { missing_amount: waits.amount - 90_000 }, 'a transfer that arrived in part');
+    has((await action(InvoiceModel, 'use_transfer', await one(InvoiceModel, waits.invoice_id))).row, { status: 'part_paid', paid_amount: 90_000 }, 'pays what it can');
+    has(await one(PaymentAttemptModel, waits.id), { status: 'canceled', transfer: null }, 'and is waited for no longer');
 }
 
 async function payloads() {
-    const { PaymentModel, SubscriptionModel, InvoiceModel, BillingProviderModel } = admin;
-    const [card] = await list(PaymentModel, { method_kind: 'card', unused_amount__gt: 0 });
-    const shown = await one(PaymentModel, card.id);
-    const key = PaymentModel.keys.one(card.id);
-    const view = await mount(() => billing.useBillingAction(PaymentModel, 'refund'));
-    qc.setQueryData(key, shown);
-    const { row, approval, result } = await run(() => view.now.mutateAsync({ row: shown, values: { amount: 2500, reason: 'Returned one' } }));
-    assert.deepEqual([row, approval], [null, null]);
-    has(shaped('refund', result), { payment_id: card.id, amount: 2500, status: 'submitted' }, 'a refund is a result');
-    assert.equal(qc.getQueryData(key).method_kind, 'card', 'and is never cached as the payment');
-    await view.close();
-
-    const plan = (await list(SubscriptionModel, {})).find((entry) => !entry.scheduled_change);
+    const { SubscriptionModel, InvoiceModel, BillingProviderModel } = admin;
+    const plan = (await list(SubscriptionModel, { state: 'active' })).find((entry) => !entry.scheduled_change);
     has((await action(SubscriptionModel, 'preview_change', plan, { plan: 'pro' })).result, { amount: 5000, currency: 'USD' }, 'a preview is a result');
     assert.deepEqual(Object.keys(posts().at(-1).body), ['change'], 'and is sent as `change`');
     assert.equal(posts().at(-1).body.change.preview, true, 'which the hook marks as a preview');
@@ -1194,6 +1381,10 @@ async function payloads() {
     const secret = `fk_test_${'9'.repeat(24)}`;
     const kept = await action(BillingProviderModel, 'set_keys', provider, { api_key: secret });
     assert(kept.row.has_keys && !JSON.stringify(kept).includes(secret), 'a key never comes back');
+    for (const public_key of ['fpk_live_1', '']) {
+        const { row } = await action(BillingProviderModel, 'set_keys', await one(BillingProviderModel, provider.id), { public_key });
+        has(row, { public_key, has_keys: true }, 'the public one does, and can be taken away');
+    }
     await run(() => new Promise((resolve) => setTimeout(resolve, 10)));
     assert(!JSON.stringify(qc.getMutationCache().getAll().map((entry) => entry.state)).includes(secret), 'and is not kept in memory');
 }
@@ -1329,7 +1520,7 @@ async function customerPays() {
     assert.deepEqual(Object.keys(posts()[0].body).sort(), ['idempotency_key', 'return_url'], 'the request ID is at the top level');
     assert.notEqual(keyOf(posts()[0]), keyOf(posts()[1]), 'trying again after a refused payment is a new one');
     has(shaped('my payment', result.payment), { status: 'waiting', amount: bill.balance_amount }, 'a payment that waits');
-    assert.equal(result.redirect_url, 'https://portal.example.com/billing');
+    has(shaped('my pay', result), { redirect_url: 'https://portal.example.com/billing', form: null }, 'and the page to pay on');
     // The page the person comes back to. Mounted once, it asks again by itself
     // until the payment moves, and then the invoice beside it follows.
     const back = await mount(() => ({ bill: billing.useMyInvoice(bill.uuid).data, payment: billing.useMyPayment(result.payment.uuid).data }));
@@ -1360,23 +1551,35 @@ async function payments(account) {
     const comesBack = async ({ payment }) => { qc.clear(); await client.mojoCall(`/api/billing/my/payment/${payment.uuid}`); return (await client.mojoCall(`/api/billing/my/payment/${payment.uuid}`)).data.status; };
     const { revision } = await bill();
     let left = 1000;
-    for (const [ends, status, paid] of [['failed', 'failed', 0], ['canceled', 'canceled', 0], ['waiting', 'waiting', 0], ['returned', 'returned', 0], [null, 'cleared', 100]]) {
-        const started = await pay(ends);
+    for (const [ends, status, paid] of [['failed', 'failed', 0], ['canceled', 'canceled', 0], ['waiting', 'waiting', 0], ['awaiting_transfer', 'awaiting_transfer', 0], ['returned', 'returned', 0],
+        [null, 'cleared', 100]]) {
+        const started = shaped('my pay', await pay(ends));
         has(started, { redirect_url: return_url, payment: { ...started.payment, status: 'waiting' } }, 'the page to pay on');
         assert.equal(await comesBack(started), status);
         left -= paid;
-        has(await bill(), { balance_amount: left, can_pay_online: true }, `after a payment that is ${status}`);
+        const { transfer, ...now } = await bill();
+        has(now, { balance_amount: left, can_pay_online: true }, `after a payment that is ${status}`);
+        if (status === 'awaiting_transfer') has(shaped('my transfer', transfer), { missing_amount: 100 }, 'the bill says where to send the money');
+        else assert.equal(transfer, null, 'no bank transfer is waited for');
     }
     await refused(() => my('pay', { uuid, revision, values: { return_url } }), 409, 'record_changed', 'paying what was on screen before');
 
     const methods = async (more) => { qc.clear(); return (await read(() => billing.useMyMethods(account.uuid, more))).rows; };
     const [bank, card] = await methods();
     assert.deepEqual([bank.kind, card.kind], ['bank', 'card']);
-    has(await pay(null, { method: card.uuid }), { redirect_url: null, payment: { uuid: (await list(PaymentAttemptModel, { invoice: id }))[0].uuid, status: 'cleared', amount: 100, currency: 'USD' } }, 'a saved card is charged at once');
+    has(await pay(null, { method: card.uuid }), { redirect_url: null, payment: { uuid: (await list(PaymentAttemptModel, { invoice: id }))[0].uuid, status: 'cleared', amount: 100, currency: 'USD', transfer: null } }, 'a saved card is charged at once');
     await refused(() => pay('failed', { method: card.uuid }), 422, 'payment_refused', 'a saved card that is declined');
     has((await list(PaymentAttemptModel, { invoice: id }))[0], { status: 'failed', failure_code: 'declined' }, 'which is on record');
     has((await pay(null, { method: bank.uuid })).payment, { status: 'pending' }, 'a saved bank account takes days');
     has(await bill(), { balance_amount: 800, can_pay_online: false }, 'and until then nobody pays again');
+    // The business can say how much it takes in which way.
+    const issuer = await one(admin.IssuerModel, (await one(InvoiceModel, id)).issuer.id);
+    const { row: limited } = await edit(admin.IssuerModel, issuer, { card_max_amount: 50, bank_debit_max_amount: 50, bank_transfer_min_amount: null });
+    const other = (await action(InvoiceModel, 'issue', (await create(InvoiceModel, { account: mainInvoice.account_id, lines })).row)).row;
+    qc.clear();
+    has(await read(() => billing.useMyInvoice(other.uuid)), { can_pay_online: false, charge_on: null }, 'too much for a card and for a bank debit');
+    await refused(() => my('pay', { uuid: other.uuid, values: { return_url } }), 422, 'over_limit', 'so nobody can pay it online');
+    await edit(admin.IssuerModel, limited, { card_max_amount: null, bank_debit_max_amount: null, bank_transfer_min_amount: 0 });
     const received = await list(PaymentModel, { method_kind: 'card', amount: 100 });
     assert.deepEqual(received.map((row) => row.state), ['cleared', 'cleared', 'returned'], 'only what cleared is a payment');
     const kinds = (await list(BillingEventModel, { invoice: id, sort: 'id', size: 100 })).map((row) => row.kind).filter((kind) => kind.startsWith('payment.') && kind !== 'payment.started');
@@ -1397,7 +1600,7 @@ async function access() {
     const get = async (path, params) => (await client.mojoCall(`/api/billing/${path}`, { params: { size: 100, ...params } })).data;
     const { InvoiceModel } = admin;
     const everyone = await get('account');
-    const branch = everyone.find((row) => row.credit_amount && row.group_id && row.group_id !== mainAccount.group);
+    const branch = everyone.find((row) => row.name === 'Acme Corp Engineering');
     const parent = everyone.find((row) => row.uuid === mainAccount.uuid);
     const under = everyone.filter((row) => row.group_id === parent.group_id || row.group_id === branch.group_id).map((row) => row.id).sort();
 
@@ -1484,6 +1687,7 @@ try {
         await part('customer pays', customerPays);
         await part('request IDs', requestIds);
         await part('approvals', approvals);
+        await part('money that goes back', goesBack);
         await part('payload actions', payloads);
         await part('balances', balances);
         await part('plans', () => plans(row.id));

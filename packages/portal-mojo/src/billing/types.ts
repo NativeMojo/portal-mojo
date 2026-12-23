@@ -15,8 +15,7 @@ export type BillingErrorCode =
     | 'invalid_field' | 'idempotency_key_required' | 'not_found' | 'record_changed'
     | 'idempotency_conflict' | 'wrong_state' | 'already_exists' | 'over_limit'
     | 'own_request' | 'not_supported' | 'payment_in_progress' | 'payment_refused' | 'provider_unavailable'
-    | 'tax_unavailable' | 'address_incomplete' // #14832
-    | 'dispute_open' // #14833
+    | 'tax_needed' | 'tax_problem' | 'tax_unavailable' | 'dispute_open'
     | 'hold_active'; // #14837
 
 export interface BillingAddress {
@@ -30,15 +29,23 @@ export interface BillingAddress {
 }
 
 /** Who an invoice is for, frozen when it was issued. Empty on a draft. */
-export interface BillTo { name?: string; address?: BillingAddress; email?: string }
+export interface BillTo {
+    name?: string;
+    address?: BillingAddress;
+    email?: string;
+    /** Missing on an invoice from before it existed. */
+    tax_number?: string;
+}
+/** A tax number of the business, such as `EIN` or `VAT number`. */
+export interface TaxId { name: string; value: string }
 /** Who sent an invoice, frozen when it was issued. Empty on a draft. */
 export interface InvoiceIssuer {
     name?: string;
     address?: BillingAddress;
     email?: string;
     timezone?: string;
-    tax_ids?: string[]; // #14832
-    /** These three are empty when the business has none, and missing on an invoice from before they existed. */
+    /** These four are empty when the business has none, and missing on an invoice from before they existed. */
+    tax_ids?: TaxId[];
     logo_url?: string;
     brand_color?: string;
     /** Printed at the bottom. Plain text that can have several lines. */
@@ -49,13 +56,25 @@ export type LineKind = 'item' | 'subscription' | 'charge' | 'shipping';
 export type PaymentMethodKind = 'bank' | 'check' | 'cash' | 'other' | 'goodwill' | 'card';
 export type SubscriptionStatus = 'pending' | 'active' | 'past_due' | 'ended';
 export type PlanInterval = 'month' | 'year';
-/** One tax on one line. #14832 */
-export interface LineTax { name: string; rate: string; amount: number }
+/** Why a line has no tax. Empty when it has. */
+export type ZeroTaxReason =
+    | 'not_registered' | 'not_supported' | 'no_tax_here' | 'nontaxable' | 'product_exempt' | 'customer_exempt'
+    | 'reverse_charge' | 'zero_rated' | 'too_small' | 'no_amount';
+/** One tax of an invoice: all lines with this name and percent. */
+export interface InvoiceTax {
+    name: string;
+    /** Text without the sign, such as `8.25`. */
+    percent: string;
+    /** What it was worked out from. */
+    taxable_amount: number;
+    amount: number;
+}
+export type RefundStatus = 'created' | 'submitted' | 'action_required' | 'succeeded' | 'failed';
 
 export type ApprovalKind =
     | 'manual_payment' | 'goodwill' | 'payment_return' | 'credit_note' | 'discount' | 'pending_item'
     | 'invoice_issue' | 'limit_change'
-    | 'refund' // #14833
+    | 'refund'
     | 'forced_change'; // #14835
 /** A write that waits for a second person. `approve` on the `approval` model does the work. */
 export interface BillingApproval {
@@ -92,6 +111,14 @@ export interface MyAccount {
     can: { pay: boolean; cancel: boolean };
     /** null on a person's own account. */
     group: number | null;
+    /** The five below go on new bills. Only the business can change them. */
+    billing_address: BillingAddress;
+    shipping_address: BillingAddress;
+    tax_number: string;
+    /** The business looked the number up. Until then it changes no tax. */
+    tax_number_confirmed: boolean;
+    /** Where the customer pays no tax now: `US` or `US-TX`, until the last day. */
+    tax_exemptions: { region: string; expires_on: BillingDate | null }[];
 }
 
 /** An invoice in a list. A `test` one is not a real bill: mark it clearly. */
@@ -101,12 +128,12 @@ export interface MyInvoiceRow {
     status: MyInvoiceStatus;
     mode: BillingMode;
     currency: string;
+    tax_amount: number;
     total_amount: number;
     balance_amount: number;
     issued_on: BillingDate;
     due_on: BillingDate;
     revision: number;
-    disputed?: boolean; // #14833
     /** An automatic charge waits for this person: `approve_charge`. */
     needs_approval: boolean;
     /** The day it is charged by itself, or null. */
@@ -123,9 +150,12 @@ export interface MyInvoiceLine {
     list_amount: number;
     discount_amount: number;
     waived_amount: number;
-    tax_amount?: number; // #14832
-    taxes?: LineTax[]; // #14832
-    zero_tax_reason?: string; // #14832
+    tax_amount: number;
+    tax_name: string;
+    /** Text without the sign, such as `8.25`. It can be `0` on a line without tax. */
+    tax_percent: string;
+    /** Empty for `not_registered` and `not_supported`, which concern only the business. */
+    zero_tax_reason: '' | Exclude<ZeroTaxReason, 'not_registered' | 'not_supported'>;
     period_start: BillingDate | null;
     /** The first day after the period. */
     period_end: BillingDate | null;
@@ -144,8 +174,26 @@ export interface MyInvoicePayment {
 export interface MyCreditNote {
     number: string;
     issued_on: BillingDate;
+    /** With its tax. */
     total_amount: number;
+    tax_amount: number;
     customer_note: string;
+}
+
+/** The bank transfer that a bill waits for. */
+export interface MyTransfer {
+    /** The provider's page that says where to send it. */
+    url: string;
+    waits_until: BillingDate;
+    /** What has not arrived yet. */
+    missing_amount: number;
+}
+/** Money sent back, of an online payment made for this bill. */
+export interface MyRefund {
+    amount: number;
+    currency: string;
+    status: RefundStatus;
+    created: BillingTime;
 }
 
 /** One invoice or receipt. */
@@ -167,25 +215,39 @@ export interface MyInvoice extends MyInvoiceRow {
     shipping_name: string;
     credit_notes: MyCreditNote[];
     can_pay_online: boolean;
-    tax_amount?: number; // #14832
-    tax_notes?: string[]; // #14832
+    /** A row for each tax. Empty when nothing was taxed. */
+    taxes: InvoiceTax[];
+    /** Sentences that the law wants on the bill. */
+    tax_notes: string[];
+    /** null when it waits for no bank transfer. */
+    transfer: MyTransfer | null;
+    refunds: MyRefund[];
+    /** The customer's bank has an open dispute about a payment on it. */
+    is_disputed: boolean;
     /** The account's `uuid`. */
     account: string;
 }
 
-/** `pending`: the money is on its way, for example a bank debit. `returned`: the bank took it back. */
-export type MyPaymentStatus = 'waiting' | 'pending' | 'cleared' | 'failed' | 'canceled' | 'returned';
+/**
+ * `pending`: the money is on its way, for example a bank debit. `awaiting_transfer`: the
+ * customer chose a bank transfer and must send it. `returned`: the bank took it back.
+ */
+export type MyPaymentStatus = 'waiting' | 'awaiting_transfer' | 'pending' | 'cleared' | 'failed' | 'canceled' | 'returned';
 export interface MyPayment {
     uuid: string;
     status: MyPaymentStatus;
     amount: number;
     currency: string;
+    /** null unless it is `awaiting_transfer`. */
+    transfer: MyTransfer | null;
 }
 /** The `result` of `useMyBillingAction('pay')`. */
 export interface MyPayResult {
     payment: MyPayment;
     /** Send the person here. null when nothing is left for them to do, as with most saved methods. */
     redirect_url: string | null;
+    /** The provider's form for your own page, when `embedded: true` was sent. null otherwise. */
+    form: { provider: string; client_secret: string; public_key: string } | null;
 }
 
 export interface MyPaymentMethod {
@@ -255,5 +317,6 @@ export interface MyOverview {
     overdue_amount: number;
     credit_amount: number;
     currency: string;
-    next_invoice: { date: BillingDate; estimated_amount: number } | null;
+    /** `plus_tax`: tax may come on top of the estimate. */
+    next_invoice: { date: BillingDate; estimated_amount: number; plus_tax: boolean } | null;
 }

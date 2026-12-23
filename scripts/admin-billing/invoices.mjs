@@ -193,7 +193,7 @@ export default {
     },
     'the totals of a bill add up': async () => {
         await open('/invoices', OPERATOR);
-        const bills = (await list('invoice')).filter((row) => row.number && row.currency === 'USD');
+        const bills = (await list('invoice')).filter((row) => row.state === 'issued' && row.currency === 'USD');
         for (const part of ['tax_amount', 'discount_amount', 'credited_amount', 'written_off_amount']) {
             const bill = bills.find((row) => row[part] > 0) ?? assert.fail(`the examples need a bill with ${part}`);
             await open(`/invoices?search=${bill.number}`, OPERATOR);

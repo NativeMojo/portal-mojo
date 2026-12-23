@@ -3,9 +3,10 @@ import { requireRow, type BillingModel } from '../../billing/request';
 import type {
     AccountingConnection, AccountingConnectionRow, AccountingLink, AccountingLinkRow, Approval, ApprovalRow, BillingAccount,
     BillingAccountRow, BillingEvent, BillingEventRow, BillingNotice, BillingPlan, BillingPlanRow, BillingProvider, BillingProviderRow,
-    CreditNote, CreditNoteRow, Discount, DiscountRow, Dispute, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow, Payment,
-    PaymentAttempt, PaymentAttemptRow, PaymentRow, Payout, PendingItem, PendingItemRow, ProviderEvent, ProviderEventRow, Refund,
-    ShippingOption, ShippingOptionRow, Subscription, SubscriptionRow, TaxExemption,
+    CreditNote, CreditNoteRow, Discount, DiscountRow, Dispute, DisputeRow, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow,
+    Payment, PaymentAttempt, PaymentAttemptRow, PaymentRow, Payout, PayoutItem, PayoutRow, PendingItem, PendingItemRow, ProviderEvent,
+    ProviderEventRow, Refund, RefundRow, ShippingOption, ShippingOptionRow, Subscription, SubscriptionRow, TaxExemption,
+    TaxExemptionRow, TaxRecord, TaxRecordRow,
 } from './types';
 
 // An account's records take a permission held on its group, so these are bare
@@ -16,6 +17,7 @@ const VIEW_MONEY = [...VIEW, 'record_payments'];
 const MANAGE = ['manage_billing'];
 const RECORD = ['record_payments'];
 const REFUND = ['refund_payments'];
+const VIEW_PAID = [...VIEW_MONEY, ...REFUND];
 const APPROVE = ['approve_money'];
 // Business-wide records are not for a member of one group.
 const SYS_VIEW = ['sys.view_billing', 'sys.manage_billing'];
@@ -57,7 +59,7 @@ export const IssuerModel = billingModel<IssuerRow, Issuer>('issuer', {
 export const BillingAccountModel = billingModel<BillingAccountRow, BillingAccount>('account', {
     view: VIEW_MONEY, manage: MANAGE,
     actions: {
-        ...rows(MANAGE, 'stop_autopay'),
+        ...rows(MANAGE, 'stop_autopay', 'confirm_tax_number'),
         ...rows(MANAGE, 'hold', 'release_hold'), // #14837
     },
 });
@@ -71,7 +73,9 @@ export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
         ...rows(MANAGE, 'credit'),
         // A void bill of a plan: answers with the new draft, not with this invoice.
         ...rows(MANAGE, 'rebill'),
-        ...rows(MANAGE, 'send', 'revoke_links'),
+        ...rows(MANAGE, 'send', 'revoke_links', 'use_transfer'),
+        // Takes no request ID: `useAction('calculate_tax')` with `payload: true`, then `invalidateBilling`.
+        ...rows(MANAGE, 'calculate_tax'),
         // `url` and `expires_at`. The address cannot be shown again.
         create_link: { permissions: MANAGE, response: 'payload' },
     },
@@ -79,12 +83,18 @@ export const InvoiceModel = billingModel<InvoiceRow, Invoice>('invoice', {
 });
 
 export const PaymentModel = billingModel<PaymentRow, Payment>('payment', {
-    view: VIEW_MONEY, manage: RECORD,
+    view: VIEW_PAID, manage: RECORD,
     actions: {
         ...rows(RECORD, 'return_payment'),
-        refund: { permissions: REFUND, response: 'payload' }, // #14833
+        ...rows(REFUND, 'refund'),
     },
 });
+/** Made by `refund` of a payment. */
+export const RefundModel = billingModel<RefundRow, Refund>('refund', { view: VIEW_PAID });
+/** `set_payment` says which payment a returned bank transfer had paid. */
+export const DisputeModel = billingModel<DisputeRow, Dispute>('dispute', { view: VIEW_PAID, actions: rows(RECORD, 'set_payment') });
+export const PayoutModel = billingModel<PayoutRow, Payout>('payout', { view: SYS_VIEW });
+export const PayoutItemModel = billingModel<PayoutItem>('payout_item', { view: SYS_VIEW });
 
 export const BillingEventModel = billingModel<BillingEventRow, BillingEvent>('event', { view: VIEW });
 
@@ -100,7 +110,7 @@ export const ShippingOptionModel = billingModel<ShippingOptionRow, ShippingOptio
 export const CreditNoteModel = billingModel<CreditNoteRow, CreditNote>('credit_note', { view: VIEW });
 /** Whoever asked can never approve. Filter lists on `state`, not `status`. */
 export const ApprovalModel = billingModel<ApprovalRow, Approval>('approval', {
-    view: [...VIEW_MONEY, ...APPROVE], manage: APPROVE, actions: rows(APPROVE, 'approve', 'reject'),
+    view: [...VIEW_PAID, ...APPROVE], manage: APPROVE, actions: rows(APPROVE, 'approve', 'reject'),
     normalizeListParams: dropShown,
 });
 
@@ -112,15 +122,12 @@ export const ProviderEventModel = billingModel<ProviderEventRow, ProviderEvent>(
     view: [...SYS_VIEW, ...SYS_CONFIGURE],
 });
 
-// #14832
-export const TaxExemptionModel = billingModel<TaxExemption>('tax_exemption', {
-    view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'approve', 'reject'),
+/** `create` takes no request ID: `useSave`, then `invalidateBilling`. An edit takes the revision. */
+export const TaxExemptionModel = billingModel<TaxExemptionRow, TaxExemption>('tax_exemption', { view: VIEW, manage: MANAGE });
+/** `retry` takes no request ID: see `AccountingLinkModel`. */
+export const TaxRecordModel = billingModel<TaxRecordRow, TaxRecord>('tax_record', {
+    view: VIEW, actions: rows(MANAGE, 'retry'),
 });
-
-// #14833
-export const RefundModel = billingModel<Refund>('refund', { view: VIEW });
-export const DisputeModel = billingModel<Dispute>('dispute', { view: VIEW });
-export const PayoutModel = billingModel<Payout>('payout', { view: SYS_VIEW });
 
 export const BillingPlanModel = billingModel<BillingPlanRow, BillingPlan>('plan', {
     view: SYS_VIEW, manage: SYS_MANAGE, actions: rows(SYS_MANAGE, 'add_price'),

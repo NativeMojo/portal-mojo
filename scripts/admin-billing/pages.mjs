@@ -62,7 +62,7 @@ export default {
         }
         for (const page of ['/approvals?', '/payments?billing_tab=online&', '/follow-up?billing_tab=emails&']) {
             await open(page, OPERATOR);
-            await wait(() => rows().length && rows().every((row) => row.textContent.includes('Acme Corp')), `the customers on ${page}`);
+            await wait(() => rows().length && rows().every((row) => /Acme Corp|Globex/.test(row.textContent)), `the customers on ${page}`);
             assert(![...main().querySelectorAll('td')].some((cell) => /^(Account|Person|Invoice) \d+$/.test(cell.textContent.trim())), `${page} has names, not numbers of the database`);
         }
     },

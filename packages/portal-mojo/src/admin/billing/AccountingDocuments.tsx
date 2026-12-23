@@ -25,7 +25,7 @@ export function AccountingDocuments() {
     const { context, params } = useBillingScope(), canRetry = useCan(AccountingLinkModel.permissions.manage!).can;
     const columns = listColumns<AccountingLinkRow>([
         { key: 'event', label: 'Document', hideable: false, render: (row) => <span className="billing-admin-inline">{KINDS[row.event.kind] ?? sentence(row.event.kind)}</span> },
-        { key: 'account', label: 'Customer', render: ({ event }) => <span className="billing-admin-inline">{event.account.name} <TestBadge mode={event.account.mode} /></span> },
+        { key: 'account', label: 'Customer', render: ({ event }) => event.account ? <span className="billing-admin-inline">{event.account.name} <TestBadge mode={event.account.mode} /></span> : '—' },
         { key: 'number', label: 'Number', render: (row) => <span className="billing-admin-inline">{numberOf(row.event)}</span> },
         { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="accounting_link" status={row.status} /> },
         { key: 'error', label: 'What went wrong', render: (row) => <div className="billing-admin-sentence">{row.error || '—'}{canRetry && row.status === 'failed' && <RetryButton row={row} />}</div> },

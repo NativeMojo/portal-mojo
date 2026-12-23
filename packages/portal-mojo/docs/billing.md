@@ -11,9 +11,8 @@ import { InvoiceModel, PaymentModel } from 'portal-mojo/admin/billing';         
 
 The endpoints, fields and rules are on django-mojo's own page,
 `docs/web_developer/billing/README.md`. This page says how to use them from React.
-A field or record marked with a task number (`// #14832`) in the types is not on
-the server yet. The mock already sends it. The server has everything without such a
-mark.
+A field or type marked with a task number (`// #14835`) is not on the server yet.
+The mock already sends it. The server has everything without such a mark.
 
 `portal-mojo/billing` never loads Admin code. Importing either entry point
 registers nothing and sends nothing. The Admin section of the staff pages is one that
@@ -61,7 +60,8 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
 | Plans | `BillingPlanModel`, `SubscriptionModel` |
 | Emails that were sent | `BillingNoticeModel` |
 | Accounting | `AccountingConnectionModel`, `AccountingLinkModel` |
-| Later | `TaxExemptionModel` (#14832), `RefundModel`, `DisputeModel`, `PayoutModel` (#14833) |
+| Money that goes back, or to the business's bank | `RefundModel`, `DisputeModel`, `PayoutModel`, `PayoutItemModel` |
+| Tax | `TaxExemptionModel`, `TaxRecordModel` |
 
 - A list row and a full record have different fields, so they have different
   types: `useList` gives `InvoiceRow`, `useOne` and every write give `Invoice`.
@@ -78,6 +78,17 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
   latest day first, and of two for the same day the newer one counts.
 - **`period_end`, and `ends_on` of a subscription, are the first day after.** The
   last day is the one before. `ends_on` of a discount is its last day.
+- A payment has what the business sent back (`refunded_amount`), what the bank took
+  back (`returned_amount`) and what of that was not there any more
+  (`shortfall_amount`). One record also has its `refunds` and `disputes`. It stays
+  `cleared` until the bank has taken all of it.
+- A bank transfer that pays no invoice is `unplaced_amount` of its account. It is not
+  credit. `useList({ unplaced: 1 })` finds those accounts, and `use_transfer` pays an
+  invoice with it.
+- `tax_status` of a draft says whether its tax is worked out: `needed`, `ready`,
+  `waiting` (it is asked again by itself) or `held` (a person must correct something).
+  `tax_problem` says what. An issued invoice is `ready`, or empty when the business
+  adds no tax. `tax_warning`: a line has no tax because the business has no rate there.
 - What one account can choose from, plans and shipping with prices in its
   currency, is `GET options?account=<id>`: the type is `BillingOptions`. Totals and
   missing codes for the books are `GET accounting/summary` and
@@ -114,20 +125,26 @@ The answer has three fields, and one is filled:
 |---|---|
 | `row` | It is done. This is the record as it is now. |
 | `approval` | Nothing moved. A second person must approve it. It is an answer, not an error. |
-| `result` | The action does not answer with its record: `refund`, `preview_change`, `create_link`, and every customer action |
+| `result` | The action does not answer with its record: `preview_change`, `create_link`, and every customer action |
 
 `preview_change` takes the same values as `change` and changes nothing. The hook
 marks it as a preview.
 
 `rebill` answers with a new draft, and not with the void invoice it was called on.
+`refund` answers with the payment. The refund itself is the newest of its `refunds`.
 
-An account, issuer, plan, shipping option, provider or accounting connection takes
-no request ID. Create those with the model's own `useSave`, and change them with
-`useBillingEdit`. `retry` of a failed
-document takes none either: call `AccountingLinkModel.useAction('retry')` with
-`payload: true`. Do not use the stock `useSave` or `useAction` for anything else.
-They would be refused without a request ID, and they reject an `approval` as an
-error.
+An account, issuer, plan, shipping option, tax exemption, provider or accounting
+connection takes no request ID. Create those with the model's own `useSave`, and
+change them with `useBillingEdit`. For a tax exemption a second click makes a second
+one, so turn the button off while it saves. Three actions take none either: `retry` of a
+document (`AccountingLinkModel`) or of a tax record (`TaxRecordModel`), and
+`calculate_tax` of a draft. Call them with the model's own `useAction` and
+`payload: true`. Do not use the stock `useSave` or `useAction` for anything else. They
+would be refused without a request ID, and they reject an `approval` as an error.
+
+The stock hooks refresh only the lists and records of their own model. Call
+`invalidateBilling(queryClient)` after them, for `calculate_tax` also after an error:
+the draft then says what is wrong.
 
 ### Request IDs
 
@@ -154,6 +171,9 @@ A request ID belongs to what the person is doing, not to the values typed.
 switch (billingErrorCode(error)) {
     case 'record_changed': …   // someone else changed it: show the new record
     case 'over_limit': …
+    case 'tax_problem': …      // correct the address, the tax category or the tax number
+    case 'tax_unavailable': …  // the tax service did not answer: try again later
+    case 'dispute_open': …     // the bank has taken money of this payment back
     default: …                 // null: no permission, no network, or anything else
 }
 ```
@@ -207,6 +227,17 @@ A payment with a saved `method` is charged at once: `redirect_url` is null, and 
 declined card is the error `payment_refused`. A bank account answers `pending`,
 and its money comes days later. `returned` means that the bank took it back.
 
+`awaiting_transfer` means that the customer chose a bank transfer and must send it.
+The payment then has a `transfer`, and so does the invoice: `url` is the provider's page
+that says where to send the money, `missing_amount` what has not arrived yet, and
+`waits_until` how long it is waited for. The money arrives days later, so
+`useMyPayment` stops asking. Another payment ends the wait. `form` of a reply is null.
+
+A saved method above the company's limit is `over_limit`, and `can_pay_online` is false
+when no way to pay is left. `taxes` of an invoice has a row for each tax, `tax_notes`
+sentences to print, and `refunds` what was sent back of its online payments. When
+`next_invoice.plus_tax` of `useMyOverview` is true, tax can come on top of the estimate.
+
 `useMyAutopay` has the words to agree to, and their `version`. Send that `version`
 back with the yes: `values: { account, enabled: true, version, max_amount }`. Its
 `method` is null when there is none that works, and then a yes is `wrong_state`.
@@ -227,11 +258,24 @@ and `billing.member@nativemojo.com` bills one business, Acme Corp.
 | Money on its way | The `processing` invoice, and its `submitted` attempt |
 | A payment that bounced | The `returned` payment, and its invoice that is open again |
 | Credited in full, and in part | Invoices of Acme Corp Engineering |
-| Waiting for tax | The invoice with `tax_status` `pending` |
+| Tax on a bill | "Door controller" of Acme Corp. "Sensor kit" of Acme Corp Engineering also has a line without tax and a credit note |
+| No tax because of an exemption, or because the customer accounts for it | Other new bills of Acme Corp, and "Second seat" of Showcase Operator |
+| Drafts whose tax is not worked out, has a warning, or needs an address | "Spare keys", "Camera for Reno" and "Camera for Austin" of Acme Corp Engineering |
 | Tax service down | `issue` the $730.00 draft: `tax_unavailable` |
+| Exemptions: ends soon, without an end, over, turned off | Acme Corp (two), Acme Corp Engineering, Globex |
+| A tax number to confirm, and one that is | Acme Corp Japan, and Showcase Operator |
+| A sale that the tax service refused, and one that waits | Tax records with `status` `failed` and `waiting` |
+| A bank transfer that arrived in part | "Rack and cabling" of Acme Corp Engineering, and its attempt |
+| A bank transfer that pays no bill | Showcase Operator: `use_transfer` on one of their bills |
+| Refunds in every state | `RefundModel`. The one with `source` `provider` left a `shortfall_amount` |
+| The bank took money back, only asks, lost, won | `DisputeModel`: "Door sensors", "Cable set", "Gate motor" and the $400.00 card payment |
+| A returned transfer of an unknown payment | The dispute without a payment, of Globex: `set_payment` |
+| A bank payment that cannot be refunded yet | "Turnstile" of Globex: `hold_until` |
+| Payouts that add up, do not, are not listed, or are on their way | `PayoutModel` by `contents` |
 | A plan change that waits | The subscription with a `scheduled_change` |
 | Plans that wait, run and have ended | Subscriptions by `state`. One has an agreed price and a last day. |
 | A sign-up that is not paid | The subscription with a `pay_invoice` |
+| A sign-up whose first bill was cancelled | The `pending` subscription "Front desk": it has a `period_start` and no `pay_invoice` |
 | A plan's bill to make again | The void invoice with `recurring_on`: `rebill` |
 | An automatic charge that failed, and one that waits for the customer | Invoices with `autopay_state` `failed` and `held` |
 | An email with no known result | The notice with `sent_at` null |
@@ -241,13 +285,17 @@ and `billing.member@nativemojo.com` bills one business, Acme Corp.
 | Someone to approve | The waiting $9,000.00 payment. The company's limit is $5,000.00. |
 | A test account, and one in yen | Acme Corp (test), and Acme Corp Japan |
 
+Only staff see Globex. For the customer pages of Acme Corp Engineering, sign in as
+`groups.manager@nativemojo.com`, give a member of that group `view_account_billing` and
+`pay_account_billing`, and sign in as that member.
+
 There is no provider behind the mock. `pay` sends the person straight back to
 `return_url`, where the payment waits for the first read and is `cleared` on the
 second. A check or a demo asks for another end before it pays:
 
 ```ts
 import { armMockPayment } from 'portal-mojo/client';
-armMockPayment('failed');   // the next new payment: 'cleared', 'pending', 'failed', 'canceled', 'returned' or 'waiting'
+armMockPayment('failed');   // the next new payment: 'cleared', 'pending', 'awaiting_transfer', 'failed', 'canceled', 'returned' or 'waiting'
 ```
 
 `save_method` sends the person back too, and the next
@@ -256,11 +304,12 @@ armMockPayment('failed');   // the next new payment: 'cleared', 'pending', 'fail
 It is simpler than the server in a few places: an odd cent of a shared discount
 goes to the first line, every shipping option costs its flat amount, only the
 single amount is compared with the approval limit and not the total of 24
-hours, voiding the bill of a sign-up ends that sign-up at once, and records of later
-tasks change in one step. Nothing happens by itself: while the page is open no plan
-is billed, no card is charged and no document is sent. An automatic charge waits only
-when it is above the customer's own limit, and not because it is unusual. When it
-differs from the server, the server is right.
+hours, and a change of a plan is one step. The tax service needs no keys, knows Texas
+(8.25%), Oregon (no tax) and Germany (19% VAT), and has every sale on record at once. A
+refund is `submitted` at once and stays so. Nothing happens by itself: while the page is
+open no plan is billed, no card is charged, no transfer arrives and no document is sent.
+An automatic charge waits only when it is above the customer's own limit, and not
+because it is unusual. When it differs from the server, the server is right.
 
 An app's own mock routes for `/api/billing/` run first, so they still win.
 
@@ -276,12 +325,13 @@ BILLING_LIVE_GROUP=1 npm run verify:billing -- --live
 ```
 
 It refuses any other host. Billing rows cannot be deleted, so use a throwaway
-database. The user needs `view_billing`, `manage_billing`, `record_payments` and
-`configure_billing`, held globally. The server's settings need
+database. The user needs `view_billing`, `manage_billing`, `record_payments`,
+`refund_payments` and `configure_billing`, held globally. The server's settings need
 `BILLING_ALLOW_FAKE_PROVIDER = True` and
 `MOJO_SENSITIVE_BODY_PATHS = ["/api/billing"]`, as in django-mojo's test project. Pay
 links and printing also need `BASE_URL`, and emails `BILLING_EMAIL_ENABLED = True`.
-Without those two the run still passes, and its last line says what it did not
+Refunds, disputes and payouts are checked when the database has some: only a provider
+makes them. Without these the run still passes, and its last line says what it did not
 check. When a server task lands, add its number to
 `LANDED` in `scripts/verify-billing.mjs`, with its steps.
 
