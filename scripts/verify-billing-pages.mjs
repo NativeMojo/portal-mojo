@@ -862,6 +862,7 @@ try {
     const only = process.argv.slice(2);
     for (const [name, part] of Object.entries(parts)) {
         if (only.length && !only.includes(name)) continue;
+        await client.login(OPERATOR, 'mojo', { remember: false });
         await part();
         assert.deepEqual([warned, faults], [[], []], `${name}: nothing goes wrong on the way`);
         console.log(`ok ${name}`);
