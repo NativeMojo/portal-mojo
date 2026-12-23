@@ -56,6 +56,7 @@
         "verify:admin-assistant": "node scripts/verify-admin-assistant.mjs",
         "verify:admin-dashboard": "node scripts/verify-admin-dashboard.mjs",
         "verify:admin-cloudwatch": "node scripts/verify-admin-cloudwatch.mjs",
+        "verify:admin-aws-costs": "node scripts/verify-admin-aws-costs.mjs",
         "verify:admin-groups": "node scripts/verify-admin-groups.mjs",
         "verify:admin-security-tickets": "node scripts/verify-admin-security-tickets.mjs",
         "verify:admin-incidents": "node scripts/verify-admin-incidents.mjs",
