@@ -5,7 +5,7 @@ import * as fmt from '../../ui/format';
 import { useMyBillingAction, useMyPayment } from '../hooks';
 import { money } from '../money';
 import { billingErrorCode } from '../request';
-import type { MyInvoice, MyPaymentStatus, MyPrintLink } from '../types';
+import type { BillingAddress, MyInvoice, MyPaymentStatus, MyPrintLink } from '../types';
 import { openLink, openPay, openUseCredit } from './dialogs';
 import { Fact, InvoiceStatus, PAID_WITH, Pending, TestChip, addressText, periodText, quantity, sayError, type PageProps } from './parts';
 
@@ -30,12 +30,12 @@ function useResult(started: string | null) {
         const timer = setTimeout(() => setSlow(started), 120_000);
         return () => clearTimeout(timer);
     }, [status, started]);
-    const late = status === 'waiting' && slow === started;
+    const late = status === 'waiting' && slow === started, checking = status === 'waiting' && !late;
     const [text, tone] = status ? RESULTS[status] : [];
     const unknown = !status && payment.error && billingErrorCode(payment.error) !== 'not_found';
     return {
-        checking: status === 'waiting' && !late,
-        banner: text ? <p className={`bill-banner bill-banner-${tone}`} role="status">{late ? 'This is taking longer than usual. You can close this page.' : text}</p>
+        checking,
+        banner: text ? <p className={`bill-banner bill-banner-${tone}`} role="status"><span>{checking && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {late ? 'This is taking longer than usual. You can close this page.' : text}</span></p>
             : unknown ? <Pending query={payment} /> : null,
     };
 }
@@ -63,7 +63,7 @@ export function Invoice({ account, base, bill, returned }: PageProps & { bill: M
                 <Facts bill={bill} />
                 <Lines bill={bill} />
                 <Totals bill={bill} />
-                <Records bill={bill} />
+                <Records bill={bill} checking={checking} />
             </article>
         </>
     );
@@ -118,15 +118,21 @@ function Actions({ account, base, bill, canPay }: PageProps & { bill: MyInvoice;
     );
 }
 
+/** A long email breaks after its `@`, not in the middle of a word. */
+function Party({ name, address, email = '' }: { name?: string; address?: BillingAddress; email?: string }) {
+    const [who, where] = email.split('@');
+    return <>{[name, addressText(address), who].filter(Boolean).join('\n')}{where && <>@<wbr />{where}</>}</>;
+}
+
 function Facts({ bill: { bill_to, ship_to, issuer, ...bill } }: { bill: MyInvoice }) {
     return (
         <dl className="bill-facts">
-            <Fact label="From">{[issuer.name, addressText(issuer.address), issuer.email].filter(Boolean).join('\n')}</Fact>
-            <Fact label="Bill to">{[bill_to.name, addressText(bill_to.address), bill_to.email].filter(Boolean).join('\n')}</Fact>
+            <Fact label="From"><Party {...issuer} /></Fact>
+            <Fact label="Bill to"><Party {...bill_to} /></Fact>
             <Fact label="Ship to">{addressText(ship_to)}</Fact>
             <Fact label="Date">{fmt.date(bill.issued_on)}</Fact>
             <Fact label="Due">{fmt.date(bill.due_on)}</Fact>
-            <Fact label="Your order">{bill.po_number}</Fact>
+            <Fact label="Your order number">{bill.po_number}</Fact>
             <Fact label="Reference">{bill.reference}</Fact>
         </dl>
     );
@@ -144,9 +150,11 @@ function Lines({ bill: { lines, currency } }: { bill: MyInvoice }) {
                     {lines.filter((line) => line.kind !== 'shipping').map((line, index) => (
                         <tr key={index}>
                             <td data-label="Description">
-                                {line.description}
-                                {line.period_start && line.period_end && <small>{periodText(line.period_start, line.period_end)}</small>}
-                                {line.discount_amount > 0 && <small>Discount {less(line.discount_amount, currency)}</small>}
+                                <div>
+                                    {line.description}
+                                    {line.period_start && line.period_end && <small>{periodText(line.period_start, line.period_end)}</small>}
+                                    {line.discount_amount > 0 && <small>Discount {less(line.discount_amount, currency)}</small>}
+                                </div>
                             </td>
                             <td data-label="Quantity" className="num">{quantity(line.quantity)}</td>
                             <td data-label="Price" className="num">{money(line.unit_amount, currency)}</td>
@@ -183,8 +191,10 @@ function Totals({ bill }: { bill: MyInvoice }) {
     );
 }
 
-function Records({ bill }: { bill: MyInvoice }) {
+function Records({ bill, checking }: { bill: MyInvoice; checking: boolean }) {
     const { currency, issuer } = bill;
+    // Not while it is paid another way, or it would be paid twice.
+    const mustPay = bill.balance_amount > 0 && bill.status !== 'processing' && !bill.charge_on && !checking;
     return (
         <>
             {bill.payments.length > 0 && (
@@ -212,7 +222,7 @@ function Records({ bill }: { bill: MyInvoice }) {
                 </section>
             )}
             {bill.customer_note && <section aria-label="Note"><h3 className="panel-subtitle">Note</h3><p className="bill-text">{bill.customer_note}</p></section>}
-            {bill.payment_instructions && bill.balance_amount > 0 && bill.status !== 'processing' && (
+            {bill.payment_instructions && mustPay && (
                 <section aria-label="How to pay"><h3 className="panel-subtitle">How to pay</h3><p className="bill-text">{bill.payment_instructions}</p></section>
             )}
             {issuer.footer && <footer className="bill-foot bill-text">{issuer.footer}</footer>}

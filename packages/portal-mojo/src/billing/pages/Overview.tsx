@@ -19,7 +19,12 @@ export function Overview({ account, base }: PageProps) {
                 <MetricCard label="Next invoice" value={next_invoice ? fmt.date(next_invoice.date) : 'None'} hint={next_invoice ? `about ${money(next_invoice.estimated_amount, currency)}` : undefined} />
             </div>
             {nextCharge && <p className="bill-note"><i className="bi bi-arrow-repeat" aria-hidden="true" /> Next automatic charge: <b>{fmt.date(nextCharge)}</b></p>}
-            {rows.length ? <section className="panel" aria-label="Bills to pay"><BillTable rows={rows} base={base} /></section> : <Empty>There is nothing to pay.</Empty>}
+            {rows.length ? (
+                <section aria-label="Bills to pay">
+                    <h3 className="panel-subtitle">Bills to pay</h3>
+                    <div className="panel"><BillTable rows={rows} base={base} /></div>
+                </section>
+            ) : <Empty>There is nothing to pay.</Empty>}
         </div>
     );
 }

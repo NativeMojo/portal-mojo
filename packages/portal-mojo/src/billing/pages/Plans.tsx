@@ -1,7 +1,7 @@
 // The plans of an account. Changing one waits for #14835.
 import { Link } from 'react-router-dom';
 import * as fmt from '../../ui/format';
-import { confirmGuardrail } from '../../ui/guardrail';
+import { modal } from '../../ui/modal';
 import { toast } from '../../ui/toast';
 import { Badge } from '../../ui/ui';
 import { useMyBillingAction, useMySubscriptions } from '../hooks';
@@ -35,8 +35,9 @@ function Plan({ row, base, canCancel }: { row: MySubscription; base: string; can
     const price = row.unit_amount == null ? null : `${row.quantity === 1 ? '' : `${quantity(row.quantity)} × `}${money(row.unit_amount, row.currency)} per ${plan.interval}`;
 
     const end = async () => {
-        const sure = await confirmGuardrail({
-            title: `Cancel ${plan.name}?`, effect: whatHappens(row), why: ['Only the business can undo this.'], confirmText: 'Cancel plan', cancelText: 'Keep plan',
+        const sure = await modal.confirm({
+            title: `Cancel ${plan.name}?`, confirmText: 'Cancel plan', cancelText: 'Keep plan', danger: true,
+            message: <div className="bill-lines"><p>{whatHappens(row)}</p><p><b>Only the business can undo this.</b></p></div>,
         });
         if (sure) cancel.mutate({ uuid: row.uuid, revision: row.revision }, { onSuccess: () => { toast.success(`${plan.name} was cancelled.`); }, onError: sayError });
     };
@@ -55,8 +56,8 @@ function Plan({ row, base, canCancel }: { row: MySubscription; base: string; can
                 <Fact label="Next invoice">{row.bills_on && fmt.date(row.bills_on)}</Fact>
                 {/* One that ends before it starts never ran. */}
                 <Fact label="Last day">{ends_on && ends_on > row.starts_on && fmt.date(dayBefore(ends_on))}</Fact>
-                <Fact label="Bill">{row.pay_invoice && <Link to={`${base}/invoices/${row.pay_invoice}`}>See and pay</Link>}</Fact>
             </dl>
+            {row.pay_invoice && <div><Link className="btn btn-primary" to={`${base}/invoices/${row.pay_invoice}`}>See and pay the bill</Link></div>}
         </section>
     );
 }

@@ -81,7 +81,7 @@ export const Fact = ({ label, children }: { label: string; children: ReactNode }
 
 /** What automatic payment does with a bill. */
 const ChargeNote = ({ bill }: { bill: MyInvoiceRow }) =>
-    bill.needs_approval ? <small>Needs your OK</small> : bill.charge_on ? <small>Will be charged on {fmt.date(bill.charge_on)}</small> : null;
+    bill.needs_approval ? <Badge tone="warning">Needs your OK</Badge> : bill.charge_on ? <small>Will be charged on {fmt.date(bill.charge_on)}</small> : null;
 
 export function BillTable({ rows, base }: { rows: MyInvoiceRow[]; base: string }) {
     const navigate = useNavigate();
@@ -95,7 +95,7 @@ export function BillTable({ rows, base }: { rows: MyInvoiceRow[]; base: string }
                             <td data-label="Number"><span className="bill-row"><Link to={`${base}/invoices/${bill.uuid}`}>{bill.number}</Link><TestChip mode={bill.mode} /></span></td>
                             <td data-label="Date">{fmt.date(bill.issued_on)}</td>
                             <td data-label="Due">{fmt.date(bill.due_on)}</td>
-                            <td data-label="Status"><InvoiceStatus status={bill.status} /><ChargeNote bill={bill} /></td>
+                            <td data-label="Status"><div><InvoiceStatus status={bill.status} /> <ChargeNote bill={bill} /></div></td>
                             <td data-label="Total" className="num">{money(bill.total_amount, bill.currency)}</td>
                             <td data-label="Balance" className="num">{money(bill.balance_amount, bill.currency)}</td>
                         </tr>

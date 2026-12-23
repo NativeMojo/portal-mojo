@@ -192,11 +192,12 @@ async function oneBill() {
         assert.equal(totals['No longer due'], rest && full.status !== 'void' ? `−${money(rest, 'USD')}` : undefined);
         for (const line of full.lines) if (line.period_end) assert(text().includes(`${date(line.period_start)} to ${date(dayBefore(line.period_end))}`), 'the last day of a period is the day before its end');
         for (const line of full.lines) for (const value of Object.values(line.detail)) if (typeof value === 'string' && !line.description.includes(value)) assert(!text().includes(value), 'the project\'s own data of a line is not shown');
-        assert.equal(text().includes('How to pay'), full.balance_amount > 0 && full.status !== 'processing', `${full.number}: how to pay`);
+        assert.equal(text().includes('How to pay'), full.balance_amount > 0 && full.status !== 'processing' && !full.charge_on, `${full.number}: how to pay`);
+        if (full.charge_on) seen.add('charged by itself');
         assert.equal(main().querySelector('footer').textContent, full.issuer.footer);
         if (rest) seen.add('closed');
     }
-    assert.deepEqual(seen.size, 4, `the bills of the mock show only ${[...seen]}`);
+    assert.deepEqual(seen.size, 5, `the bills of the mock show only ${[...seen]}`);
 }
 
 const staffAccount = async (account) => (await list('account')).find((found) => found.uuid === account.uuid);
@@ -233,6 +234,7 @@ async function paying() {
         await shows('Checking your payment');
         assert(!text().includes('Paid'), 'nothing is paid before the server says so');
         assert.equal(buttons('Pay').length, 0, 'no second payment while the first is checked');
+        assert(!text().includes('How to pay'), 'and none by hand');
         const [{ body }] = pays();
         assert.equal(body.return_url, `http://localhost/?group=1#/billing${path}/return`, 'the way back keeps the group');
         assert(!('method' in body) && !('amount' in body));
@@ -542,7 +544,7 @@ async function plans() {
     says('Truck 7', 'Not started', `Starts on${date(day(14))}`);
     says(late.reference || 'Payment overdue', 'Payment overdue');
     says('Pro', 'Active', `2 × ${money(running.unit_amount, 'USD')} per month`, `Period${date(running.period_start)} to ${date(dayBefore(running.period_end))}`, `Next invoice${date(running.bills_on)}`);
-    await click('See and pay');
+    await click('See and pay the bill');
     await arrive(`/${acme.uuid}/invoices/${signUp.pay_invoice}`);
 
     await editCompany('northwind', { customer_can_cancel: true });
