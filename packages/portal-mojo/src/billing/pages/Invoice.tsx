@@ -49,49 +49,49 @@ interface Paying { payment: MyPayment; form: ProviderForm }
 
 export function Invoice({ account, base, bill, returned }: PageProps & { bill: MyInvoice; returned?: boolean }) {
     const [paying, setPaying] = useState<Paying | null>(null), [shown, setShown] = useState<ProviderForm | null>(null);
-    const { checking, banner } = useResult(returned && !paying ? sessionStorage.getItem(STARTED + bill.uuid) : null, bill.can_pay_online);
+    const { checking, banner } = useResult(returned ? sessionStorage.getItem(STARTED + bill.uuid) : null, bill.can_pay_online);
+    // The result takes the place of the form, at one moment.
+    const open = returned ? null : paying;
     const top = useRef<HTMLDivElement>(null), place = useRef<HTMLDivElement>(null);
     const back = `${base}/invoices/${bill.uuid}/return`, navigate = useNavigate(), qc = useQueryClient();
-    const finish = () => {
-        setPaying(null);
-        navigate(back);
-    };
+    const finish = () => navigate(back);
     const close = () => {
         sessionStorage.removeItem(STARTED + bill.uuid);
         setPaying(null);
         void invalidateBilling(qc);
     };
-    // The form lives as long as `paying`, and not longer than this page. It is here and
+    // The form lives as long as it is open, and not longer than this page. It is here and
     // not in a component of its own, which StrictMode would mount twice.
     useEffect(() => {
-        if (!paying) return undefined;
-        const { form } = paying, look = () => top.current?.scrollIntoView({ block: 'start' });
+        if (!open) return undefined;
+        const { form } = open, look = () => top.current?.scrollIntoView({ block: 'start' });
         // The provider puts a frame here. Its `load` does not bubble.
         place.current!.addEventListener('load', () => setShown(form), { capture: true, once: true });
         form.mount(place.current!, finish);
         look();
         return () => {
             form.destroy();
+            setPaying(null);
             look();
         };
-    }, [paying]);
+    }, [open]);
     // Paid in another tab, or here and the server was faster than the form.
-    useEffect(() => { if (paying && !bill.can_pay_online) finish(); }, [paying, bill.can_pay_online]);
+    useEffect(() => { if (open && !bill.can_pay_online) finish(); }, [open, bill.can_pay_online]);
     return (
         <div ref={top} className="bill-stack">
             {banner}
-            {paying && (
+            {open && (
                 <section className="panel bill-pay" aria-label="Payment form">
                     <header className="bill-head">
                         <div>
                             <div className="eyebrow">Invoice {bill.number}</div>
-                            <h2 className="panel-title">Pay {money(paying.payment.amount, paying.payment.currency)}</h2>
+                            <h2 className="panel-title">Pay {money(open.payment.amount, open.payment.currency)}</h2>
                         </div>
                         <TestChip mode={bill.mode} />
                         <button type="button" className="btn bill-end" onClick={close}>Close</button>
                     </header>
                     <div className="bill-form">
-                        {shown !== paying.form && <p role="status"><i className="bi bi-arrow-repeat spin" aria-hidden="true" /> Opening the payment form</p>}
+                        {shown !== open.form && <p role="status"><i className="bi bi-arrow-repeat spin" aria-hidden="true" /> Opening the payment form</p>}
                         <div ref={place} />
                     </div>
                 </section>
@@ -111,11 +111,11 @@ export function Invoice({ account, base, bill, returned }: PageProps & { bill: M
                     )}
                 </header>
                 <AtTheBank bill={bill} />
-                {!paying && <Actions account={account} base={base} bill={bill} back={back} canPay={account.can.pay && !checking} onForm={setPaying} />}
+                {!open && <Actions account={account} base={base} bill={bill} back={back} canPay={account.can.pay && !checking} onForm={setPaying} />}
                 <Facts bill={bill} />
                 <Lines bill={bill} />
                 <Totals bill={bill} />
-                <Records bill={bill} busy={checking || !!paying} />
+                <Records bill={bill} busy={checking || !!open} />
             </article>
         </div>
     );
