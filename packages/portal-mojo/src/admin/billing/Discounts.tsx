@@ -41,7 +41,7 @@ export function DiscountList({ account }: { account?: BillingAccountRef }) {
         { key: 'name', label: 'Name', sortable: true, hideable: false },
         ...(account ? [] : [{ key: 'account', label: 'Customer', render: (row: DiscountRow) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> }]),
         { key: 'size', label: 'Discount', render: (row) => sizeText(row, account?.currency) },
-        { key: 'covers', label: 'Takes off', render: (row) => coversText(row.covers) },
+        { key: 'covers', label: 'Applies to', render: (row) => coversText(row.covers) },
         { key: 'ends_on', label: 'When', sortable: true, render: whenText },
         { key: 'status', label: 'Status', render: (row) => { const { text, tone } = statusOf(row); return <Badge tone={tone}>{text}</Badge>; } },
     ]);
@@ -72,7 +72,7 @@ function DiscountDetail({ id, close }: { id: number; close: () => void }) {
                     <div className="detail-section">
                         <FlatRow label="Customer"><button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button></FlatRow>
                         <FlatRow label="Discount">{discountText(row, row.account.currency)}</FlatRow>
-                        <FlatRow label="Takes off">{coversText(row.covers)}</FlatRow>
+                        <FlatRow label="Applies to">{coversText(row.covers)}</FlatRow>
                         <FlatRow label="When">{whenText(row)}</FlatRow>
                         <Fact label="Used on">{row.used_on_id != null && <button type="button" className="billing-admin-link" onClick={() => void openInvoice(context, row.used_on_id!)}>Open the bill</button>}</Fact>
                         <Fact label="Reason">{row.reason}</Fact>

@@ -41,7 +41,7 @@ export function DiscountFields({ value, currency, onChange }: { value: DiscountD
     return (
         <div className="form-grid">
             <Field label="Name" required>{(id) => <input id={id} className="input" maxLength={128} value={value.name} onChange={(event) => set({ name: event.target.value })} />}</Field>
-            <Field label="Takes off" help="Shipping is only discounted when you choose it.">
+            <Field label="Applies to" help="Shipping is only discounted when you choose it.">
                 {(id) => <Select id={id} value={value.covers} options={COVERS} onChange={(covers) => set({ covers: String(covers) })} />}
             </Field>
             <Field label="Type">{(id) => <Select id={id} value={value.kind} options={KINDS} onChange={(kind) => set({ kind: kind as DiscountDraft['kind'] })} />}</Field>

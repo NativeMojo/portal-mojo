@@ -26,6 +26,7 @@ export default {
         assert.deepEqual(await shown('Overdue bills'), [String(late.length)]);
         assert.deepEqual(await shown('Drafts'), [String(invoices.filter((row) => row.mode === 'live' && row.state === 'draft').length)]);
         assert.deepEqual([await shown('Approvals waiting'), await shown('Payments that need a person'), await shown('Webhooks that need a person')], [['1'], ['1'], ['1']]);
+        for (const label of ['Approvals waiting', 'Payments that need a person', 'Webhooks that need a person']) assert(card(label).textContent.includes('Also of test accounts'), `${label} says what it counts`);
 
         const usd = owed.filter((row) => row.currency === 'USD');
         await click(card('Owed').querySelector('a[href*="currency=USD"]'));

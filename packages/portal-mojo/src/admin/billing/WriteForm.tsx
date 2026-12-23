@@ -1,6 +1,6 @@
 // The form around every billing write: one request for each click, the server's
 // sentence when it refuses, and closed on an answer.
-import { useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { billingErrorCode, type BillingOutcome } from '../../billing';
 import type { GroupContextValue } from '../../client/runtime';
 import { confirmGuardrail, toast, type Guardrail, type ModalSize } from '../../ui';
@@ -50,6 +50,9 @@ export function WriteForm<Row>({ dialog, title, intro, submitText, danger, ready
     const running = useRef(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const alert = useRef<HTMLDivElement>(null);
+    // The button stays at the bottom of a long form, and the sentence is at its top.
+    useEffect(() => { if (error) alert.current?.scrollIntoView({ block: 'center' }); }, [error]);
     const working = (value: boolean) => { setBusy(value); dialog.setBusy(value); };
 
     const submit = async (event: FormEvent) => {
@@ -80,7 +83,7 @@ export function WriteForm<Row>({ dialog, title, intro, submitText, danger, ready
         <form className="modal-pad billing-admin-form" onSubmit={(event) => void submit(event)} noValidate>
             <h2 className="modal-title">{title}</h2>
             {intro && <div className="modal-message">{intro}</div>}
-            {error && <div className="form-alert" role="alert">{error}</div>}
+            {error && <div ref={alert} className="form-alert" role="alert">{error}</div>}
             {children}
             <div className="modal-actions">
                 <button type="button" className="btn" disabled={busy} onClick={() => dialog.close(null)}>Cancel</button>

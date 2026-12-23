@@ -60,6 +60,7 @@ export default {
         await choose('Customer', 'Acme Corp · USD');
         await type('Name', 'Quarter');
         await type('Percent', '25');
+        await choose('Applies to', 'Plans');
         await type('Reason', 'Deal');
         await pickDay('Last day', day(30));
         await click(input('Only for the next bill that includes waiting charges'));
@@ -70,7 +71,9 @@ export default {
         assert.deepEqual([body.percent_bps, body.ends_on, body.next_invoice_only], [2500, day(30), true]);
         assert(!(await list('discount')).some((found) => found.name === 'Quarter'), 'nothing is given yet');
         const waiting = (await list('approval', { state: 'waiting' })).find((found) => found.kind === 'discount');
-        await open('/plans', SUPERUSER);
+        await open('/approvals?kind=discount', SUPERUSER);
+        await openRow('Give a discount');
+        await opened('Applies toPlans');
         await write('approval', waiting, 'approve');
         await open('/plans', OPERATOR);
         await wait(() => row('Quarter'), 'it is given');

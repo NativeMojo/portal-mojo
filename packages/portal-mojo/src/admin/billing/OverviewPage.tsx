@@ -49,7 +49,7 @@ export function OverviewPage() {
             <section aria-label="To do" className="billing-admin-cards">
                 {count('Overdue bills', 'bi-calendar-x', part('overdue'), 'invoices', OVERDUE)}
                 {count('Drafts', 'bi-pencil-square', part('drafts'), 'invoices', { mode: 'live', state: 'draft' })}
-                {count('Approvals waiting', 'bi-person-check', waiting, 'approvals', WAITING)}
+                {count('Approvals waiting', 'bi-person-check', waiting, 'approvals', WAITING, 'Also of test accounts')}
                 {count('Payments that need a person', 'bi-person-exclamation', held, 'payments', { billing_tab: 'online', status: 'held' }, 'Also of test accounts')}
                 {count('Webhooks that need a person', 'bi-broadcast', heldWebhooks, 'setup', { billing_tab: 'webhooks', status: 'held' }, 'Also of test accounts')}
             </section>

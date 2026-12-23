@@ -24,7 +24,10 @@ for (const name of ['window', 'document', 'Element', 'HTMLElement', 'HTMLInputEl
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 dom.window.HTMLDialogElement.prototype.showModal = function showModal() { this.open = true; };
 dom.window.HTMLDialogElement.prototype.close = function close() { this.open = false; };
-dom.window.Element.prototype.scrollIntoView = () => {};
+let brought = null;
+dom.window.Element.prototype.scrollIntoView = function scrollIntoView() { brought = this; };
+/** What was last scrolled to. */
+export const scrolledTo = () => brought;
 // An open list asks where it is drawn. jsdom answers `:modal` by asking itself
 // until the stack is full, which took most of the run.
 const { matches } = dom.window.Element.prototype;
@@ -37,11 +40,12 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 console.error = (text, ...more) => { if (!/act\(/.test(String(text))) faults.push([text, ...more].map(String).join(' ')); };
 
 const SRC = '/packages/portal-mojo/src';
-const wire = globalThis.__billing = { calls: [] };
+const wire = globalThis.__billing = { calls: [], held: null };
 const recorder = `export * from '${SRC}/client/mock.ts'; import { mockFetch as real } from '${SRC}/client/mock.ts';
 export const mockFetch = (path, opts) => {
-    if (path.startsWith('/api/billing/')) globalThis.__billing.calls.push({ method: opts.method ?? 'GET', path, params: opts.params ?? {}, body: structuredClone(opts.body) });
-    return real(path, opts);
+    const { calls, held } = globalThis.__billing;
+    if (path.startsWith('/api/billing/')) calls.push({ method: opts.method ?? 'GET', path, params: opts.params ?? {}, body: structuredClone(opts.body) });
+    return held ? held.then(() => real(path, opts)) : real(path, opts);
 };`;
 // `watch: null`: a file saved during the run would load the mock again, with an empty state.
 export const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, watch: null }, plugins: [{
@@ -87,8 +91,12 @@ export async function close() {
     if (root) await run(() => root.unmount());
     root = null;
 }
-/** Sign in as this person and show a page. `business`: in that business's own portal. */
-export async function open(page, user, business = null) {
+/**
+ * Sign in as this person and show a page. `business`: in that business's own
+ * portal. `mount`: where Admin is. `context`: the pages of a portal alone, with
+ * this group context around them.
+ */
+export async function open(page, user, business = null, { mount = '', context } = {}) {
     await close();
     document.body.innerHTML = '<div id="root"></div>';
     client.clearTokens({ silent: true });
@@ -97,16 +105,17 @@ export async function open(page, user, business = null) {
     client.setFreshAuthHandler(async () => { await client.login(user, 'mojo', { remember: false }); return true; });
     if (business) localStorage.setItem('active_group_id', String(business));
     const pages = admin.billingPortalPages({ basePath: '/billing' });
-    const routes = business
+    const routes = context ? pages.map(({ path, element }) => ({ path: `billing/${path}`, element })) : business
         ? personaSectionRoutes([{ id: 'billing', label: 'Billing', icon: 'bi-receipt', basePath: 'billing', groupScoped: true, permissions: pages.flatMap((entry) => entry.permissions), personas: {}, children: pages }])
-        : adminSectionRoutes([admin.BILLING_ADMIN_SECTION]);
-    const Shell = () => h(React.Fragment, null, h('main', null, h(Outlet)), h(ModalHost), h(ToastHost));
-    router = createMemoryRouter([{ path: '/', element: h(Shell), children: routes }], { initialEntries: [`/billing${page}`] });
+        : adminSectionRoutes([admin.BILLING_ADMIN_SECTION], { mount });
+    // As in an app: the shell draws the dialogs, outside the business of the pages.
+    const Pages = () => context ? h(client.GroupContext.Provider, { value: context }, h(Outlet)) : business ? h(client.GroupProvider, null, h(Outlet)) : h(Outlet);
+    const Shell = () => h(React.Fragment, null, h('main', null, h(Pages)), h(ModalHost), h(ToastHost));
+    router = createMemoryRouter([{ path: '/', element: h(Shell), children: routes }], { initialEntries: [`${mount}/billing${page}`] });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     wire.calls.length = 0;
-    const app = h(RouterProvider, { router });
     root = createRoot(document.getElementById('root'));
-    await run(() => root.render(h(QueryClientProvider, { client: qc }, business ? h(client.GroupProvider, null, app) : app)));
+    await run(() => root.render(h(QueryClientProvider, { client: qc }, h(RouterProvider, { router }))));
 }
 export const go = (page) => run(() => router.navigate(`/billing${page}`));
 /** Where the router is. */
@@ -134,6 +143,8 @@ export const clickTwice = async (text) => {
     const [found] = buttons(text);
     await run(() => { for (let n = 0; n < 2; n += 1) found.form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
 };
+/** Keep every answer back, until the function that this returns is called. */
+export const hold = () => { let release; wire.held = new Promise((resolve) => { release = resolve; }); return () => { wire.held = null; release(); }; };
 /** The input with this label. */
 export const input = (label, within = dialog()) => {
     const text = [...within.querySelectorAll('label')].find((found) => found.textContent.replace('*', '').trim() === label);

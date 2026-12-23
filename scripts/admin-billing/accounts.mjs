@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, forget, input, list, main, menu, menuItems, open, opened, rows, said, sent, type, wait } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, forget, input, list, main, menu, menuItems, open, opened, rows, said, scrolledTo, sent, type, wait } from './harness.mjs';
 
 const customer = async (name = 'Acme Corp') => api(`/api/billing/account/${(await list('account')).find((row) => row.name === name && row.currency === 'USD' && row.mode === 'live').id}`);
 /** Its record, from the list. */
@@ -45,6 +45,7 @@ export default {
         await type('Currency', 'EUR');
         await click('Create account');
         await said('This payer already has an account');
+        assert(scrolledTo() === dialog().querySelector('[role="alert"]'), 'the refusal is brought into view: the form is longer than the screen');
     },
     'a new account of a person': async () => {
         await open('/accounts', OPERATOR);
@@ -92,6 +93,8 @@ export default {
             const call = await wait(() => sent('GET', `/api/billing/${endpoint}`).find((found) => !found.params._mode), section);
             assert.equal(call.params.account, account.id, `${section} of this customer only`);
         }
+        const history = await wait(() => [...dialog().querySelectorAll('table')].find((table) => [...table.querySelectorAll('th')].at(-1)?.textContent.trim() === 'Who'), 'the history');
+        assert.deepEqual([...history.querySelectorAll('.th-sort')].map((found) => found.textContent.trim()), ['When', 'What'], 'only what the server sorts by');
     },
     'charges that wait are billed now': async () => {
         await open('/accounts', OPERATOR);
