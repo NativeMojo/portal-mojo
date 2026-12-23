@@ -73,7 +73,7 @@ export function useMyOverview(account: string | null) {
 
 /** The plans of one account, newest first. */
 export function useMySubscriptions(account: string | null) {
-    return useMy('subscriptions', { account }, page<MySubscription>, { enabled: account != null });
+    return useMy('subscriptions', { account, size: 100 }, page<MySubscription>, { enabled: account != null });
 }
 
 /**
