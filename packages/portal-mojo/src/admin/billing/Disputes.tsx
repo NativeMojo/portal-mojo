@@ -75,7 +75,7 @@ function DisputeDetail({ id, close }: { id: number; close: () => void }) {
         <DetailView
             title={money(row.amount, row.currency)} subtitle={customerName(row)} icon="bi-bank" onClose={close} chips={[chip, ...(row.account.mode === 'test' ? [TEST_CHIP] : [])]}
             sections={[{
-                key: 'dispute', label: WHAT[row.kind], icon: 'bi-bank',
+                key: 'dispute', label: 'Dispute or return', icon: 'bi-bank',
                 render: () => (
                     <div className="detail-section">
                         <StatusPanel

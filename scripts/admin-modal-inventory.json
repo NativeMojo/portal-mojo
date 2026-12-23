@@ -11950,7 +11950,7 @@
       "category": "record",
       "parent": "DisputeDetail",
       "target": null,
-      "fingerprint": "61e7c781b77a59beed37",
+      "fingerprint": "53f134bb4483ce5d2651",
       "categories": [
         "record"
       ]
@@ -15866,8 +15866,8 @@
       "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
       "owner": "DisputeDetail",
       "key": "'dispute'",
-      "label": "WHAT[row.kind]",
-      "fingerprint": "fd4cd0c1186ec2501403"
+      "label": "Dispute or return",
+      "fingerprint": "120a6e5b30a3990cdefb"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",
