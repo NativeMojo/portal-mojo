@@ -303,6 +303,7 @@ try {
     eq([sheet().getAttribute('aria-hidden'), sheet().querySelector('h1').textContent, document.querySelectorAll('.aws-statement-sheet').length], ['true', 'August 2024', 1], 'one sheet, for the printer only');
     eq([...sheet().querySelectorAll('td, dd')].map((cell) => cell.textContent), all('td, dd').map((cell) => cell.textContent), 'with the same figures');
     ok(/Made [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(sheet().textContent) && !sheet().querySelector('a, button'), 'when it was made, and no buttons');
+    ok(['--ink', '--ink-strong', '--mute', '--line', '--line-soft', '--surface', '--ok', '--ok-soft', '--warn', '--warn-soft'].every((token) => /^(#|rgba\()/.test(sheet().style.getPropertyValue(token).trim())), 'the sheet has its own light colours');
     let prints = 0;
     dom.window.print = () => { prints += 1; };
     await click('Print or save as PDF');
@@ -409,7 +410,7 @@ try {
     eq(printRules, 3, 'the print rules');
     const own = await read(`${folder}/components/admin-aws-costs.css`);
     ok(/:not\(\.aws-statement-sheet\) \{ display: none !important; \}/.test(own), 'the rest of the page is hidden, also when an app gives it a display of its own');
-    ok(['--ink', '--ink-strong', '--mute', '--line', '--line-soft', '--surface', '--ok', '--ok-soft', '--warn', '--warn-soft'].every((token) => own.includes(`${token}: #`) || own.includes(`${token}: rgba(`)), 'the sheet has its own light colours');
+    ok(!/[;{\s]--[\w-]+\s*:/.test(own.replace(/\/\*[\s\S]*?\*\//g, '')), 'no token is declared here: the package check would then stop asking the app for it');
     ok((await read(`${folder}/index.css`)).includes('./components/admin-aws-costs.css'), 'the stylesheet is loaded');
 
     // ── Borrowed styles, Showcase and docs ──
