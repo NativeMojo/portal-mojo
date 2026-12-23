@@ -1,13 +1,12 @@
 // What the connections sent to an accounting system, and what did not arrive.
-import { useQueryClient } from '@tanstack/react-query';
-import { invalidateBilling } from '../../billing';
 import { useCan } from '../../client/runtime';
-import { ModelTable, fmt, toast, type Preset } from '../../ui';
+import { ModelTable, fmt, type Preset } from '../../ui';
 import { openInvoice } from './InvoiceDetail';
 import { AccountingLinkModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { StatusBadge, TestBadge, listColumns, sentence } from './parts';
 import { useBillingScope } from './scope';
+import { TryAgain } from './TryAgain';
 import type { AccountingEvent, AccountingLinkRow } from './types';
 
 const KINDS: Record<string, string> = {
@@ -29,7 +28,7 @@ export function AccountingDocuments() {
         { key: 'account', label: 'Customer', render: ({ event }) => event.account ? <span className="billing-admin-inline">{event.account.name} <TestBadge mode={event.account.mode} /></span> : '—' },
         { key: 'number', label: 'Number', render: (row) => <span className="billing-admin-inline">{numberOf(row.event)}</span> },
         { key: 'status', label: 'Status', sortable: true, render: (row) => <StatusBadge of="accounting_link" status={row.status} /> },
-        { key: 'error', label: 'What went wrong', render: (row) => <div className="billing-admin-sentence">{row.error || '—'}{canRetry && row.status === 'failed' && <RetryButton row={row} />}</div> },
+        { key: 'error', label: 'What went wrong', render: (row) => <div className="billing-admin-sentence">{row.error || '—'}{canRetry && row.status === 'failed' && <div className="billing-admin-buttons"><TryAgain model={AccountingLinkModel} id={row.id} said={() => 'It goes out again'} /></div>}</div> },
         { key: 'tried_at', label: 'Last try', sortable: true, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.tried_at)}</span> },
     ]);
     return (
@@ -40,23 +39,5 @@ export function AccountingDocuments() {
                 onRowClick={({ event }) => void (event.invoice ? openInvoice(context, event.invoice.id) : event.payment && openPayment(context, event.payment.id))}
             />
         </>
-    );
-}
-
-function RetryButton({ row }: { row: AccountingLinkRow }) {
-    const qc = useQueryClient(), { mutateAsync, isPending } = AccountingLinkModel.useAction('retry');
-    const retry = async () => {
-        try {
-            await mutateAsync({ id: row.id, payload: true });
-            toast.success('It goes out again');
-        } catch (error) {
-            toast.error((error as Error).message);
-        }
-        void invalidateBilling(qc);
-    };
-    return (
-        <div className="billing-admin-buttons">
-            <button type="button" className="btn btn-compact" disabled={isPending} onClick={(event) => { event.stopPropagation(); void retry(); }}>Try again</button>
-        </div>
     );
 }

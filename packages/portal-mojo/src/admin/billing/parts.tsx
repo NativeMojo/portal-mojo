@@ -33,6 +33,8 @@ const STATUSES = {
     notice: { sent: ['Sent', 'success'], unknown: ['No known result', 'warning'] },
     provider_event: { received: ['Received', 'info'], done: ['Done', 'success'], ignored: ['Not needed', 'muted'], held: ['Needs a person', 'danger'] },
     accounting_link: { unknown: ['No known result', 'warning'], sent: ['Sent', 'success'], failed: ['Failed', 'danger'] },
+    draft_tax: { waiting: ['Waits for its tax', 'info'], held: ['Needs a correction', 'warning'] },
+    tax_record: { waiting: ['Waiting', 'info'], recorded: ['Recorded', 'success'], failed: ['Failed', 'danger'] },
 } satisfies Record<string, Record<string, Status>>;
 
 export type StatusOf = keyof typeof STATUSES;
@@ -49,6 +51,8 @@ export const statusOptions = (of: StatusOf, ...only: string[]) =>
     Object.keys(STATUSES[of]).filter((value) => !only.length || only.includes(value)).map((value) => ({ value, label: statusChip(of, value).text }));
 
 export const TEST_CHIP = { text: 'Test', tone: 'warning' as Tone, icon: 'bi-cone-striped' };
+/** The customer's bank has not decided about a payment on this bill. */
+export const DISPUTED_CHIP = { text: 'Disputed', tone: 'warning' as Tone };
 /** Beside a customer or a status: a test record is not real money. */
 export const TestBadge = ({ mode }: { mode?: string }) => mode === 'test' ? <Badge tone="warning">Test</Badge> : null;
 

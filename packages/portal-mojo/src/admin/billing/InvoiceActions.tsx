@@ -203,6 +203,7 @@ function CreditNoteForm({ dialog, opened }: ActionProps) {
         >
             <label className="check-row"><input type="radio" name="credit" checked={all} onChange={() => setAll(true)} /> Everything that is left of this bill</label>
             <label className="check-row"><input type="radio" name="credit" checked={!all} onChange={() => setAll(false)} /> Some lines</label>
+            {row.tax_amount > 0 && <p className="field-help">Amounts are before tax. The tax is given back on top.</p>}
             {!all && row.lines.filter((line) => line.net_amount > 0).map((line) => (
                 <div className="billing-admin-credit" key={line.id}>
                     <label className="check-row"><input type="checkbox" checked={line.id in chosen} onChange={(event) => pick(line.id, event.target.checked)} /> {line.description || 'Line'} <span className="dim">{money(line.net_amount, row.currency)}</span></label>
@@ -253,11 +254,11 @@ function SetShippingForm({ dialog, opened }: ActionProps) {
     const [shipping, setShipping] = useState(() => newShipping(row.shipping));
     const [shipTo, setShipTo] = useState<BillingAddress | null>(null);
     const body = shippingBody(shipping);
-    // Without an option the server takes the shipping off, and the address with it.
-    const ready = shipping.option ? !!body : !!newShipping(row.shipping).option;
+    // Without an option the server takes the shipping off, and the address with it unless one is sent.
+    const ready = shipping.option ? !!body : !!shipTo || !!newShipping(row.shipping).option;
     return (
         <WriteForm
-            dialog={dialog} title="Shipping of this draft" submitText={shipping.option ? 'Set shipping' : 'Take shipping off'} done="Shipping changed" ready={ready}
+            dialog={dialog} title="Shipping of this draft" submitText={shipping.option ? 'Set shipping' : shipTo ? 'Set address' : 'Take shipping off'} done="Shipping changed" ready={ready}
             write={() => run({ ...(body ?? { option: null }), ...(shipTo ? { ship_to: addressBody(shipTo) } : {}) })}
             intro={addressText(row.ship_to) ? <>It goes to {addressText(row.ship_to).replace(/\n/g, ', ')}.</> : undefined}
         >

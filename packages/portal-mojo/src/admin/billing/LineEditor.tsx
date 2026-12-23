@@ -1,6 +1,7 @@
 // The lines of a new bill as a person types them: what, how many, at what price.
 import { useRef } from 'react';
 import { AmountInput } from '../../billing';
+import { CATEGORY_HELP } from './tax';
 
 export interface LineDraft {
     key: number;
@@ -11,25 +12,27 @@ export interface LineDraft {
     /** What is wrong with the typed price. */
     error: string | null;
     accounting_code: string;
+    tax_category: string;
 }
 
 let next = 0;
-export const newLine = (): LineDraft => ({ key: ++next, description: '', quantity: '1', unit_amount: null, error: null, accounting_code: '' });
+export const newLine = (): LineDraft => ({ key: ++next, description: '', quantity: '1', unit_amount: null, error: null, accounting_code: '', tax_category: '' });
 
 /** Above zero with at most four decimals, or null. */
 export const readQuantity = (text: string): number | null =>
     /^(\d+(\.\d{0,4})?|\.\d{1,4})$/.test(text.trim()) && Number(text) > 0 ? Number(text) : null;
 
-const untouched = (line: LineDraft) => !line.description.trim() && !line.accounting_code.trim() && line.unit_amount == null && !line.error;
+const untouched = (line: LineDraft) => !line.description.trim() && !line.accounting_code.trim() && !line.tax_category.trim() && line.unit_amount == null && !line.error;
 const incomplete = (line: LineDraft) => !line.description.trim() || line.unit_amount == null || readQuantity(line.quantity) == null;
 
 /** The lines as the server takes them, or null while one is not finished. Rows nobody typed in are left out. */
-export function linesBody(lines: LineDraft[]): { description: string; quantity: number; unit_amount: number; accounting_code?: string }[] | null {
+export function linesBody(lines: LineDraft[]): { description: string; quantity: number; unit_amount: number; accounting_code?: string; tax_category?: string }[] | null {
     const typed = lines.filter((line) => !untouched(line));
     if (typed.some(incomplete)) return null;
     return typed.map((line) => ({
         description: line.description.trim(), quantity: readQuantity(line.quantity)!, unit_amount: line.unit_amount!,
         ...(line.accounting_code.trim() && { accounting_code: line.accounting_code.trim() }),
+        ...(line.tax_category.trim() && { tax_category: line.tax_category.trim() }),
     }));
 }
 
@@ -54,7 +57,10 @@ export function LineEditor({ lines, currency, onChange, fixed }: {
                 <div className="billing-admin-line" key={line.key} role="group" aria-label={`Line ${index + 1}`}>
                     <div>
                         <input className="input" aria-label="Description" placeholder="What it is for" maxLength={500} value={line.description} onChange={(event) => change(line.key, { description: event.target.value })} />
-                        <input className="input" aria-label="Accounting code" placeholder="Accounting code, if your books use one" title="Customers never see it" maxLength={64} value={line.accounting_code} onChange={(event) => change(line.key, { accounting_code: event.target.value })} />
+                        <div className="billing-admin-line-codes">
+                            <input className="input" aria-label="Accounting code" placeholder="Accounting code" title="If your books use one. Customers never see it" maxLength={64} value={line.accounting_code} onChange={(event) => change(line.key, { accounting_code: event.target.value })} />
+                            <input className="input" aria-label="Tax category" placeholder="Tax category" title={CATEGORY_HELP} maxLength={64} value={line.tax_category} onChange={(event) => change(line.key, { tax_category: event.target.value })} />
+                        </div>
                     </div>
                     <div data-label="Quantity">
                         <input
@@ -71,6 +77,7 @@ export function LineEditor({ lines, currency, onChange, fixed }: {
                     )}
                 </div>
             ))}
+            <p className="field-help">Tax category: {CATEGORY_HELP[0]!.toLowerCase() + CATEGORY_HELP.slice(1)}</p>
             {!fixed && <button type="button" className="btn btn-compact" onClick={add}><i className="bi bi-plus-lg" aria-hidden="true" /> Add line</button>}
         </div>
     );
