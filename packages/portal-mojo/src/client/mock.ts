@@ -3,6 +3,7 @@ import type { AssistantSetupState, SetupCheck } from '../admin/assistant/setup';
 import { fleetMock, configureMockHubRecipient, consumeMockConnectionFault, getMockConnectionScenario, registerMockConsumerKey, setMockConnectionScenario, connectionFail } from './fleet-mock';
 export { setMockConnectionScenario };
 export type { MockConnectionScenario } from './fleet-mock';
+import { awsCostsMock } from './aws-costs-mock';
 import { describeRenditions, validateRenditionSetting } from './renditions-mock';
 // In-memory django-mojo mock. Speaks the EXACT wire contract the real client
 // uses — envelope {status, data|rows..., message}, start/size paging, sort
@@ -5970,6 +5971,15 @@ function cloudWatchFetch(path: string, opts: MockFetchOpts): unknown | undefined
     return { status: true, data: { data, labels } };
 }
 
+function awsCostsFetch(path: string, opts: MockFetchOpts): unknown | undefined {
+    if (path !== '/api/aws/costs') return undefined;
+    const caller = userFromBearer(opts.headers);
+    if (!caller) return permissionDenied(401);
+    if (!hasGlobalPermission(caller, ['manage_aws'])) return permissionDenied();
+    if ((opts.method ?? 'GET') !== 'GET') return { status: false, error: 'Method not allowed', error_code: 405 };
+    return awsCostsMock();
+}
+
 function fetchMetricPoint(params: Params, caller?: MockUser) {
     const account = String(params.account ?? 'public');
     if (!canViewMetricsAccount(caller, account)) return permissionDenied(caller ? 403 : 401);
@@ -10255,6 +10265,7 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
         || path === '/api/dnsman/delegation'
         || path.startsWith('/api/metrics/')
         || path.startsWith('/api/aws/cloudwatch/')
+        || path === '/api/aws/costs'
         || path.startsWith('/api/assistant/memory/')
         ? { ...(opts.params ?? {}) }
         // Owner-scoped credential/device lists: only the owner filter (a
@@ -10478,6 +10489,8 @@ async function mockFetchInner(path: string, opts: MockFetchOpts): Promise<unknow
     if (storageResult !== undefined) return storageResult;
     const cloudWatchResult = cloudWatchFetch(path, opts);
     if (cloudWatchResult !== undefined) return cloudWatchResult;
+    const awsCostsResult = awsCostsFetch(path, opts);
+    if (awsCostsResult !== undefined) return awsCostsResult;
     const edgeResult = edgeFetch(path, opts);
     if (edgeResult !== undefined) return edgeResult;
     const accountResult = accountSelfFetch(path, method, opts);
