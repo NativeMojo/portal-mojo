@@ -14,7 +14,7 @@ const edits = (path) => sent('POST', new RegExp(`/${path}/\\d+$`)).map(({ body: 
 
 export default {
     'a discount is given, ends later, and then at once': async () => {
-        await open('/plans', OPERATOR);
+        await open('/plans?billing_tab=discounts', OPERATOR);
         await wait(() => row('Partner'), 'the discounts');
         assert.equal(rows().length, 2);
         assert.match(row('Partner').textContent, /Acme Corp Engineering.*5%/);
@@ -55,7 +55,7 @@ export default {
         assert.deepEqual(await menuItems(), []);
     },
     'a percentage waits for another person, and a next-bill discount says so': async () => {
-        await open('/plans', OPERATOR);
+        await open('/plans?billing_tab=discounts', OPERATOR);
         await click('New discount');
         await choose('Customer', 'Acme Corp · USD');
         await type('Name', 'Quarter');
@@ -75,7 +75,7 @@ export default {
         await openRow('Give a discount');
         await opened('Applies toPlans');
         await write('approval', waiting, 'approve');
-        await open('/plans', OPERATOR);
+        await open('/plans?billing_tab=discounts', OPERATOR);
         await wait(() => row('Quarter'), 'it is given');
         assert.match(row('Quarter').textContent, /25%.*Next bill only.*Active/);
     },
@@ -177,7 +177,7 @@ export default {
         assert.deepEqual(await menuItems(), ['Edit', 'Switch on']);
     },
     'who may only look has no buttons, and a business only its own': async () => {
-        for (const [page, name] of [['/plans', 'New discount'], ['/plans?billing_tab=charges', 'Add charge'], ['/shipping', 'New shipping option']]) {
+        for (const [page, name] of [['/plans?billing_tab=discounts', 'New discount'], ['/plans?billing_tab=charges', 'Add charge'], ['/shipping', 'New shipping option']]) {
             await open(page, VIEWER);
             await wait(() => rows().length, 'the list');
             assert.equal(buttons(name, main()).length, 0);

@@ -18,5 +18,7 @@ export function shippingPrice({ rule, amount, unit_amount }: { rule: ShippingRul
     if (!perUnit(rule)) return money(amount, currency);
     return `${amount ? `${money(amount, currency)} + ` : ''}${money(unit_amount, currency)} for each ${rule === 'weight' ? 'unit of weight' : 'item'}`;
 }
+export const billedText = ({ interval, calendar_month }: { interval: PlanInterval; calendar_month: boolean }): string =>
+    interval === 'year' ? 'Every year' : calendar_month ? 'On the 1st of each month' : 'Every month';
 /** `$99.00 a month`. */
 export const planPrice = (amount: number, currency: string, interval: PlanInterval): string => `${money(amount, currency)} a ${interval}`;
