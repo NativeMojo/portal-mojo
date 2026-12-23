@@ -18,6 +18,8 @@ const columns = listColumns<IssuerRow>([
     { key: 'is_active', label: 'Status', render: (row) => <Badge tone={row.is_active ? 'success' : 'muted'}>{row.is_active ? 'On' : 'Off'}</Badge> },
     { key: 'created', label: 'Added', sortable: true, render: (row) => fmt.date(row.created) },
 ]);
+/** When the drafts that subscriptions make are issued. */
+const issueText = (days: number | null): string => days == null ? 'By a person' : days === 0 ? 'By itself, at once' : `By itself, after ${days} ${days === 1 ? 'day' : 'days'}`;
 const filters: FilterDef[] = [{ key: 'is_active', label: 'Status', type: 'boolean', trueLabel: 'On', falseLabel: 'Off' }];
 
 export function Companies() {
@@ -63,6 +65,9 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Numbers">{`${row.invoice_prefix}00001 for bills, ${row.credit_prefix}00001 for credit notes`}</FlatRow>
                         <Fact label="How to pay">{row.payment_instructions}</Fact>
                         <FlatRow label="After paying online, back to"><span className="billing-admin-text">{row.return_origins?.join('\n') || 'Nowhere yet, so nobody can pay online'}</span></FlatRow>
+                        <Eyebrow>Subscriptions</Eyebrow>
+                        <FlatRow label="Bills are issued">{issueText(row.auto_issue_days)}</FlatRow>
+                        <FlatRow label="Customers can end them">{row.customer_can_cancel ? 'Yes' : 'No'}</FlatRow>
                     </div>
                 ),
             }]}
@@ -98,12 +103,14 @@ const read = (row?: Issuer) => ({
     legal_name: row?.legal_name ?? '', slug: row?.slug ?? '', email: row?.email ?? '', timezone: row?.timezone ?? localZone(), currency: row?.currency ?? 'USD', terms_days: String(row?.terms_days ?? 30),
     invoice_prefix: row?.invoice_prefix ?? 'INV-', credit_prefix: row?.credit_prefix ?? 'CN-', payment_instructions: row?.payment_instructions ?? '',
     address: (row?.address ?? {}) as BillingAddress, return_origins: row?.return_origins?.join('\n') ?? '',
+    auto_issue_days: String(row?.auto_issue_days ?? ''), customer_can_cancel: row?.customer_can_cancel ?? false,
 });
 type Draft = ReturnType<typeof read>;
 /** As the server takes it. */
 const body = (draft: Draft): Record<string, unknown> => ({
     ...draft, legal_name: draft.legal_name.trim(), slug: draft.slug.trim(), email: draft.email.trim(), terms_days: readWhole(draft.terms_days),
     address: addressBody(draft.address), return_origins: draft.return_origins.split(/\s+/).filter(Boolean),
+    auto_issue_days: readWhole(draft.auto_issue_days),
 });
 
 const openCompanyForm = (context: GroupContextValue | null, opened?: Issuer) =>
@@ -117,7 +124,7 @@ function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: 
     const now = read(row), draft: Draft = { ...now, ...typed };
     draft.slug = typed.slug ?? row?.slug ?? shortName(draft.legal_name);
     const values = body(draft), changes = changedOnly(body(now), values);
-    const ready = !!values.legal_name && !!values.slug && isCurrency(draft.currency) && values.terms_days != null && (!row || Object.keys(changes).length > 0);
+    const ready = !!values.legal_name && !!values.slug && isCurrency(draft.currency) && values.terms_days != null && values.auto_issue_days !== undefined && (!row || Object.keys(changes).length > 0);
     return (
         <WriteForm
             dialog={dialog} title={row ? `Edit ${row.legal_name}` : 'New company'} submitText={row ? 'Save' : 'Add company'} done={row ? 'Saved' : 'Company added'} ready={ready}
@@ -143,6 +150,11 @@ function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: 
                     help="The addresses of your own pages, one on each line. Nobody can pay online while this is empty."
                 />
             </div>
+            <Eyebrow>Subscriptions</Eyebrow>
+            <div className="form-grid">
+                <WholeField label="Issue their bills after, in days" value={draft.auto_issue_days} onChange={(auto_issue_days) => set({ auto_issue_days })} help="0 is at once. Empty leaves each one for a person to issue." />
+            </div>
+            <label className="check-row"><input type="checkbox" checked={draft.customer_can_cancel} onChange={(event) => set({ customer_can_cancel: event.target.checked })} /> Customers can end their own subscriptions</label>
         </WriteForm>
     );
 }

@@ -24,6 +24,7 @@ export default {
         const [body, ...more] = posts('issuer');
         assert.equal(more.length, 0, 'two quick clicks add one company');
         assert.deepEqual([body.legal_name, body.slug, body.currency, body.terms_days, body.return_origins], ['Harbor Goods Inc.', 'harbor-goods-inc', 'USD', 14, ['https://a.example.com', 'https://b.example.com/pay']]);
+        assert.deepEqual([body.auto_issue_days, body.customer_can_cancel], [null, false], 'bills of subscriptions wait for a person');
         assert(!('second_approval_amount' in body), 'the limit has its own dialog');
 
         await wait(() => row('Harbor Goods'), 'it is in the list');
@@ -42,6 +43,20 @@ export default {
         assert(revision);
         assert.deepEqual(changes, { invoice_prefix: 'HG-', address: { city: 'Porto' } });
         await wait(() => dialog().textContent.includes('HG-00001'), 'the record shows it');
+        assert(dialog().textContent.includes('Bills are issuedBy a person'));
+        await menu('Edit');
+        await type('Issue their bills after, in days', 'soon');
+        assert(buttons('Save')[0].disabled, 'days are a number');
+        await type('Issue their bills after, in days', '0');
+        await click(input('Customers can end their own subscriptions'));
+        await click('Save');
+        await closed(1);
+        await wait(() => dialog().textContent.includes('Bills are issuedBy itself, at onceCustomers can end themYes'), 'how its subscriptions work');
+        await menu('Edit');
+        await type('Issue their bills after, in days', '');
+        await click('Save');
+        await closed(1);
+        assert.deepEqual(posts('issuer').slice(1).map(({ expected_revision: seen, ...more }) => { assert(seen); return more; }), [{ auto_issue_days: 0, customer_can_cancel: true }, { auto_issue_days: null }], 'empty is nobody but a person');
         await menu('Switch off');
         await opened('Switch off Harbor Goods Inc.?');
         await click('Switch off');
