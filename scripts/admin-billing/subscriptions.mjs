@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, day, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, answer, api, buttons, choose, click, clickTwice, closed, create, day, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
 const row = (text) => rows().find((found) => found.textContent.includes(text));
 const facts = () => Object.fromEntries([...dialog().querySelectorAll('.flat-row')].map((found) => [found.querySelector('.flat-label').textContent, found.querySelector('.flat-value').textContent]));
@@ -124,6 +124,8 @@ export default {
         assert.equal((await named('Kiosk K-9001')).ends_on, paid.period_end);
         await end(day(), 'Its last day is');
         await wait(() => facts()['Last day'] === shown(day()), 'an end can come sooner');
+        await menu('End subscription');
+        await opened(`Empty is ${shown(day())}.`);
     },
     'one that starts when it is paid shows its first bill, and is ended with it': async () => {
         await open('/subscriptions', OPERATOR);
@@ -156,6 +158,42 @@ export default {
         await click('End subscription', dialog());
         await said('Subscription ended');
         assert.equal((await list('invoice', { search: number }))[0].state, 'void');
+    },
+    'one whose first bill was voided never starts, and can only end at once': async () => {
+        const { id } = await create('subscription', { account: (await customer()).id, plan: 'basic', pay_first: true, reference: 'Kiosk K-9003' });
+        const undo = answer(`/api/billing/subscription/${id}`, (found) => ({ ...found, pay_invoice: null }));
+        try {
+            await open('/subscriptions?search=K-9003', OPERATOR);
+            await openRow('Kiosk K-9003');
+            await opened('It has not started: its first bill was voided');
+            await menu('End subscription');
+            await opened('never paid its first bill. It ends at once.');
+            assert(!labels().includes('Last day'), 'the server takes no day');
+            await type('Reason', 'Wrong plan');
+            await click('End subscription', dialog());
+            const { textContent: warning } = await opened('It cannot go on after this.');
+            assert(warning.includes('It ends at once.') && !/voided/.test(warning), 'no bill is left to void');
+            await click('End subscription', dialog());
+            await said('Subscription ended');
+            await closed(1);
+            assert.deepEqual(actions(), [{ action: 'cancel', values: { reason: 'Wrong plan' } }]);
+        } finally { undo(); }
+    },
+    'another customer starts the form again': async () => {
+        await open('/subscriptions', OPERATOR);
+        await click('New subscription');
+        await choose('Customer', 'Acme Corp · USD');
+        await wait(() => labels().includes('Plan'), 'the form of this customer');
+        await choose('Plan', 'Pro');
+        await type('Agreed price of one (USD)', '120.50');
+        assert(!buttons('Add subscription')[0].disabled);
+        await choose('Customer', 'Acme Corp Japan · JPY');
+        await wait(() => labels().includes('Agreed price of one (JPY)'), 'the form in yen');
+        assert.equal(input('Agreed price of one (JPY)').value, '', 'dollars are not yen');
+        await choose('Customer', 'Acme Corp · USD');
+        await wait(() => labels().includes('Agreed price of one (USD)'), 'the form in dollars');
+        await wait(() => !input('Plan').disabled, 'the plans of this customer');
+        assert.deepEqual([input('Agreed price of one (USD)').value, buttons('Add subscription')[0].disabled], ['', true], 'the plan is chosen again');
     },
     'a discount for one subscription is a percentage of it alone': async () => {
         await open('/subscriptions?search=K-2002', OPERATOR);

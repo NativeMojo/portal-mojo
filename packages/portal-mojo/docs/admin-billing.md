@@ -138,7 +138,7 @@ A subscription puts a customer on a plan. Its bills make themselves, each for th
 time ahead.
 
 - **Starts when paid** issues the first bill at once. The subscription starts when
-  that bill is paid, and nothing starts when it is not paid in three days.
+  that bill is paid. Nothing starts when it is voided, or not paid in three days.
 - An agreed price takes the place of the plan's price. It can be changed later,
   also the reference, for what is billed after that.
 - **End subscription** takes an optional last day. Without one it runs until the

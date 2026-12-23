@@ -40,12 +40,13 @@ globalThis.ResizeObserver = class { observe() {} disconnect() {} };
 console.error = (text, ...more) => { if (!/act\(/.test(String(text))) faults.push([text, ...more].map(String).join(' ')); };
 
 const SRC = '/packages/portal-mojo/src';
-const wire = globalThis.__billing = { calls: [], held: null };
+const wire = globalThis.__billing = { calls: [], held: null, change: null };
 const recorder = `export * from '${SRC}/client/mock.ts'; import { mockFetch as real } from '${SRC}/client/mock.ts';
 export const mockFetch = (path, opts) => {
-    const { calls, held } = globalThis.__billing;
+    const { calls, held, change } = globalThis.__billing;
     if (path.startsWith('/api/billing/')) calls.push({ method: opts.method ?? 'GET', path, params: opts.params ?? {}, body: structuredClone(opts.body) });
-    return held ? held.then(() => real(path, opts)) : real(path, opts);
+    const reply = held ? held.then(() => real(path, opts)) : real(path, opts);
+    return change?.path === path ? reply.then(change.reply) : reply;
 };`;
 // `watch: null`: a file saved during the run would load the mock again, with an empty state.
 export const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true, watch: null }, plugins: [{
@@ -145,6 +146,8 @@ export const clickTwice = async (text) => {
 };
 /** Keep every answer back, until the function that this returns is called. */
 export const hold = () => { let release; wire.held = new Promise((resolve) => { release = resolve; }); return () => { wire.held = null; release(); }; };
+/** What the server says and the mock never does: change the record in every answer from this path, until the function that this returns is called. */
+export const answer = (path, change) => { wire.change = { path, reply: (reply) => ({ ...reply, data: change(reply.data) }) }; return () => { wire.change = null; }; };
 /** The input with this label. */
 export const input = (label, within = dialog()) => {
     const text = [...within.querySelectorAll('label')].find((found) => found.textContent.replace('*', '').trim() === label);

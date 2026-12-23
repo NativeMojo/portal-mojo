@@ -10,7 +10,7 @@ import { invoiceName, subscriptionName } from './names';
 import { billedText, planPrice } from './options';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, TestBadge, customerName, lastDay, listColumns, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
-import { openSubscriptionEdit, openSubscriptionEnd, openSubscriptionForm, openSubscriptionUndo } from './SubscriptionForms';
+import { isUnpaidSignUp, openSubscriptionEdit, openSubscriptionEnd, openSubscriptionForm, openSubscriptionUndo } from './SubscriptionForms';
 import type { BillingAccountRef, Subscription, SubscriptionRow } from './types';
 
 const STATES = { pending: 'Waiting', active: 'Active', ended: 'Ended' };
@@ -53,10 +53,10 @@ export function SubscriptionList({ account }: { account?: BillingAccountRef }) {
 export const openSubscription = (context: GroupContextValue | null, id: number) =>
     openBilling<null>(context, (close) => <SubscriptionDetail id={id} close={() => close(null)} />);
 
-function headline({ status, starts_on, ends_on, bills_on, pay_invoice }: Subscription): string {
-    const last = lastDay(ends_on, starts_on);
+function headline(row: Subscription): string {
+    const { status, starts_on, ends_on, bills_on } = row, last = lastDay(ends_on, starts_on);
     if (status === 'ended') return last ? `Its last day was ${fmt.date(last)}` : 'It ended before it ran';
-    if (pay_invoice) return 'It starts when its first bill is paid';
+    if (isUnpaidSignUp(row)) return row.pay_invoice ? 'It starts when its first bill is paid' : 'It has not started: its first bill was voided';
     if (last) return `Its last day is ${fmt.date(last)}`;
     if (status === 'pending') return `It starts on ${fmt.date(starts_on)}`;
     return bills_on ? `The next bill is on ${fmt.date(bills_on)}` : 'It runs';

@@ -96,6 +96,9 @@ function EditForm({ dialog, opened }: ActionProps) {
     );
 }
 
+/** A sign-up whose first bill is not paid. The server tells it by this, also once that bill is void. */
+export const isUnpaidSignUp = ({ state, period_start }: Subscription): boolean => state === 'pending' && period_start != null;
+
 export const openSubscriptionEnd = (context: GroupContextValue | null, opened: Subscription) =>
     openBillingForm<Subscription>(context, (dialog) => <EndForm dialog={dialog} opened={opened} />);
 
@@ -104,7 +107,7 @@ function EndForm({ dialog, opened }: ActionProps) {
     const { mutateAsync } = useBillingAction(SubscriptionModel, 'cancel');
     const [last, setLast] = useState<BillingDate | null>(null);
     const [reason, setReason] = useState('');
-    const unpaid = row.pay_invoice != null, paidUntil = row.period_end && row.period_end > today() ? row.period_end : today();
+    const unpaid = isUnpaidSignUp(row), paidUntil = row.period_end && row.period_end > today() ? row.period_end : today();
     // Where the server ends it without a day: an earlier end that is set stays.
     const usual = row.ends_on && row.ends_on < paidUntil ? row.ends_on : paidUntil;
     const end = last ? addDays(last, 1) : usual, atOnce = unpaid || end <= today(), name = subscriptionName(row);
@@ -112,10 +115,10 @@ function EndForm({ dialog, opened }: ActionProps) {
         <WriteForm
             dialog={dialog} title={`End ${name}`} submitText="End subscription" danger done={atOnce ? 'Subscription ended' : 'The last day is set'} ready={!!reason.trim()}
             write={() => mutateAsync({ row, values: { reason: reason.trim(), ...(last ? { ends_on: addDays(last, 1) } : {}) } })}
-            intro={unpaid ? <>{customerName(row)} never paid its first bill. It ends at once, and that bill is voided.</> : <>{customerName(row)}. No money goes back: credit days that were billed with a credit note, if that was agreed.</>}
+            intro={unpaid ? <>{customerName(row)} never paid its first bill. It ends at once{row.pay_invoice && ', and that bill is voided'}.</> : <>{customerName(row)}. No money goes back: credit days that were billed with a credit note, if that was agreed.</>}
             guard={{
                 title: `End ${name} for ${customerName(row)}?`, effect: atOnce ? 'It ends at once.' : `Its last day is ${fmt.date(lastDay(end))}.`,
-                why: [unpaid ? 'Its first bill is voided.' : 'After that it is not billed any more.'], undo: atOnce ? 'It cannot go on after this. Add a new one instead.' : 'Until then you can let it go on.', confirmText: 'End subscription',
+                why: [row.pay_invoice ? 'Its first bill is voided.' : 'After that it is not billed any more.'], undo: atOnce ? 'It cannot go on after this. Add a new one instead.' : 'Until then you can let it go on.', confirmText: 'End subscription',
             }}
         >
             <div className="form-grid">
