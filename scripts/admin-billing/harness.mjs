@@ -146,8 +146,8 @@ export const clickTwice = async (text) => {
 };
 /** Keep every answer back, until the function that this returns is called. */
 export const hold = () => { let release; wire.held = new Promise((resolve) => { release = resolve; }); return () => { wire.held = null; release(); }; };
-/** What the server says and the mock never does: change the record in every answer from this path, until the function that this returns is called. */
-export const answer = (path, change) => { wire.change = { path, reply: (reply) => ({ ...reply, data: change(reply.data) }) }; return () => { wire.change = null; }; };
+/** What the server says and the mock never does: change the record in every answer from this path, or the answer itself when it is only a count, until the function that this returns is called. */
+export const answer = (path, change) => { wire.change = { path, reply: (reply) => 'data' in reply ? { ...reply, data: change(reply.data) } : change(reply) }; return () => { wire.change = null; }; };
 /** The input with this label. */
 export const input = (label, within = dialog()) => {
     const text = [...within.querySelectorAll('label')].find((found) => found.textContent.replace('*', '').trim() === label);

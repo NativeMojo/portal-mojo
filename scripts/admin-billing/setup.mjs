@@ -118,12 +118,15 @@ export default {
         await open('/setup', SUPERUSER);
         for (const waiting of (await list('approval', { state: 'waiting' })).filter((found) => found.kind === 'limit_change')) await write('approval', waiting, 'reject', { reason: 'A check' });
     },
-    'a provider is added with four fields, and its keys never come back': async () => {
+    'a provider is added with a few choices, and its keys never come back': async () => {
         await open('/setup?billing_tab=providers', OPERATOR);
         await wait(() => rows().length === 1, 'the provider that is there');
         await click('New provider');
         await opened('New provider');
         await choose('Company', 'Northwind');
+        assert.equal(input('Payments').textContent.trim(), 'Test', 'real money is a choice');
+        await choose('Provider', 'Trial provider');
+        assert(![...dialog().querySelectorAll('label')].some((label) => label.textContent === 'Payments'), 'the trial one is for test accounts only');
         await click('Add provider');
         await said('Provider added');
         await opened('Webhook address');

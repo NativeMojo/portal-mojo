@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, VIEWER, at, click, day, list, main, money, open, rows, sent, wait } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, VIEWER, answer, at, click, day, list, main, money, open, rows, sent, wait } from './harness.mjs';
 
 const card = (label) => [...main().querySelectorAll('.billing-admin-cards > *')].find((found) => found.textContent.startsWith(label));
 const shown = async (label) => { const found = await wait(() => card(label)?.querySelector('a') && card(label), `the figure "${label}"`); return [...found.querySelectorAll('a')].map((link) => link.textContent).sort(); };
@@ -40,6 +40,9 @@ export default {
         assert.deepEqual(await shown('Returns without a payment'), [String(disputes.filter((row) => row.payment_id == null).length)]);
         assert.deepEqual(await shown('Customers with money that pays no bill'), [String(accounts.filter((row) => row.mode === 'live' && row.unplaced_amount).length)]);
         assert(card('Received in 30 days').textContent.includes('Before refunds'));
+        assert.deepEqual(await shown('Bills that wait for tax'), [String(invoices.filter((row) => row.mode === 'live' && row.state === 'draft' && ['waiting', 'held'].includes(row.tax_status)).length)]);
+        assert.deepEqual(await shown('Tax records that failed'), [String((await list('tax_record', { status: 'failed' })).length)]);
+        assert(!card('Payment providers without an answer'), 'each of them answered today');
 
         const usd = owed.filter((row) => row.currency === 'USD');
         await click(card('Owed').querySelector('a[href*="currency=USD"]'));
@@ -47,18 +50,27 @@ export default {
         await wait(() => rows().length === Math.min(10, usd.length) && main().textContent.includes(`of ${usd.length}`), 'the figure opens the list of exactly these bills');
     },
     'what is rare opens its own list, and is not there without any': async () => {
-        for (const [label, preset, row] of [['Disputes to answer', 'To answer', 'To answer'], ['Returns without a payment', 'Which payment?', 'Globex'], ['Customers with money that pays no bill', 'Money without a bill', 'Showcase Operator']]) {
+        for (const [label, preset, row] of [['Disputes to answer', 'To answer', 'To answer'], ['Returns without a payment', 'Which payment?', 'Globex'], ['Customers with money that pays no bill', 'Money without a bill', 'Showcase Operator'], ['Bills that wait for tax', null, 'Engineering'], ['Tax records that failed', 'Failed', 'Failed']]) {
             await open('', OPERATOR);
             const [number] = await shown(label);
             await click(card(label).querySelector('a'));
-            await wait(() => rows().length === Number(number) && rows().every((found) => found.textContent.includes(row)), `the list of "${label}"`);
-            assert.equal(main().querySelector('[aria-pressed="true"]').textContent, preset);
+            await wait(() => rows().length === Number(number) && (preset ? rows().every((found) => found.textContent.includes(row)) : rows().some((found) => found.textContent.includes(row))), `the list of "${label}"`);
+            assert.equal(main().querySelector('[aria-pressed="true"]')?.textContent ?? null, preset);
         }
+        const release = answer('/api/billing/provider', (reply) => ({ ...reply, count: 1 }));
+        await open('', OPERATOR);
+        assert.deepEqual(await shown('Payment providers without an answer'), ['1']);
+        release();
+        const { params } = sent('GET', '/api/billing/provider')[0], days = (Date.now() / 1000 - params.checked_through__lt) / 86_400;
+        assert(params.is_active && days > 1.99 && days < 2.01, 'two days without an answer');
+        await click(card('Payment providers without an answer').querySelector('a'));
+        await wait(() => sent('GET', '/api/billing/provider').some((call) => Number(call.params.checked_through__lt) === params.checked_through__lt && !call.params._mode), 'the list of these providers');
         // One business has none of them.
         await open('', MEMBER, BUSINESS);
         await shown('Owed');
         await wait(() => sent('GET', '/api/billing/dispute').length === 2 && sent('GET', '/api/billing/account').length === 1, 'they are counted');
-        for (const label of ['Disputes to answer', 'Returns without a payment', 'Customers with money that pays no bill']) assert(!card(label), label);
+        for (const label of ['Disputes to answer', 'Returns without a payment', 'Customers with money that pays no bill', 'Tax records that failed']) assert(!card(label), label);
+        assert.equal(sent('GET', '/api/billing/tax_record').length + sent('GET', '/api/billing/provider').length, 0, 'these are of the whole company');
     },
     'each figure is asked for once': async () => {
         await open('', VIEWER);

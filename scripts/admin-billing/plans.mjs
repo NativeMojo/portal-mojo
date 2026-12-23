@@ -19,7 +19,7 @@ export default {
         await choose('Billed', 'On the 1st of each month');
         await clickTwice('Add plan');
         await said('Plan added');
-        assert.deepEqual(sent('POST', '/api/billing/plan').map(({ body }) => body), [{ issuer: 'northwind', name: 'Fleet, 10 kiosks', slug: 'fleet-10-kiosks', description: '', accounting_code: '', interval: 'month', calendar_month: true }], 'two quick clicks add one plan');
+        assert.deepEqual(sent('POST', '/api/billing/plan').map(({ body }) => body), [{ issuer: 'northwind', name: 'Fleet, 10 kiosks', slug: 'fleet-10-kiosks', description: '', accounting_code: '', tax_category: '', interval: 'month', calendar_month: true }], 'two quick clicks add one plan');
 
         await opened('Nobody can start this plan today');
         await click('Add price');

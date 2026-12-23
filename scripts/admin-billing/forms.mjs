@@ -21,6 +21,8 @@ const FORMS = [
     ['/accounts', 'New account', () => click('New account'), 'Country'],
     ['/accounts', 'Edit Acme Corp', from('Acme Corp accounts@acme', 'Edit'), 'Country'],
     ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
+    ['/accounts', 'Confirm tax number', from('Acme Corp Japan', 'Confirm tax number'), 'Reason'],
+    ['/accounts?search=PO-1042', 'Add exemption', async () => { await openRow('Acme Corp'); await click('Tax exemptions'); await click('Add exemption'); }, 'Certificate number'],
     ['/accounts', 'Use the bank transfer', async () => { await openRow('Showcase Operator'); await click('Use it for a bill'); }, 'Bill'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
@@ -47,8 +49,11 @@ const FORMS = [
     ['/setup', 'New company', () => click('New company'), 'Country'],
     ['/setup', 'Edit Northwind', from('Northwind', 'Edit'), 'Country'],
     ['/setup', 'Approval limit', from('Northwind', 'Approval limit'), 'From (USD)'],
+    ['/setup', 'Online payments', from('Northwind', 'Online payments'), 'Cards, up to (USD)'],
+    ['/setup', 'Tax', from('Northwind', 'Tax'), 'Usual tax category'],
     ['/setup?billing_tab=providers', 'New provider', () => click('New provider'), 'Company'],
-    ['/setup?billing_tab=providers', 'Change keys', from('Northwind', 'Change keys'), 'Webhook secret'],
+    ['/setup?billing_tab=providers', 'Change keys', from('Northwind', 'Change keys'), 'Signing secret'],
+    ['/follow-up?billing_tab=exemptions', 'Edit the exemption in US-TX', from('US-TX', 'Edit'), 'Last day'],
 ];
 const total = () => [...dialog().querySelectorAll('.billing-admin-totals > div')].map((row) => row.textContent).join(' ');
 
