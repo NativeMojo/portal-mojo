@@ -515,6 +515,20 @@ async function paying() {
     await shows('Paid. Thank you.');
     await isStatus('Paid');
 
+    // It was all paid while the dialog was open, or a payment is on its way.
+    const paid = await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    const payer = await api(`/api/billing/account/${account.id}`);
+    await create('payment', { account: payer.id, expected_revision: payer.revision, amount: 2000, method_kind: 'bank', received_on: day(), invoices: [{ invoice: (await byNumber(paid.number)).id }] });
+    await click('Pay $20.00');
+    await opened('This bill is paid.');
+    const taken = await openBill(acme);
+    const still = answer(`/api/billing/my/invoice/${taken.uuid}`, (found) => ({ ...found, status: 'processing', can_pay_online: false }));
+    await click('Pay');
+    await opened('Your payment is on its way. You do not need to pay again.');
+    still();
+
     // A test bill says so where it is paid. This one takes no payment online any more once the dialog reads it.
     const [trial] = await mine('invoices', { account: test.uuid, open: 1 });
     armMockResponseOnce('GET', `/api/billing/my/invoice/${trial.uuid}`, { mapData: (found) => ({ ...found, can_pay_online: true }) });

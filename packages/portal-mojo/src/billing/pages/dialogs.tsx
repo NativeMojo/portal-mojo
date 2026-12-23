@@ -75,6 +75,10 @@ function TransferWarning({ bill, ends }: { bill: MyInvoice; ends: string }) {
 
 interface BillDialog { uuid: string; account: string }
 
+/** Why the button is off. A payment can go well when its answer never came. */
+const notNow = ({ status }: MyInvoice) => status === 'paid' ? 'This bill is paid.'
+    : status === 'processing' ? 'Your payment is on its way. You do not need to pay again.' : 'This bill cannot be paid online now.';
+
 export const openPay = (bill: BillDialog & { returnUrl: string }) => open<MyPayResult>((dialog) => <Pay {...bill} {...dialog} />);
 
 function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: string } & DialogProps<MyPayResult>) {
@@ -110,7 +114,7 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
                 }
             }}
         >
-            {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : !bill.can_pay_online ? <p>This bill cannot be paid online now.</p> : (
+            {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : !bill.can_pay_online ? <p>{notNow(bill)}</p> : (
                 <>
                     <TransferWarning bill={bill} ends="Paying" />
                     {bill.is_disputed && <p className="bill-banner bill-banner-warning">Your bank has not decided yet. If your earlier payment goes back to {bill.issuer.name}, what you paid twice becomes credit on your account.</p>}
