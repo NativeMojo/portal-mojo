@@ -35,10 +35,12 @@ export function AccountsPage() {
         if (account) void openAccount(scope.context, account.id);
     };
     return (
-        <ModelTable
-            model={BillingAccountModel} eyebrow="Billing" title="Accounts" columns={columns} filters={filters} presets={presets} fixedParams={scope.params()}
-            defaultSort="name" searchPlaceholder="Search name, email or order number" columnChooser onRowClick={(row) => void openAccount(scope.context, row.id)}
-            addLabel={canCreate ? 'New account' : undefined} onAdd={canCreate ? () => void add() : undefined}
-        />
+        <div className="billing-admin">
+            <ModelTable
+                model={BillingAccountModel} eyebrow="Billing" title="Accounts" columns={columns} filters={filters} presets={presets} fixedParams={scope.params()}
+                defaultSort="name" searchPlaceholder="Search name, email or order number" columnChooser onRowClick={(row) => void openAccount(scope.context, row.id)}
+                addLabel={canCreate ? 'New account' : undefined} onAdd={canCreate ? () => void add() : undefined}
+            />
+        </div>
     );
 }
