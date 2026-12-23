@@ -8,6 +8,7 @@ import { useMyAccounts, useMyInvoice } from '../hooks';
 import type { MyAccount } from '../types';
 import { Invoice } from './Invoice';
 import { Invoices } from './Invoices';
+import { MethodAdded, Methods } from './Methods';
 import { Overview } from './Overview';
 import { Empty, Pending, TestChip, type PageProps } from './parts';
 
@@ -16,6 +17,7 @@ interface Tab { key: string; label: string; icon: string; show: (props: PageProp
 const BUILT_IN: Record<BillingSectionKey, { label: string; icon: string; Page: ComponentType<PageProps> }> = {
     overview: { label: 'Overview', icon: 'bi-wallet2', Page: Overview },
     invoices: { label: 'Invoices', icon: 'bi-receipt', Page: Invoices },
+    methods: { label: 'Payment methods', icon: 'bi-credit-card', Page: Methods },
 };
 const ALL = Object.keys(BUILT_IN) as BillingSectionKey[];
 
@@ -83,6 +85,7 @@ function AccountPages({ root, mine, tabs }: { root: string; mine: MyAccount[]; t
             <Routes key={account.uuid}>
                 <Route path="invoices/:invoice" element={<OneInvoice root={root} account={account} base={base} />} />
                 <Route path="invoices/:invoice/return" element={<OneInvoice root={root} account={account} base={base} returned />} />
+                <Route path="methods/added" element={<MethodAdded account={account} base={base} />} />
                 {tabs.map(({ key, show }) => <Route key={key} path={key} element={show({ account, base })} />)}
                 <Route path="*" element={home} />
             </Routes>

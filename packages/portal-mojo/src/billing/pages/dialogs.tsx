@@ -2,9 +2,11 @@
 // router, so none of them navigates: each closes with its result.
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { modal } from '../../ui/modal';
-import { useMyAccounts, useMyBillingAction, useMyInvoice, useMyMethods } from '../hooks';
+import { AmountInput } from '../AmountInput';
+import { useMyAccounts, useMyAutopay, useMyBillingAction, useMyInvoice, useMyMethods } from '../hooks';
 import { money } from '../money';
-import type { MyPayResult } from '../types';
+import { billingErrorCode } from '../request';
+import type { MyAccount, MyPayResult } from '../types';
 import { Pending, TestChip, errorText, methodName, usable } from './parts';
 
 interface DialogProps<T> { close: (done: T | null) => void; lock: { busy: boolean } }
@@ -107,6 +109,51 @@ function UseCredit({ uuid, account, ...dialog }: BillDialog & DialogProps<boolea
             write={async () => { await use.mutateAsync({ uuid, revision: bill.revision, values: { amount } }); return true; }}
         >
             <p>You have {money(credit, bill.currency)} of credit. {left ? `${money(left, bill.currency)} of this bill is then still to pay.` : 'The bill is then paid.'}</p>
+        </WriteForm>
+    );
+}
+
+export const openAutopay = (account: MyAccount) => open<boolean>((dialog) => <Autopay account={account} {...dialog} />);
+
+/** Turns automatic payment on, and changes its limit: both are a new yes to the words of today. */
+function Autopay({ account: { uuid, currency, mode }, ...dialog }: { account: MyAccount } & DialogProps<boolean>) {
+    const autopay = useMyAutopay(uuid), start = useMyBillingAction('autopay'), consent = autopay.data;
+    // The version that was agreed to. New words need a new tick.
+    const [agreed, setAgreed] = useState<string | null>(null);
+    const [typed, setTyped] = useState<number | null>();
+    const [limited, setLimited] = useState<boolean>();
+    const limit = typed === undefined ? consent?.max_amount ?? null : typed, isLimited = limited ?? consent?.max_amount != null;
+    return (
+        <WriteForm
+            {...dialog}
+            title={<>{consent?.enabled ? 'Change the limit' : 'Turn on automatic payment'} <TestChip mode={mode} /></>} submitText={consent?.enabled ? 'Save' : 'Turn on'}
+            ready={!!consent?.method && agreed === consent.version}
+            write={async () => {
+                if (isLimited && limit == null) throw new Error('Type a limit, or untick “Set a limit”.');
+                try {
+                    await start.mutateAsync({ values: { account: uuid, enabled: true, version: agreed, ...(isLimited ? { max_amount: limit } : {}) } });
+                } catch (error) {
+                    if (billingErrorCode(error) !== 'record_changed') throw error;
+                    setAgreed(null);
+                    throw new Error('The wording changed. Please read it again.');
+                }
+                return true;
+            }}
+        >
+            {!consent ? <Pending query={autopay} /> : (
+                <>
+                    <p>{consent.method ? <>Charges <b>{methodName(consent.method)}</b>, your default payment method.</> : 'There is nothing to charge.'}</p>
+                    <label className="check-row"><input type="checkbox" checked={isLimited} onChange={(event) => setLimited(event.target.checked)} /> Set a limit</label>
+                    {isLimited && (
+                        <label className="field">
+                            <span className="field-label">Limit for one bill, in {currency}</span>
+                            <AmountInput value={limit} currency={currency} onChange={(value) => setTyped(value)} />
+                        </label>
+                    )}
+                    <p className="bill-consent bill-text">{consent.text}</p>
+                    <label className="check-row"><input type="checkbox" checked={agreed === consent.version} onChange={(event) => setAgreed(event.target.checked ? consent.version : null)} /> I agree</label>
+                </>
+            )}
         </WriteForm>
     );
 }

@@ -40,6 +40,8 @@ const shows = (text) => wait(() => main().textContent.includes(text), `"${text}"
 const text = () => main().textContent;
 /** The input of the dialog whose label has this text. */
 const input = (part) => [...dialog().querySelectorAll('label')].find((label) => label.textContent.includes(part))?.control ?? field(part);
+/** In the dialog itself, not in a toast that is still there. */
+const refused = (words) => wait(() => dialog()?.querySelector('[role="alert"]')?.textContent.includes(words), `the dialog must say "${words}"`);
 const mine = (path, params = {}) => api(`/api/billing/my/${path}`, { params: { size: 100, ...params }, unscoped: true });
 const tabs = () => [...main().querySelectorAll('nav a')].map((tab) => tab.textContent.trim());
 
@@ -63,7 +65,7 @@ let person, yen, test, acme;
 async function mounting() {
     await open();
     await arrive(`/${person.uuid}/overview`);
-    assert.deepEqual(tabs(), ['Overview', 'Invoices']);
+    assert.deepEqual(tabs(), ['Overview', 'Invoices', 'Payment methods']);
     await open('/nobody/invoices');
     await arrive(`/${person.uuid}/overview`);
     await open(`/${acme.uuid}/nothing`);
@@ -205,6 +207,11 @@ async function openBill(account, values) {
     await shows(number);
     return { uuid, number, revision, path: `/${account.uuid}/invoices/${uuid}` };
 }
+/** What staff change in a business. */
+async function editCompany(slug, changes) {
+    const { id, revision } = (await list('issuer')).find((found) => found.slug === slug);
+    await api(`/api/billing/issuer/${id}`, { method: 'POST', body: { ...changes, expected_revision: revision } });
+}
 const status = () => main().querySelector('article header .chip').textContent;
 const isStatus = (word) => wait(() => status() === word, `the bill must be "${word}"`);
 const noBanner = () => assert.equal(main().querySelector('[role="status"]'), null);
@@ -285,7 +292,7 @@ async function paying() {
     await opened('Pay with');
     armMockPayment('failed');
     await click('Pay $20.00');
-    await said('The payment was declined');
+    await refused('The payment was declined');
     await click('Pay $20.00');
     await shows('Paid. Thank you.');
     assert.notEqual(pays()[0].body.idempotency_key, pays()[1].body.idempotency_key, 'a payment that was refused has ended');
@@ -297,7 +304,7 @@ async function paying() {
     const account = await api(`/api/billing/account/${(await staffAccount(acme)).id}`);
     await create('payment', { account: account.id, expected_revision: account.revision, amount: 500, method_kind: 'bank', received_on: day(), invoices: [{ invoice: (await byNumber(changed.number)).id }] });
     await click('Pay $20.00');
-    await said('This changed since you opened it.');
+    await refused('This changed since you opened it.');
     await wait(() => buttons('Pay $15.00').length, 'the new amount');
     assert.equal(pays().length, 1, 'and it waits for a new click');
     await click('Pay $15.00');
@@ -377,12 +384,150 @@ async function printing() {
     window.open = real;
 }
 
+const method = (name) => main().querySelector(`[role="group"][aria-label="${name}"]`);
+const methodIs = (name, ...words) => wait(() => words.every((word) => method(name)?.textContent.includes(word)), `"${name}" must say ${words}`);
+const declineLogin = () => client.setFreshAuthHandler(async () => false);
+const neverLogin = () => client.setFreshAuthHandler(() => assert.fail('no login is asked for'));
+const autopays = () => sent('POST', '/api/billing/my/autopay').map(({ body: { idempotency_key, ...values } }) => values);
+
+async function methods() {
+    await open(`/${yen.uuid}/methods`);
+    await shows('There is no saved payment method.');
+    assert.equal(buttons('Add').length, 0, 'nobody can keep a method here yet');
+    assert(buttons('Turn on')[0].disabled);
+    await shows('Add a payment method first');
+
+    // Now the business takes payments online.
+    const provider = await api('/api/billing/provider', { method: 'POST', body: { issuer: 'sakura', kind: 'fake', mode: 'live' } });
+    await write('provider', await api(`/api/billing/provider/${provider.id}`), 'set_keys', { api_key: 'example' });
+    await editCompany('sakura', { return_origins: ['http://localhost'] });
+    await open(`/${yen.uuid}/methods`);
+    let logins = 0;
+    client.setFreshAuthHandler(async () => { logins += 1; return true; });
+    armMockReauth('POST', '/api/billing/my/save_method');
+    await click('Add');
+    await methodIs('Mastercard ending 4444', 'Expires 12/2031');
+    await arrive(`/${yen.uuid}/methods`);
+    assert.equal(logins, 1);
+    assert.equal(sent('POST', '/api/billing/my/save_method').at(-1).body.return_url, `http://localhost/?group=1#/billing/${yen.uuid}/methods/added`);
+    assert.equal(sent('GET', '/api/billing/my/methods').filter((call) => call.params.refresh).length, 1, 'the provider is read once');
+
+    // One that has to be added again can only be removed.
+    armMockResponseOnce('GET', '/api/billing/my/methods', { mapData: (rows) => rows.map((found) => ({ ...found, needs_action: true, is_default: false })) });
+    await open(`/${yen.uuid}/methods`);
+    await methodIs('Mastercard ending 4444', 'Needs attention');
+    assert.deepEqual([...method('Mastercard ending 4444').querySelectorAll('button')].map((button) => button.textContent), ['Remove']);
+
+    await open(`/${acme.uuid}/methods`);
+    await methodIs('Visa ending 4242', 'Expires 08/2029', 'Default');
+    await click('Make default', method('First Bank ending 6789'));
+    await methodIs('First Bank ending 6789', 'Default');
+    await click('Make default', method('Visa ending 4242'));
+    await methodIs('Visa ending 4242', 'Default');
+
+    const remove = async (name, words) => { await click('Remove', method(name)); await opened(words); await click('Remove'); };
+    declineLogin();
+    armMockReauth('POST', `/api/billing/my/remove_method/${(await mine('methods', { account: acme.uuid })).find((found) => found.kind === 'bank').uuid}`);
+    await remove('First Bank ending 6789', 'It can no longer be used to pay.');
+    await said('For your security, sign in again to make this change.');
+    assert(method('First Bank ending 6789'), 'it is still there');
+}
+
+async function autopay() {
+    const mineIs = () => mine('autopay', { account: acme.uuid });
+    await open(`/${acme.uuid}/methods`);
+    await shows('Automatic paymentOn');
+    await shows('Limit$200.00');
+    const before = await mineIs();
+    await shows(`For plan bills due from ${date(before.starts_on)}. Your credit is used first`);
+
+    // Another limit is another yes, to the words of today.
+    await click('Change limit');
+    await opened('Change the limit');
+    await wait(() => dialog().querySelector('.bill-consent'), 'the words');
+    assert.equal(dialog().querySelector('.bill-consent').textContent, before.text, 'word for word');
+    assert(input('Set a limit').checked);
+    assert.equal(input('Limit for one bill, in USD').value, '200.00');
+    assert(buttons('Save')[0].disabled, 'not before it is ticked');
+    await type(input('Limit for one bill'), '');
+    await click(input('I agree'));
+    await click('Save');
+    await refused('Type a limit');
+    assert.equal(autopays().length, 0);
+    await type(input('Limit for one bill'), '350.5');
+    // The business changes its name, and so the words.
+    await editCompany('northwind', { legal_name: 'Northwind Works LLC' });
+    await click('Save');
+    await refused('The wording changed. Please read it again.');
+    await wait(() => dialog().querySelector('.bill-consent').textContent.includes('Northwind Works LLC'), 'the new words');
+    assert(!input('I agree').checked, 'new words need a new tick');
+    assert(buttons('Save')[0].disabled);
+    assert.equal(input('Limit for one bill').value, '350.5', 'what was typed stays');
+    await click(input('I agree'));
+    await click('Save');
+    await closed();
+    await shows('Limit$350.50');
+    const { version } = await mineIs();
+    assert.notEqual(version, before.version);
+    assert.deepEqual(autopays(), [before.version, version].map((sentVersion) => ({ account: acme.uuid, enabled: true, version: sentVersion, max_amount: 35_050 })));
+
+    // Off, without a login.
+    neverLogin();
+    await click('Turn off');
+    await opened('You pay each bill yourself.');
+    await click('Turn off');
+    await shows('Automatic paymentOff');
+    assert.deepEqual(autopays().at(-1), { account: acme.uuid, enabled: false });
+    assert.equal(new Set(sent('POST', '/api/billing/my/autopay').map((call) => call.body.idempotency_key)).size, 2, 'on and off never share a request ID');
+
+    // On again, without a limit, after a login that was declined and then given.
+    declineLogin();
+    armMockReauth('POST', '/api/billing/my/autopay');
+    await click('Turn on');
+    await opened('Turn on automatic payment');
+    await wait(() => dialog().querySelector('.bill-consent'), 'the words');
+    assert(!input('Set a limit').checked);
+    await click(input('I agree'));
+    await click('Turn on');
+    await refused('For your security, sign in again to make this change.');
+    await click('Turn on');
+    await closed();
+    await shows('LimitNo limit');
+    assert.deepEqual(autopays().at(-1), { account: acme.uuid, enabled: true, version });
+
+    // The method that is charged goes away.
+    client.setFreshAuthHandler(async () => true);
+    await click('Remove', method('Visa ending 4242'));
+    await opened('Automatic payment charges this one. Without it there is nothing to charge.');
+    await click('Remove');
+    await shows('There is nothing to charge. Choose a default payment method.');
+    assert(buttons('Change limit')[0].disabled);
+    await click('Remove', method('First Bank ending 6789'));
+    await opened('Remove First Bank');
+    await click('Remove');
+    await shows('There is nothing to charge. Add a payment method.');
+
+    // Yen has no decimals.
+    await open(`/${yen.uuid}/methods`);
+    await wait(() => method('Mastercard ending 4444'), 'the card');
+    if (buttons('Make default').length) await click('Make default');
+    await wait(() => buttons('Turn on').length && !buttons('Turn on')[0].disabled, 'it can be turned on');
+    await click('Turn on');
+    await opened('Turn on automatic payment');
+    await click(input('Set a limit'));
+    await type(input('Limit for one bill, in JPY'), '5000');
+    await click(input('I agree'));
+    await click('Turn on');
+    await shows('Limit¥5,000');
+    assert.equal(autopays().at(-1).max_amount, 5000);
+}
+
 try {
     await client.login(OPERATOR, 'mojo', { remember: false });
     const accounts = await mine('accounts');
     person = accounts.find((found) => found.group == null);
     [yen, test, acme] = ['JPY', 'test', 55000].map((mark) => accounts.find((found) => Object.values(found).includes(mark)));
-    const parts = { mounting, reading, oneBill, paying, held, credit, printing };
+    const parts = { mounting, reading, oneBill, paying, held, credit, printing, methods, autopay };
     const only = process.argv.slice(2);
     for (const [name, part] of Object.entries(parts)) {
         if (only.length && !only.includes(name)) continue;

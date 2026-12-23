@@ -5,7 +5,7 @@ import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { isChunkLoadError } from '../ui/route-error';
 import type { MyAccount } from './types';
 
-export type BillingSectionKey = 'overview' | 'invoices';
+export type BillingSectionKey = 'overview' | 'invoices' | 'methods';
 
 /** A tab of the project itself, after the built-in ones. */
 export interface BillingSectionDef {
