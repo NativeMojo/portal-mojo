@@ -201,7 +201,8 @@ function statusOf(invoice: Row): string {
 }
 const customerStatus = (invoice: Row) => statusOf(invoice).replace('written_off', 'closed');
 
-/** What a list row, one record and a nested one hold. `account:account` nests that record's `basic` shape. */
+/** What a list row, one record and a nested one hold. `account:account` nests that record's `basic` shape,
+ * and `account:account:name` its `name` shape. */
 const ACCOUNT = 'id uuid revision issuer_id group_id user_id name email currency mode terms_days po_number credit_amount';
 const INVOICE = 'mode currency state status number subtotal_amount discount_amount shipping_amount total_amount paid_amount '
     + 'balance_amount written_off_amount credited_amount pending_amount issued_on due_on reference po_number tax_amount tax_status disputed';
@@ -231,6 +232,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
         full: `id created modified revision slug legal_name ${Object.keys(EMPTY.issuer).join(' ')}`,
     },
     account: {
+        name: 'id uuid name',
         basic: ACCOUNT,
         list: `${ACCOUNT} created`,
         full: `id uuid revision created modified name currency issuer:issuer default_payment_method:method `
@@ -275,7 +277,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
     credit_note_line: { full: 'id invoice_line_id net_amount' },
     approval: {
         basic: 'id revision status kind issuer_id account_id invoice_id payment_id amount currency expires_at requested_by_id',
-        list: `id revision created issuer_id account:account ${APPROVAL}`,
+        list: `id revision created issuer_id account:account:name ${APPROVAL}`,
         full: `id revision created modified issuer:issuer values requested_actor decided_actor decision_reason error result_id ${APPROVAL}`,
     },
     provider: {
@@ -394,8 +396,8 @@ function show(kind: string, row: Row, graph = 'full'): Row {
         const name = token.split(':').at(token.startsWith('customer:') ? 1 : 0)!;
         const worked = WORKED[kind]?.[token];
         if (worked) return [name, worked(row)];
-        const nested = token.split(':')[1];
-        if (nested) return [name, row[name] == null ? null : show(nested, get(nested, row[name]), 'basic')];
+        const [, nested, inner = 'basic'] = token.split(':');
+        if (nested) return [name, row[name] == null ? null : show(nested, get(nested, row[name]), inner)];
         return [name, (name in row ? row[name] : row[name.replace(/_id$/, '')]) ?? null];
     }));
 }

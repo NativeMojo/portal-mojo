@@ -2,7 +2,6 @@
 import { useId, type ReactNode } from 'react';
 import { money, type BillingAddress, type BillingDate, type LineKind, type PaymentMethodKind } from '../../billing';
 import { Badge, FlatRow, type Column, type Tone } from '../../ui';
-import type { BillingAccountRef } from './types';
 
 type Status = readonly [text: string, tone: Tone];
 
@@ -58,7 +57,7 @@ export function sentence(code: string): string {
 }
 
 /** Who a record is for. The server may leave the account out of a list. */
-export const customerName = (row: { account?: BillingAccountRef | null; account_id?: number | null }): string =>
+export const customerName = (row: { account?: { name: string } | null; account_id?: number | null }): string =>
     row.account?.name || (row.account_id == null ? '—' : `Account ${row.account_id}`);
 
 export const percent = (bps: number): string => `${bps / 100}%`;

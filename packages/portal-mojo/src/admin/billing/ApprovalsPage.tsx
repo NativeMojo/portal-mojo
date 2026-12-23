@@ -5,13 +5,13 @@ import { ModelTable, fmt, type FilterDef } from '../../ui';
 import { APPROVAL_LABELS, openApproval } from './ApprovalDetail';
 import { ApprovalModel } from './models';
 import { personName } from './names';
-import { StatusBadge, TestBadge, customerName, listColumns } from './parts';
+import { StatusBadge, customerName, listColumns } from './parts';
 import { useBillingScope } from './scope';
 import type { ApprovalRow } from './types';
 
 const columns = listColumns<ApprovalRow>([
     { key: 'kind', label: 'What', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{APPROVAL_LABELS[row.kind]}</span> },
-    { key: 'account', label: 'Customer', render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account?.mode} /></span> },
+    { key: 'account', label: 'Customer', render: (row) => <span className="billing-admin-inline">{customerName(row)}</span> },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => row.amount == null ? '—' : money(row.amount, row.currency) },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="approval" status={row.status} /> },
     { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' },

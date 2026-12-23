@@ -426,7 +426,8 @@ export interface ApprovalRow extends BillingApproval {
     reason: string;
     decided_by_id: number | null;
     decided_at: BillingTime | null;
-    account?: BillingAccountRef | null; // #14834
+    /** No more than the name: whoever approves may not read accounts. */
+    account?: Pick<BillingAccountRef, 'id' | 'uuid' | 'name'> | null; // #14834
     invoice_number?: string | null; // #14834
     requested_by_name?: string; // #14834
     decided_by_name?: string; // #14834

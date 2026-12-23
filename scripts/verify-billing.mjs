@@ -867,6 +867,7 @@ async function approvals() {
     const { ApprovalModel, BillingAccountModel, BillingEventModel, PaymentModel, InvoiceModel, IssuerModel } = admin;
     const [waiting] = await list(ApprovalModel, { state: 'waiting' });
     has(waiting, { kind: 'manual_payment', status: 'waiting', amount: 900_000 }, 'someone else asked for this');
+    if (landed(14834)) assert.deepEqual(Object.keys(waiting.account).sort(), ['id', 'name', 'uuid'], 'the customer\'s name and no more: whoever approves may not read accounts');
     let account = await one(BillingAccountModel, waiting.account_id);
     const { row: agreed } = await action(ApprovalModel, 'approve', waiting);
     has(shaped('approval', agreed), { status: 'approved' }, 'approve answers with the request');
