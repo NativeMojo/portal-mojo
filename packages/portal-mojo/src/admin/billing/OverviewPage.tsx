@@ -4,7 +4,9 @@ import { money } from '../../billing';
 import { useCan, type Params, type PermSpec } from '../../client/runtime';
 import { MetricCard } from '../../ui';
 import { useCount, useCounts, useSums, type CurrencySum } from './figures';
-import { ApprovalModel, BillingAccountModel, BillingNoticeModel, DisputeModel, InvoiceModel, PaymentAttemptModel, PaymentModel, ProviderEventModel } from './models';
+import {
+    ApprovalModel, BillingAccountModel, BillingNoticeModel, BillingProviderModel, DisputeModel, InvoiceModel, PaymentAttemptModel, PaymentModel, ProviderEventModel, TaxRecordModel,
+} from './models';
 import { BillingPage, today } from './parts';
 import { useBillingScope } from './scope';
 
@@ -20,13 +22,14 @@ export function OverviewPage() {
     const attempts = useParams(PaymentAttemptModel.permissions.view!), webhooks = useParams(ProviderEventModel.permissions.view!);
     const emails = useParams(BillingNoticeModel.permissions.view!);
     const disputes = useParams(DisputeModel.permissions.view!), accounts = useParams(BillingAccountModel.permissions.view!);
+    const records = useParams(TaxRecordModel.permissions.view!), providers = useParams(BillingProviderModel.permissions.view!);
     const OVERDUE = { ...ISSUED, due_on__lt: day }, WAITING = { state: 'waiting', expires_at__gt: now };
     const RECEIVED = { state: 'cleared', method_kind__not: 'goodwill', received_on__gte: from, account__mode: 'live' };
 
     const owed = useSums(InvoiceModel.endpoint, 'balance_amount', invoices(ISSUED));
     const overdue = useSums(InvoiceModel.endpoint, 'balance_amount', invoices(OVERDUE));
     const bills = useCounts(InvoiceModel.endpoint, invoices({ mode: 'live' }), {
-        drafts: { state: 'draft' }, overdue: { ...OPEN, due_on__lt: day }, failed: { ...OPEN, autopay_state: 'failed' }, asking: { ...OPEN, autopay_state: 'held' },
+        drafts: { state: 'draft' }, overdue: { ...OPEN, due_on__lt: day }, failed: { ...OPEN, autopay_state: 'failed' }, asking: { ...OPEN, autopay_state: 'held' }, tax: { state: 'draft', tax_status__in: 'waiting,held' },
     });
     const received = useSums(PaymentModel.endpoint, 'amount', payments(RECEIVED));
     const waiting = useCount(ApprovalModel.endpoint, approvals(WAITING));
@@ -35,6 +38,9 @@ export function OverviewPage() {
     const heldWebhooks = useCount(ProviderEventModel.endpoint, scope.group == null ? webhooks({ status: 'held' }) : null);
 
     const answer = useCount(DisputeModel.endpoint, disputes(ANSWER)), which = useCount(DisputeModel.endpoint, disputes(WHICH)), unplaced = useCount(BillingAccountModel.endpoint, accounts(UNPLACED));
+    // The daily check reads each provider once a day.
+    const SILENT = { is_active: true, checked_through__lt: now - 2 * 86_400 };
+    const untold = useCount(TaxRecordModel.endpoint, scope.group == null ? records({ status: 'failed' }) : null), silent = useCount(BillingProviderModel.endpoint, scope.group == null ? providers(SILENT) : null);
 
     const sums = (label: string, icon: string, figure: Figure<CurrencySum[]>, page: string, filters: Params, hint?: string) => (
         <Card label={label} icon={icon} figure={figure} hint={hint}>
@@ -47,7 +53,7 @@ export function OverviewPage() {
     );
     /** Something rare: left out while there is none. */
     const rare = (...card: Parameters<typeof count>) => card[2].data || card[2].error ? count(...card) : null;
-    const part = (name: 'drafts' | 'overdue' | 'failed' | 'asking') => ({ ...bills, data: bills.data?.[name] });
+    const part = (name: 'drafts' | 'overdue' | 'failed' | 'asking' | 'tax') => ({ ...bills, data: bills.data?.[name] });
     return (
         <BillingPage title="Overview">
             <section aria-label="Money" className="billing-admin-cards">
@@ -65,6 +71,9 @@ export function OverviewPage() {
                 {rare('Disputes to answer', 'bi-bank', answer, 'payments', { billing_tab: 'disputes', ...ANSWER })}
                 {rare('Returns without a payment', 'bi-question-circle', which, 'payments', { billing_tab: 'disputes', ...WHICH })}
                 {rare('Customers with money that pays no bill', 'bi-piggy-bank', unplaced, 'accounts', UNPLACED)}
+                {rare('Bills that wait for tax', 'bi-percent', part('tax'), 'follow-up', { billing_tab: 'tax', mode: 'live' })}
+                {rare('Tax records that failed', 'bi-file-earmark-x', untold, 'accounting', { billing_tab: 'tax', status: 'failed' }, 'Also of test accounts')}
+                {rare('Payment providers without an answer', 'bi-plug', silent, 'setup', { billing_tab: 'providers', ...SILENT }, 'Also for test accounts')}
                 {count('Emails to check', 'bi-envelope-exclamation', unknown, 'follow-up', { billing_tab: 'emails' }, 'Also of test accounts')}
                 {count('Webhooks that need a person', 'bi-broadcast', heldWebhooks, 'setup', { billing_tab: 'webhooks', status: 'held' }, 'Also of test accounts')}
             </section>
