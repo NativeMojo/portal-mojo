@@ -13,6 +13,8 @@ const sums = (rows, field, currency = (row) => row.currency) => {
 export default {
     'every figure is the sum of the records it links to, for each currency, without test money or given credit': async () => {
         await open('', OPERATOR);
+        const counts = await wait(() => sent('GET', '/api/billing/invoice').find(({ params }) => params._mode === 'count'), 'the bills are counted');
+        assert.equal(counts.params.mode, 'live', 'no test bill is counted: the examples have none that is late, failed, held or a draft');
         const invoices = await list('invoice'), payments = await list('payment'), accounts = await list('account');
         const issued = invoices.filter((row) => row.state === 'issued' && row.balance_amount > 0), owed = issued.filter((row) => row.mode === 'live');
         const late = owed.filter((row) => row.due_on < day());
