@@ -48,3 +48,5 @@ export {
 export type { MockAssistantSetupScenario } from './mock';
 
 export type { MockCustomerAssistantScenario } from './customer-assistant-mock';
+
+export { mockAwsCostsScenarios, setMockAwsCostsScenario, type MockAwsCostsScenario } from './aws-costs-mock';

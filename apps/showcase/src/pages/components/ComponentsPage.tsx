@@ -88,6 +88,7 @@ const AdminMonitoringDemo = lazyDemo(() => import('./demos-admin-monitoring'), '
 const AdminMetricsExplorerDemo = lazyDemo(() => import('./demos-admin-metrics-explorer'), 'AdminMetricsExplorerDemo');
 const AdminDashboardDemo = lazyDemo(() => import('./demos-admin-dashboard'), 'AdminDashboardDemo');
 const AdminCloudWatchDemo = lazyDemo(() => import('./demos-admin-cloudwatch'), 'AdminCloudWatchDemo');
+const AdminAwsCostsDemo = lazyDemo(() => import('./demos-admin-aws-costs'), 'AdminAwsCostsDemo');
 const AdminOperationalFleetDemo = lazyDemo(() => import('./demos-admin-operational-fleet'), 'AdminOperationalFleetDemo');
 const AdminMaintenanceDemo = lazyDemo(() => import('./demos-admin-maintenance'), 'AdminMaintenanceDemo');
 const AdminDeploymentsDemo = lazyDemo(() => import('../../demos/AdminDeploymentsDemo'), 'AdminDeploymentsDemo');
@@ -481,6 +482,11 @@ const GROUPS: DemoGroup[] = [
                 key: 'admin-cloudwatch', title: 'CloudWatch', icon: 'bi-clouds',
                 blurb: 'Global EC2, RDS, and Redis infrastructure monitoring with exact resource discovery, friendly metric identities, constrained controls, and modal-only resource details.',
                 render: () => <AdminCloudWatchDemo />,
+            },
+            {
+                key: 'admin-aws-costs', title: 'AWS costs', icon: 'bi-currency-dollar',
+                blurb: 'What an AWS account costs: this month so far, the expected month end, last month and each service, with plain words for a number that is missing or not final.',
+                render: () => <AdminAwsCostsDemo />,
             },
             {
                 key: 'admin-messaging', title: 'Email & contact messages', icon: 'bi-envelope-at',

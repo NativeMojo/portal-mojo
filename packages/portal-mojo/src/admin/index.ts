@@ -5,6 +5,7 @@ export * from './core';
 export * from './credentials';
 export * from './monitoring';
 export * from './cloudwatch';
+export * from './aws-costs';
 export * from './settings';
 export * from './bouncer';
 export * from './security-permissions';

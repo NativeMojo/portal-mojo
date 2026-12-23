@@ -1,6 +1,6 @@
 import { namedPage } from './lazy-page';
 import type { AdminSection } from '../core';
-import { CLOUDWATCH_PERMISSIONS } from '../cloudwatch/data';
+import { AWS_COSTS_PERMISSIONS, CLOUDWATCH_PERMISSIONS } from '../aws-permissions';
 import { DASHBOARD_METRIC_PERMISSIONS } from '../dashboard/data';
 import { EMAIL_ADMIN_PERMISSIONS } from '../messaging/models';
 import { LOGS_ADMIN_PERMISSIONS, METRICS_EXPLORER_PERMISSIONS, METRICS_PERMISSIONS_ADMIN_PERMISSIONS } from '../monitoring/models';
@@ -26,4 +26,8 @@ export const CLOUDWATCH_ADMIN_SECTION: AdminSection = {
     id: 'cloudwatch', title: 'CloudWatch', icon: 'bi-clouds', navigationGroup: 'observability', permissions: CLOUDWATCH_PERMISSIONS,
     routes: [{ path: '', label: 'CloudWatch', loadComponent: () => import('../cloudwatch/CloudWatchDashboardPage').then(namedPage('CloudWatchDashboardPage')), permissions: CLOUDWATCH_PERMISSIONS }],
 };
-export const OBSERVABILITY_ADMIN_SECTIONS = [DASHBOARD_ADMIN_SECTION, MONITORING_ADMIN_SECTION, CLOUDWATCH_ADMIN_SECTION] as const;
+export const AWS_COSTS_ADMIN_SECTION: AdminSection = {
+    id: 'aws-costs', title: 'AWS costs', icon: 'bi-currency-dollar', navigationGroup: 'observability', permissions: AWS_COSTS_PERMISSIONS,
+    routes: [{ path: '', label: 'AWS costs', loadComponent: () => import('../aws-costs/AwsCostsPage').then(namedPage('AwsCostsPage')), permissions: AWS_COSTS_PERMISSIONS }],
+};
+export const OBSERVABILITY_ADMIN_SECTIONS = [DASHBOARD_ADMIN_SECTION, MONITORING_ADMIN_SECTION, CLOUDWATCH_ADMIN_SECTION, AWS_COSTS_ADMIN_SECTION] as const;
