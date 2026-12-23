@@ -1,8 +1,8 @@
 # Billing
 
 Typed access to django-mojo `/api/billing/`, with a stateful mock. The ready-made
-pages for staff are in [Staff billing pages](admin-billing.md). There are none for
-customers here.
+pages for customers are in [Billing pages for customers](billing-pages.md), and those
+for staff in [Staff billing pages](admin-billing.md).
 
 ```tsx
 import { money, useMyInvoices } from 'portal-mojo/billing';                       // customers, shared helpers
@@ -168,6 +168,9 @@ approved, with the reason in `error`, and nothing moved. Whoever asked gets
 `own_request`. List what waits with `state: 'waiting'`.
 
 ## Customers
+
+[`<BillingPages>`](billing-pages.md) uses the hooks below. A project needs them only
+for screens of its own.
 
 ```tsx
 const accounts = useMyAccounts();

@@ -33,7 +33,7 @@ additional exports are required.
 | `portal-mojo/media` | React Media Projects and authenticated transport. The same browser-native editor is available at `portal-mojo/media/editor` with `portal-mojo/media.css`. See [Media Projects](docs/media-projects.md). |
 | `portal-mojo/assistant` | Customer profile Assistant launcher and public scope/protocol types. See [Customer Assistant](docs/customer-assistant.md). |
 | `portal-mojo/assistant/launcher` | Lightweight customer launcher over the existing RightPanel provider; panel loads on open, with no admin controls. |
-| `portal-mojo/billing` | A customer's own bills, and the money, request and error helpers that staff pages share. No Admin code. See [Billing](docs/billing.md). |
+| `portal-mojo/billing` | A customer's own bills: `<BillingPages>`, a ready-made area on one route, and the hooks under it. Also the money, request and error helpers that staff pages share. No Admin code. See [Billing pages for customers](docs/billing-pages.md) and [Billing](docs/billing.md). |
 | `portal-mojo/admin/billing` | Staff billing: models, types and ready-made pages. A project adds `BILLING_ADMIN_SECTION` to its Admin or `billingPortalPages` to a business's portal; `ADMIN_SECTIONS` leaves it out. See [Staff billing pages](docs/admin-billing.md). |
 | `portal-mojo/admin/assistant/launcher` | Stable, narrow shell launcher boundary without the Assistant page/data barrel. |
 | `portal-mojo/admin/{identity,security,observability,operations,infrastructure,communications,assistant}` | Narrow domain APIs and registry contributions. Built-in routes use leaf-module `loadComponent` loaders; importing `infrastructure` synchronously installs the optional Email→DNS adapter. |

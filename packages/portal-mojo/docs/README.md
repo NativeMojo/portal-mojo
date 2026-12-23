@@ -63,7 +63,8 @@ everything: run the showcase (`npm run dev:showcase`) → **Develop → Componen
 | [popover.md](popover.md) | Anchored top-layer popover shell — placement, reposition, outside/Escape close, the dialog stacking story |
 | [user-menu.md](user-menu.md) | Top-nav account menu — avatar trigger, identity header, theme control, app items, pending Sign out, signed-out matrix, keyboard map |
 | [account.md](account.md) | `portal-mojo/account` — the self-service My account modal: six flat sections (profile, passkeys, security, sessions, notifications, API keys), every wire contract it speaks, one-time-secret/fresh-auth invariants, product-portal mounting recipe |
-| [billing.md](billing.md) | `portal-mojo/billing` and `portal-mojo/admin/billing` — money formatting, staff models, customer hooks, request IDs, approvals, the stateful mock and its examples. The staff pages are in admin-billing.md |
+| [billing.md](billing.md) | `portal-mojo/billing` and `portal-mojo/admin/billing` — money formatting, staff models, customer hooks, request IDs, approvals, the stateful mock and its examples. The pages are in billing-pages.md and admin-billing.md |
+| [billing-pages.md](billing-pages.md) | `<BillingPages>` for customers — what they owe, bills and receipts, paying and coming back, saved methods, automatic payment and plans: props, routes, what the project provides, permissions, pitfalls |
 | [taginput.md](taginput.md) | Chip/tag entry — CSV wire shape, keyboard matrix, validation + inline errors |
 | [combobox.md](combobox.md) | The house autocomplete — options with descriptions/meta, commit-only change pipeline, allowCustom, ARIA |
 | [location-address.md](location-address.md) | Six-endpoint LocationClient, private provider sessions, stale guards, controlled AddressField, atomic form patching |

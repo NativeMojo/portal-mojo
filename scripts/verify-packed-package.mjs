@@ -128,7 +128,7 @@ try {
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
         'src/admin/core/index.ts', 'src/admin/registry.ts',
-        'src/billing/index.ts', 'src/billing/BillingPages.tsx', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md', 'docs/admin-billing.md',
+        'src/billing/index.ts', 'src/billing/BillingPages.tsx', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md', 'docs/billing-pages.md', 'docs/admin-billing.md',
         'src/admin/public/identity.ts', 'src/admin/public/assistant-launcher.ts',
         'src/styles/index.css', 'src/styles/required-tokens.json', ...styleFiles,
     ]) {
