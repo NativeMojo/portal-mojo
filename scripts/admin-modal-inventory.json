@@ -14575,7 +14575,7 @@
       "category": "record",
       "parent": "PayoutDetail",
       "target": null,
-      "fingerprint": "4d27b0ccdb567dac452e",
+      "fingerprint": "09abd8c2adad7e1f50d6",
       "categories": [
         "record"
       ]
@@ -16222,7 +16222,7 @@
       "owner": "PayoutDetail",
       "key": "'payout'",
       "label": "Payout",
-      "fingerprint": "f6f608b93c824a23ece7"
+      "fingerprint": "43c6a8193ddd053ac8d0"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/Payouts.tsx",

@@ -56,7 +56,7 @@ function PayoutDetail({ id, close }: { id: number; close: () => void }) {
                     key: 'payout', label: 'Payout', icon: 'bi-bank',
                     render: () => (
                         <div className="detail-section">
-                            <StatusPanel tone={contents.tone} state={contents.text} headline={`${money(row.amount, row.currency)} to the bank account of ${name}`} meta={MEANS[row.contents]} />
+                            <StatusPanel tone={contents.tone} state={contents.text} headline={`${money(Math.abs(row.amount), row.currency)} ${row.amount < 0 ? 'taken from' : 'to'} the bank account of ${name}`} meta={MEANS[row.contents]} />
                             <Fact label="Amount">{money(row.amount, row.currency)}</Fact>
                             <Fact label="Fees">{(row.contents === 'complete' || row.contents === 'mismatch') && money(feesOf(row), row.currency)}</Fact>
                             <Fact label="Arrives">{fmt.date(row.arrives_on)}</Fact>

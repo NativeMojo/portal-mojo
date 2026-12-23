@@ -31,7 +31,7 @@ import { billingPortalPages } from 'portal-mojo/admin/billing';
 const billing: PersonaSection = {
     id: 'billing', label: 'Billing', icon: 'bi-receipt', basePath: 'billing',
     groupScoped: true, personas: ['owner'],
-    permissions: ['view_billing', 'manage_billing', 'record_payments', 'approve_money'],
+    permissions: ['view_billing', 'manage_billing', 'record_payments', 'refund_payments', 'approve_money'],
     children: billingPortalPages({ basePath: '/billing' }),
 };
 ```
@@ -47,7 +47,8 @@ membership in that group is enough.
   the list: switch to such a group to see them.
 - Companies, plans, shipping options and payment providers belong to everybody. So
   Shipping, Accounting, Setup and the Plans tab are not there. A bill still offers
-  the shipping options that fit its customer, and a subscription the plans.
+  the shipping options that fit its customer, and a subscription the plans. A
+  payout has the money of everybody, so Payments has no Payouts tab there.
 
 A page can also be given to a business that uses no personas: each entry has
 `path`, `label`, `icon`, `permissions` and `element`. Guard it with `Guarded`, and
@@ -61,8 +62,8 @@ business that the person may see.
 | Overview | (empty) | yes | `view_billing`, `manage_billing`, `record_payments` |
 | Invoices | `invoices` | yes | the same |
 | Accounts | `accounts` | yes | the same |
-| Payments | `payments` | yes | the same |
-| Approvals | `approvals` | yes | the same, or `approve_money` |
+| Payments | `payments` | yes | the same, or `refund_payments` |
+| Approvals | `approvals` | yes | the same, or `refund_payments` or `approve_money` |
 | Subscriptions | `subscriptions` | yes | `view_billing`, `manage_billing` |
 | Plans and discounts | `plans` | yes | `view_billing`, `manage_billing` |
 | Shipping | `shipping` | no | `view_billing`, `manage_billing` |
@@ -71,15 +72,17 @@ business that the person may see.
 | Setup | `setup` | no | the same |
 
 In global Admin each name is a `sys.` name. With only `configure_billing`, Accounting
-has just its Connection tab.
+has just its Connection tab. The Payouts tab of Payments needs `view_billing` or
+`manage_billing`, globally.
 
 **A button follows its own permission.**
 
 | To | A person needs |
 |---|---|
-| Write, issue, send, credit, void or write off a bill, make or stop its links, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
+| Write, issue, send, credit, void or write off a bill, make or stop its links, use a bank transfer for it, change accounts, discounts and charges, and start, change or end a subscription | `manage_billing` |
 | Change plans, their prices and shipping options, and try a failed accounting document again | `manage_billing`, globally |
-| Record a payment, give credit, return a payment | `record_payments` |
+| Record a payment, give credit, return a payment, choose the payment of a returned transfer | `record_payments` |
+| Send money of an online payment back | `refund_payments` |
 | Approve or reject | `approve_money` |
 | Change companies, payment providers and accounting connections, and enter keys | `configure_billing`, globally |
 
@@ -102,7 +105,10 @@ list it was made from.
 - Test accounts are left out of the amounts and of every count of bills.
   Approvals, online tries, emails and webhooks cannot be counted without them, so
   those four counts include them, and say so.
-- Credit that was given is not money received.
+- Credit that was given is not money received. Money that went back later still counts
+  as received.
+- Disputes to answer, returns without a payment, and customers with money that pays
+  no bill are there only while there are some.
 - "Today" is the day where the person is.
 
 ## Making a bill
@@ -113,6 +119,48 @@ then sends the same values, so the draft has the total that was shown.
 
 Once a bill is issued its lines and amounts never change. What is wrong with it is
 put right with a credit note, or by voiding it.
+
+## Money that came in online
+
+Payments has a tab for each: what was received, online tries, refunds, disputes and
+returns, and payouts.
+
+**A refund** starts at the payment, which says how much can go back. That is money
+that no bill uses. For a bill that was paid, first make a credit note: what it frees
+becomes credit, and then "Refund" is there. Nobody can stop a refund. Money from a
+bank account can go back only when the bank can no longer take it back itself. When
+nothing can go back, the payment says why. A payment that was recorded by hand has no
+"Refund": send the money yourself, then choose "Return payment".
+
+| A refund | Means |
+|---|---|
+| On its way | It can take some days |
+| Waits for the customer | The provider asked them by email for their bank details, for up to 45 days |
+| Sent | A bank can still refuse it for some weeks |
+| Failed | The money is the customer's credit again. Send it again from the payment |
+
+More can go back at the provider's own site than was left. Then the payment asks for
+a credit note on its bill, and says for how much.
+
+**A dispute** is answered on the provider's site. The record says until when, and
+whether the bank holds the money. While it does, the bill is owed again.
+
+**A return** is a payment that a bank took back. It is over at once. After a bank
+transfer the bank may not say which payment it was. Then a person chooses it. Until
+then no transfer of that customer can be used or refunded.
+
+**A bank transfer** can arrive short. Its bill then says what is missing and until
+when it waits, and has "Use what arrived". Money that pays no bill is at the provider,
+and is not credit. Accounts lists these customers under "Money without a bill". Their
+record has "Use it for a bill".
+
+**A payout** is what the provider sent to the company's bank. Its record has the fees
+and each payment, refund and dispute in it. The provider lists these about a day
+later. One that "does not add up" or is "not listed" is not in the accounting: book it
+by hand from the provider's report.
+
+A daily check on the server compares billing with the provider. What it finds and no
+page here shows is an incident in Admin, of a kind that starts with `billing:`.
 
 ## Emails and pay links
 
@@ -166,8 +214,8 @@ It may have arrived. It is not sent again by itself: its bill has "Send again".
 
 ## Accounting
 
-What customers owe changes with every bill, credit and payment. Each such change is
-one document for the books.
+What customers owe changes with every bill, credit, payment and refund. Each such change
+is one document for the books. So is a payout, with its fees, once its contents add up.
 
 - **Connection** sends the documents of one company to its accounting system, each
   one once, from a first day on. An earlier first day sends the older ones too. The
