@@ -128,7 +128,7 @@ try {
         'src/charts/index.ts', 'src/admin/index.ts',
         'src/maps/index.ts', 'src/maps/MapLibreMap.tsx', 'src/maps/maps.css', 'docs/maplibre.md',
         'src/admin/core/index.ts', 'src/admin/registry.ts',
-        'src/billing/index.ts', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md', 'docs/admin-billing.md',
+        'src/billing/index.ts', 'src/billing/BillingPages.tsx', 'src/admin/public/billing.ts', 'src/admin/domains/billing.ts', 'src/admin/billing/InvoicesPage.tsx', 'docs/billing.md', 'docs/admin-billing.md',
         'src/admin/public/identity.ts', 'src/admin/public/assistant-launcher.ts',
         'src/styles/index.css', 'src/styles/required-tokens.json', ...styleFiles,
     ]) {
@@ -213,12 +213,13 @@ try {
         "import { AssistantLauncher } from 'portal-mojo/admin/assistant/launcher';",
         "import { CustomerAssistantLauncher, type CustomerAssistantLauncherProps } from 'portal-mojo/assistant';",
         "import { CustomerAssistantLauncher as CustomerLauncher } from 'portal-mojo/assistant/launcher';",
-        "import { money, useMyInvoices, type MyInvoice } from 'portal-mojo/billing';",
+        "import { BillingPages, money, useMyInvoices, type BillingPagesProps, type MyInvoice } from 'portal-mojo/billing';",
         "import { BILLING_ADMIN_SECTION, InvoiceModel, billingPortalPages, type Invoice } from 'portal-mojo/admin/billing';",
+        "const billingProps: BillingPagesProps = { basePath: '/billing', sections: ['invoices'], extraSections: [{ key: 'sites', label: 'Sites', icon: 'bi-building', render: ({ account }) => account.name }] };",
         "const owed = (invoice: Invoice | MyInvoice) => money(invoice.balance_amount, invoice.currency);",
         "const customerProps: CustomerAssistantLauncherProps = { ownerId: 7, profile: 'kiosk_customer', groupId: 1, scopeStatus: 'ready', context: { type: 'kiosk', kiosk: 123 } };",
         "const routes: AdminRoute[] = USERS_ADMIN_SECTION.routes;",
-        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal, useMyInvoices, InvoiceModel, owed, BILLING_ADMIN_SECTION, billingPortalPages({ basePath: '/billing' })].length + [MediaProjects, createMediaEditorTransport, mountProjectEditor, fixture].length);",
+        "document.querySelector('#app')!.textContent = String([initAuth, usingMockTransport, Badge, ThemeProvider, SeriesChart, ADMIN_SECTIONS, REGISTRY_ADMIN_SECTIONS, adminSectionRoutes, routes, SECURITY_OPERATIONS_ADMIN_SECTION, MONITORING_ADMIN_SECTION, JOBS_ADMIN_SECTION, DNS_ADMIN_SECTION, EMAIL_ADMIN_SECTION, ASSISTANT_ADMIN_SECTION, AssistantLauncher, CustomerAssistantLauncher, CustomerLauncher, customerProps, openAccountModal, BillingPages, billingProps, useMyInvoices, InvoiceModel, owed, BILLING_ADMIN_SECTION, billingPortalPages({ basePath: '/billing' })].length + [MediaProjects, createMediaEditorTransport, mountProjectEditor, fixture].length);",
         '',
     ].join('\n'));
 
