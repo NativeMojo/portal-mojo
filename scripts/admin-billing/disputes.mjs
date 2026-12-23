@@ -17,6 +17,9 @@ export default {
         await wait(() => rows().length === 1 && rows()[0].textContent.includes('$600.00'), 'the return that nobody knows the payment of');
         await click('All', main());
         await wait(() => rows().length > 3 && sent('GET', '/api/billing/dispute').at(-1).params.sort === '-opened_at', 'the newest first');
+        await open(`${TAB}&sort=amount`, OPERATOR);
+        await wait(() => rows().length > 3, 'the list of a link');
+        assert(sent('GET', '/api/billing/dispute').every(({ params }) => params.sort === 'amount'), 'in the order of the link');
     },
     'each says what it means and what to do': async () => {
         for (const [amount, status, ...texts] of [

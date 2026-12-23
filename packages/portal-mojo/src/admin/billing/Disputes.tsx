@@ -1,5 +1,5 @@
 // Money that a customer's bank asks for, or took back.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { money, useBillingAction } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
@@ -39,9 +39,13 @@ const presets: Preset[] = [
 
 export function DisputeList() {
     const { context, params } = useBillingScope(), [search, setSearch] = useSearchParams();
-    // What must be answered soonest comes first. A preset keeps the order it finds, so this changes it.
-    const order = search.get('status') === 'open' ? 'due_at' : '-opened_at';
-    useEffect(() => { setSearch((now) => { if (now.has('sort')) now.set('sort', order); return now; }, { replace: true }); }, [order]);
+    const order = search.get('status') === 'open' ? 'due_at' : '-opened_at', before = useRef(order);
+    // What must be answered soonest comes first. A preset keeps the order it finds, so a change of preset changes it.
+    useEffect(() => {
+        if (before.current === order) return;
+        before.current = order;
+        setSearch((now) => { now.set('sort', order); return now; }, { replace: true });
+    }, [order, setSearch]);
     return (
         <ModelTable
             model={DisputeModel} title="Disputes and returns" embedded columns={columns} filters={filters} presets={presets} fixedParams={params()}
