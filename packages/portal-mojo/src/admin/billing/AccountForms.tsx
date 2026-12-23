@@ -15,23 +15,23 @@ import type { BillingAccount } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 
 const EMPTY = {
-    name: '', email: '', extra_emails: '', po_number: '', terms_days: '', internal_notes: '',
+    name: '', email: '', extra_emails: '', po_number: '', tax_number: '', terms_days: '', internal_notes: '',
     billing_address: {} as BillingAddress, shipping_address: {} as BillingAddress,
 };
 type Draft = typeof EMPTY;
 
 const draftOf = (row: BillingAccount): Draft => ({
-    name: row.name, email: row.email, extra_emails: row.extra_emails.join('\n'), po_number: row.po_number, terms_days: String(row.terms_days ?? ''),
+    name: row.name, email: row.email, extra_emails: row.extra_emails.join('\n'), po_number: row.po_number, tax_number: row.tax_number, terms_days: String(row.terms_days ?? ''),
     internal_notes: row.internal_notes, billing_address: row.billing_address, shipping_address: row.shipping_address ?? {},
 });
 const bodyOf = (draft: Draft) => ({
-    ...draft, name: draft.name.trim(), email: draft.email.trim(), extra_emails: draft.extra_emails.split(/[\s,;]+/).filter(Boolean), terms_days: readWhole(draft.terms_days),
+    ...draft, name: draft.name.trim(), email: draft.email.trim(), tax_number: draft.tax_number.trim(), extra_emails: draft.extra_emails.split(/[\s,;]+/).filter(Boolean), terms_days: readWhole(draft.terms_days),
     billing_address: addressBody(draft.billing_address), shipping_address: addressBody(draft.shipping_address),
 });
 const canSend = (draft: Draft) => !!draft.name.trim() && readWhole(draft.terms_days) !== undefined;
 
 function AccountFields({ draft, onChange }: { draft: Draft; onChange: (changed: Partial<Draft>) => void }) {
-    const text = (name: 'name' | 'email' | 'extra_emails' | 'po_number' | 'internal_notes') => ({ value: draft[name], onChange: (value: string) => onChange({ [name]: value }) });
+    const text = (name: 'name' | 'email' | 'extra_emails' | 'po_number' | 'tax_number' | 'internal_notes') => ({ value: draft[name], onChange: (value: string) => onChange({ [name]: value }) });
     return (
         <>
             <div className="form-grid">
@@ -40,6 +40,7 @@ function AccountFields({ draft, onChange }: { draft: Draft; onChange: (changed: 
                 <TextField label="More emails" rows={2} help="One on each line. Everyone here gets the bills too." {...text('extra_emails')} />
                 <WholeField label="Days to pay" value={draft.terms_days} onChange={(terms_days) => onChange({ terms_days })} help="Empty: what the company normally gives" />
                 <TextField label="Order number" maxLength={64} help="The customer's own number, printed on new bills" {...text('po_number')} />
+                <TextField label="Tax number" maxLength={32} help="Starts with the letters of the country. Printed on bills. Confirm it again after a change." {...text('tax_number')} />
             </div>
             <Eyebrow>Billing address</Eyebrow>
             <AddressFields value={draft.billing_address} onChange={(billing_address) => onChange({ billing_address })} />
@@ -141,6 +142,25 @@ function EditAccount({ dialog, opened }: { dialog: FormDialog<BillingAccount>; o
             write={() => mutateAsync({ row, changes })} intro="Bills that were issued keep what they say."
         >
             <AccountFields draft={draft} onChange={(changed) => setTyped((now) => ({ ...now, ...changed }))} />
+        </WriteForm>
+    );
+}
+
+// ── Tax number ────────────────────────────────────────────────────────
+
+export const openConfirmTaxNumber = (context: GroupContextValue | null, opened: BillingAccount) =>
+    openBillingForm<BillingAccount>(context, (dialog) => <ConfirmTaxNumber dialog={dialog} opened={opened} />);
+
+function ConfirmTaxNumber({ dialog, opened }: { dialog: FormDialog<BillingAccount>; opened: BillingAccount }) {
+    const row = BillingAccountModel.useOne(opened.id).data ?? opened;
+    const { mutateAsync } = useBillingAction(BillingAccountModel, 'confirm_tax_number');
+    const [reason, setReason] = useState('');
+    return (
+        <WriteForm
+            dialog={dialog} title="Confirm tax number" submitText="Confirm" done="Tax number confirmed" ready={!!reason.trim()} write={() => mutateAsync({ row, values: { reason: reason.trim() } })}
+            intro={<><b>{row.tax_number}</b> of {row.name}. Look it up in the public register first: billing does not. It can take the tax off later bills.</>}
+        >
+            <div className="form-grid"><ReasonField value={reason} onChange={setReason} /></div>
         </WriteForm>
     );
 }

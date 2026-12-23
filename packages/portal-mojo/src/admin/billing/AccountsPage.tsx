@@ -23,6 +23,8 @@ const presets: Preset[] = [
     { key: 'all', label: 'All', params: {} },
     { key: 'credit', label: 'With credit', params: { credit_amount__gt: '0' } },
     { key: 'unplaced', label: 'Money without a bill', params: { unplaced: '1' } },
+    // The client leaves out an empty value, so it asks for one above `0`.
+    { key: 'tax_number', label: 'Tax number to confirm', params: { tax_number_confirmed: 'false', tax_number__gt: '0' } },
     { key: 'test', label: 'Test', params: { mode: 'test' } },
 ];
 

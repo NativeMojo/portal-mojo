@@ -1,14 +1,15 @@
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
-import { openAccountEdit, openStopAutopay } from './AccountForms';
+import { Badge, DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
+import { openAccountEdit, openConfirmTaxNumber, openStopAutopay } from './AccountForms';
 import { methodText } from './AttemptDetail';
 import { DiscountList } from './Discounts';
+import { ExemptionList } from './Exemptions';
 import { useCount, useSum } from './figures';
 import { History } from './History';
 import { openInvoice } from './InvoiceDetail';
 import { openInvoiceForm } from './InvoiceForm';
-import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel } from './models';
+import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel, TaxExemptionModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, customerName, listColumns } from './parts';
@@ -47,6 +48,7 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
                 { label: 'Record a payment', icon: 'bi-cash-coin', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account }) },
                 { label: 'Give credit', icon: 'bi-gift', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account, goodwill: true }) },
                 { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openAccountEdit(context, row) },
+                { label: 'Confirm tax number', icon: 'bi-patch-check', permissions: manage, when: () => !!row.tax_number && !row.tax_number_confirmed, onSelect: () => void openConfirmTaxNumber(context, row) },
                 { label: 'Stop automatic payment', icon: 'bi-stop-circle', danger: true, permissions: manage, when: () => row.autopay != null, onSelect: () => void openStopAutopay(context, row) },
             ]}
             sections={[
@@ -55,6 +57,7 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
                 { key: 'invoices', label: 'Invoices', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Invoices account={id} /> },
                 { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <div className="detail-section"><Eyebrow>Received</Eyebrow><PaymentList account={id} /><Eyebrow>Online tries</Eyebrow><AttemptList account={id} /></div> },
                 { key: 'discounts', label: 'Discounts', icon: 'bi-tags', permissions: DiscountModel.permissions.view, render: () => <DiscountList account={account} /> },
+                { key: 'exemptions', label: 'Tax exemptions', icon: 'bi-shield-check', permissions: TaxExemptionModel.permissions.view, render: () => <ExemptionList account={account} /> },
                 { key: 'charges', label: 'Waiting charges', icon: 'bi-hourglass-split', permissions: PendingItemModel.permissions.view, render: () => <div className="billing-admin"><BillNow account={account} /><WaitingCharges account={account} /></div> },
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ account: id }} /> },
             ]}
@@ -83,6 +86,7 @@ function Facts({ row, account }: { row: BillingAccount; account: BillingAccountR
             <Fact label="More emails">{row.extra_emails.join('\n')}</Fact>
             <Fact label="Billing address">{addressText(row.billing_address)}</Fact>
             <Fact label="Shipping address">{addressText(row.shipping_address)}</Fact>
+            <Fact label="Tax number">{row.tax_number && <>{row.tax_number} <Badge tone={row.tax_number_confirmed ? 'success' : 'warning'}>{row.tax_number_confirmed ? 'Confirmed' : 'Not confirmed'}</Badge></>}</Fact>
             <Fact label="Notes">{row.internal_notes}</Fact>
             <Fact label="Created">{fmt.datetime(row.created)}</Fact>
         </div>
