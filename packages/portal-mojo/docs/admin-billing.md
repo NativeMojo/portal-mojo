@@ -169,8 +169,9 @@ beside it.
    from which a bank transfer, and how long shipping and a bill wait for the bank.
 5. **Companies**, "Tax": who works it out. *Our own rates* need a row for each place.
    *Stripe Tax* needs the head office and the registrations at Stripe, the keys of step 2,
-   and a usual tax category. Also type the company's own tax numbers, which are printed on
-   every bill.
+   and a usual tax category. A company that is paid another way can switch Stripe off under
+   Providers: its keys still work for the tax. Also type the company's own tax numbers,
+   which are printed on every bill.
 6. Make a draft for a customer in each place, and look at its tax before the first real
    bill.
 
