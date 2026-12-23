@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { MEMBER, OPERATOR, SUPERUSER, VIEWER, answer, api, at, buttons, choose, click, client, closed, day, dialog, forget, go, input, list, main, menu, menuItems, money, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
-const TABS = ['Connection', 'Documents', 'Missing codes', 'Spreadsheet'];
+const TABS = ['Connection', 'Documents', 'Missing codes', 'Spreadsheet', 'Tax records'];
 const tabs = () => [...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent.trim());
 const table = (title) => [...main().querySelectorAll('.panel')].find((panel) => panel.textContent.startsWith(title));
 const posts = (path) => sent('POST', new RegExp(`/${path}(/\\d+)?$`)).map(({ body }) => body);
@@ -10,7 +10,7 @@ const permit = async (permissions) => { await open('/accounting', SUPERUSER); co
 const lastMonth = () => { const now = new Date(); return [1, 0].map((left) => new Date(Date.UTC(now.getFullYear(), now.getMonth() - left, left)).toISOString().slice(0, 10)); };
 
 export default {
-    'four tabs, and only the connections for who just sets billing up': async () => {
+    'five tabs, and only the connections for who just sets billing up': async () => {
         await open('/accounting', OPERATOR);
         await wait(() => rows().length === 1, 'the connection');
         assert.deepEqual(tabs(), TABS);

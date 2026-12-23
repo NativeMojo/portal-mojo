@@ -22,7 +22,7 @@ const FORMS = [
     ['/accounts', 'Edit Acme Corp', from('Acme Corp accounts@acme', 'Edit'), 'Country'],
     ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
     ['/accounts', 'Confirm tax number', from('Acme Corp Japan', 'Confirm tax number'), 'Reason'],
-    ['/accounts?search=PO-1042', 'Add exemption', async () => { await openRow('Acme Corp'); await click('Tax exemptions'); await click('Add exemption'); }, 'Certificate number'],
+    ['/accounts', 'Add exemption', async () => { await openRow('Acme Corp accounts@acme'); await click(await wait(() => buttons('Tax exemptions')[0], 'the record')); await click('Add exemption'); }, 'Certificate number'],
     ['/accounts', 'Use the bank transfer', async () => { await openRow('Showcase Operator'); await click('Use it for a bill'); }, 'Bill'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
