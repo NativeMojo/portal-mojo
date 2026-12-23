@@ -547,6 +547,10 @@ async function plans() {
     await click('See and pay the bill');
     await arrive(`/${acme.uuid}/invoices/${signUp.pay_invoice}`);
 
+    armMockResponseOnce('GET', '/api/billing/my/accounts', { mapData: (found) => found.map((account) => ({ ...account, can: { pay: false, cancel: false } })) });
+    await open(`/${acme.uuid}/plans`);
+    await wait(() => buttons('See the bill').length, 'who may not pay is not asked to');
+
     await editCompany('northwind', { customer_can_cancel: true });
     const cancel = async (part, words) => {
         await click('Cancel plan', await wait(() => plan(part), `the plan "${part}"`));
@@ -574,6 +578,7 @@ async function plans() {
     await cancel('Truck 7', 'It will not start.');
     await click('Cancel plan');
     await wait(() => plan('Truck 7').textContent.includes('Ended'), 'it ended');
+    assert.deepEqual([...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')).sort(), [...main().querySelectorAll('section')].map((section) => section.textContent.includes('Ended')), 'what is over comes last');
     assert(!plan('Truck 7').textContent.includes('Last day'), 'it never ran');
 
     // The first bill of a plan that runs is still to come.

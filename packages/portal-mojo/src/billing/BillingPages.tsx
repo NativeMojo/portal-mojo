@@ -38,10 +38,10 @@ class LoadBoundary extends Component<{ retry: () => void; children: ReactNode },
         if (!error) return this.props.children;
         if (!isChunkLoadError(error)) throw error;
         return (
-            <div className="panel panel-pad" role="alert">
+            <div className="panel panel-pad bill-stack" role="alert">
                 <h2 className="panel-title">Billing could not load</h2>
                 <p className="dim">Check your connection and try again.</p>
-                <button type="button" className="btn btn-primary" onClick={() => { this.setState({ error: null }); this.props.retry(); }}>Retry</button>
+                <div><button type="button" className="btn btn-primary" onClick={() => { this.setState({ error: null }); this.props.retry(); }}>Retry</button></div>
             </div>
         );
     }

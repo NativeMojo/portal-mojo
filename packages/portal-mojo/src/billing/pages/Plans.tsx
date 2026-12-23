@@ -6,7 +6,7 @@ import { toast } from '../../ui/toast';
 import { Badge } from '../../ui/ui';
 import { useMyBillingAction, useMySubscriptions } from '../hooks';
 import { money } from '../money';
-import type { MySubscription, SubscriptionStatus } from '../types';
+import type { MyAccount, MySubscription, SubscriptionStatus } from '../types';
 import { Empty, Fact, Pending, dayBefore, periodText, quantity, sayError, type PageProps } from './parts';
 
 const STATUS: Record<SubscriptionStatus, readonly [text: string, tone: fmt.Tone]> = {
@@ -17,7 +17,9 @@ export function Plans({ account, base }: PageProps) {
     const plans = useMySubscriptions(account.uuid);
     if (!plans.data) return <Pending query={plans} />;
     if (!plans.data.count) return <Empty>There are no plans here.</Empty>;
-    return <div className="bill-stack">{plans.data.rows.map((plan) => <Plan key={plan.uuid} row={plan} base={base} canCancel={account.can.cancel} />)}</div>;
+    // What is over comes last.
+    const rows = [...plans.data.rows].sort((a, b) => Number(a.status === 'ended') - Number(b.status === 'ended'));
+    return <div className="bill-stack">{rows.map((plan) => <Plan key={plan.uuid} row={plan} base={base} can={account.can} />)}</div>;
 }
 
 /** What cancelling does, as the server decides it. */
@@ -29,7 +31,7 @@ function whatHappens({ status, pay_invoice, period_end }: MySubscription): strin
     return 'It ends today. The days used so far are still billed.';
 }
 
-function Plan({ row, base, canCancel }: { row: MySubscription; base: string; canCancel: boolean }) {
+function Plan({ row, base, can }: { row: MySubscription; base: string; can: MyAccount['can'] }) {
     const cancel = useMyBillingAction('cancel'), { plan, status, ends_on } = row;
     const [text, tone] = row.pay_invoice ? ['Waiting for payment', 'warning'] as const : STATUS[status];
     const price = row.unit_amount == null ? null : `${row.quantity === 1 ? '' : `${quantity(row.quantity)} × `}${money(row.unit_amount, row.currency)} per ${plan.interval}`;
@@ -45,7 +47,7 @@ function Plan({ row, base, canCancel }: { row: MySubscription; base: string; can
         <section className="panel panel-pad bill-stack" aria-label={plan.name}>
             <header className="bill-head">
                 <h3 className="panel-title">{plan.name}</h3><Badge tone={tone}>{text}</Badge>
-                {canCancel && !ends_on && status !== 'ended' && <button type="button" className="btn btn-compact bill-end" disabled={cancel.isPending} onClick={() => void end()}>Cancel plan</button>}
+                {can.cancel && !ends_on && status !== 'ended' && <button type="button" className="btn btn-compact bill-end" disabled={cancel.isPending} onClick={() => void end()}>Cancel plan</button>}
             </header>
             {plan.description && <p className="dim">{plan.description}</p>}
             <dl className="bill-facts">
@@ -57,7 +59,7 @@ function Plan({ row, base, canCancel }: { row: MySubscription; base: string; can
                 {/* One that ends before it starts never ran. */}
                 <Fact label="Last day">{ends_on && ends_on > row.starts_on && fmt.date(dayBefore(ends_on))}</Fact>
             </dl>
-            {row.pay_invoice && <div><Link className="btn btn-primary" to={`${base}/invoices/${row.pay_invoice}`}>See and pay the bill</Link></div>}
+            {row.pay_invoice && <div><Link className="btn btn-primary" to={`${base}/invoices/${row.pay_invoice}`}>{can.pay ? 'See and pay the bill' : 'See the bill'}</Link></div>}
         </section>
     );
 }

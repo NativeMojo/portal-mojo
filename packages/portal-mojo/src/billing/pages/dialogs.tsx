@@ -54,8 +54,11 @@ function WriteForm<T>({ close, lock, title, submitText, ready, write, children }
 export const openLink = (url: string) => open((dialog) => (
     <div className="modal-pad" data-mojo-layout="responsive">
         <h2 className="modal-title">Your page is ready</h2>
-        <p className="modal-message"><a href={url} target="_blank" rel="noopener noreferrer">Open the page to print</a></p>
-        <div className="modal-actions"><button type="button" className="btn" onClick={() => dialog.close(null)}>Close</button></div>
+        <p className="modal-message">Your browser did not open it by itself.</p>
+        <div className="modal-actions">
+            <button type="button" className="btn" onClick={() => dialog.close(null)}>Close</button>
+            <a className="btn btn-primary" href={url} target="_blank" rel="noopener noreferrer">Open the page to print</a>
+        </div>
     </div>
 ));
 
