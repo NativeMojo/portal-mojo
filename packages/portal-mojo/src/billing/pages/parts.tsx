@@ -52,6 +52,9 @@ export const quantity = (value: number) => fmt.number(value, String(value).split
 /** What is there already of the bank transfer that a bill waits for: it is always for the whole balance. */
 export const arrivedOf = ({ balance_amount, transfer }: MyInvoice) => transfer ? balance_amount - transfer.missing_amount : 0;
 
+/** While it waits for a bank transfer, another one is no way to pay it. */
+export const canPayOnline = ({ pay_with, transfer }: MyInvoice) => pay_with.some((way) => way !== 'bank_transfer' || !transfer);
+
 export function addressText({ line1, line2, city, region, postal_code, country }: BillingAddress = {}): string {
     return [line1, line2, [city, [region, postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '), country].filter(Boolean).join('\n');
 }

@@ -1,13 +1,15 @@
 // One bill. A paid one is its own receipt.
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useHref, useNavigate } from 'react-router-dom';
 import * as fmt from '../../ui/format';
 import { useMyBillingAction, useMyPayment } from '../hooks';
 import { money } from '../money';
-import { billingErrorCode } from '../request';
-import type { BillingAddress, MyInvoice, MyInvoiceLine, MyPaymentStatus, MyPrintLink, RefundStatus } from '../types';
+import { billingErrorCode, invalidateBilling } from '../request';
+import type { BillingAddress, MyInvoice, MyInvoiceLine, MyPayment, MyPaymentStatus, MyPrintLink, RefundStatus } from '../types';
 import { openLink, openPay, openUseCredit } from './dialogs';
-import { Fact, InvoiceStatus, PAID_WITH, Pending, TestChip, addressText, arrivedOf, periodText, quantity, sayError, type PageProps } from './parts';
+import { Fact, InvoiceStatus, PAID_WITH, Pending, TestChip, addressText, arrivedOf, canPayOnline, periodText, quantity, sayError, type PageProps } from './parts';
+import type { ProviderForm } from './provider-form';
 
 /** Which payment a person left this bill for. The address alone proves nothing. */
 const STARTED = 'mojo-billing-payment:';
@@ -22,8 +24,8 @@ const RESULTS: Record<MyPaymentStatus, readonly [text: string, tone: fmt.Tone]> 
     returned: ['The bank took this payment back. This bill is owed again.', 'danger'],
 };
 
-/** What became of the payment that a person comes back from. */
-function useResult(started: string | null) {
+/** What became of the payment that a person comes back from. `owed`: the bill can still be paid here. */
+function useResult(started: string | null, owed: boolean) {
     const payment = useMyPayment(started), [slow, setSlow] = useState<string | null>(null);
     const status = started == null ? null : payment.data?.status ?? (payment.error ? null : 'waiting');
     useEffect(() => {
@@ -32,7 +34,8 @@ function useResult(started: string | null) {
         return () => clearTimeout(timer);
     }, [status, started]);
     const late = status === 'waiting' && slow === started, checking = status === 'waiting' && !late;
-    const [text, tone] = status ? RESULTS[status] : [];
+    // They closed this one and paid in another tab.
+    const [text, tone] = status && (owed || status !== 'canceled') ? RESULTS[status] : [];
     const unknown = !status && payment.error && billingErrorCode(payment.error) !== 'not_found';
     return {
         checking,
@@ -41,11 +44,58 @@ function useResult(started: string | null) {
     };
 }
 
+/** A payment whose form is on the page. */
+interface Paying { payment: MyPayment; form: ProviderForm }
+
 export function Invoice({ account, base, bill, returned }: PageProps & { bill: MyInvoice; returned?: boolean }) {
-    const { checking, banner } = useResult(returned ? sessionStorage.getItem(STARTED + bill.uuid) : null);
+    const [paying, setPaying] = useState<Paying | null>(null), [shown, setShown] = useState<ProviderForm | null>(null);
+    const { checking, banner } = useResult(returned && !paying ? sessionStorage.getItem(STARTED + bill.uuid) : null, bill.can_pay_online);
+    const top = useRef<HTMLDivElement>(null), place = useRef<HTMLDivElement>(null);
+    const back = `${base}/invoices/${bill.uuid}/return`, navigate = useNavigate(), qc = useQueryClient();
+    const finish = () => {
+        setPaying(null);
+        navigate(back);
+    };
+    const close = () => {
+        sessionStorage.removeItem(STARTED + bill.uuid);
+        setPaying(null);
+        void invalidateBilling(qc);
+    };
+    // The form lives as long as `paying`, and not longer than this page. It is here and
+    // not in a component of its own, which StrictMode would mount twice.
+    useEffect(() => {
+        if (!paying) return undefined;
+        const { form } = paying, look = () => top.current?.scrollIntoView({ block: 'start' });
+        // The provider puts a frame here. Its `load` does not bubble.
+        place.current!.addEventListener('load', () => setShown(form), { capture: true, once: true });
+        form.mount(place.current!, finish);
+        look();
+        return () => {
+            form.destroy();
+            look();
+        };
+    }, [paying]);
+    // Paid in another tab, or here and the server was faster than the form.
+    useEffect(() => { if (paying && !bill.can_pay_online) finish(); }, [paying, bill.can_pay_online]);
     return (
-        <>
+        <div ref={top} className="bill-stack">
             {banner}
+            {paying && (
+                <section className="panel bill-pay" aria-label="Payment form">
+                    <header className="bill-head">
+                        <div>
+                            <div className="eyebrow">Invoice {bill.number}</div>
+                            <h2 className="panel-title">Pay {money(paying.payment.amount, paying.payment.currency)}</h2>
+                        </div>
+                        <TestChip mode={bill.mode} />
+                        <button type="button" className="btn bill-end" onClick={close}>Close</button>
+                    </header>
+                    <div className="bill-form">
+                        {shown !== paying.form && <p role="status"><i className="bi bi-arrow-repeat spin" aria-hidden="true" /> Opening the payment form</p>}
+                        <div ref={place} />
+                    </div>
+                </section>
+            )}
             <article className="panel panel-pad bill-stack" aria-label={`Invoice ${bill.number}`}>
                 <header className="bill-head">
                     <div>
@@ -61,13 +111,13 @@ export function Invoice({ account, base, bill, returned }: PageProps & { bill: M
                     )}
                 </header>
                 <AtTheBank bill={bill} />
-                <Actions account={account} base={base} bill={bill} canPay={account.can.pay && !checking} />
+                {!paying && <Actions account={account} base={base} bill={bill} back={back} canPay={account.can.pay && !checking} onForm={setPaying} />}
                 <Facts bill={bill} />
                 <Lines bill={bill} />
                 <Totals bill={bill} />
-                <Records bill={bill} checking={checking} />
+                <Records bill={bill} busy={checking || !!paying} />
             </article>
-        </>
+        </div>
     );
 }
 
@@ -95,22 +145,29 @@ function AtTheBank({ bill }: { bill: MyInvoice }) {
     );
 }
 
-function Actions({ account, base, bill, canPay }: PageProps & { bill: MyInvoice; canPay: boolean }) {
-    const { uuid, revision, currency } = bill, back = `${base}/invoices/${uuid}/return`;
+function Actions({ account, base, bill, back, canPay, onForm }: PageProps & { bill: MyInvoice; back: string; canPay: boolean; onForm: (paying: Paying) => void }) {
+    const { uuid, revision, currency } = bill;
     const navigate = useNavigate(), returnUrl = new URL(useHref(back), window.location.href).href;
     const allow = useMyBillingAction('approve_charge'), print = useMyBillingAction('print');
     const credit = Math.min(bill.balance_amount, account.credit_amount);
 
+    // A result above it is about the payment before this.
+    const showBill = () => navigate(`${base}/invoices/${uuid}`, { replace: true });
     const pay = async () => {
         const done = await openPay({ uuid, account: account.uuid, returnUrl });
         if (!done) return;
-        sessionStorage.setItem(STARTED + uuid, done.payment.uuid);
-        if (done.redirect_url) window.location.assign(done.redirect_url);
+        const { payment, form, redirect_url } = done;
+        // The bill itself says what it waits for, now and when they come back another day.
+        if (payment.status === 'awaiting_transfer') return showBill();
+        sessionStorage.setItem(STARTED + uuid, payment.uuid);
+        if (form) {
+            showBill();
+            onForm({ payment, form });
+        } else if (redirect_url) window.location.assign(redirect_url);
         else navigate(back);
     };
     const useCredit = async () => {
-        // A result above it is about the payment before this.
-        if (await openUseCredit({ uuid, account: account.uuid })) navigate(`${base}/invoices/${uuid}`, { replace: true });
+        if (await openUseCredit({ uuid, account: account.uuid })) showBill();
     };
     const printIt = async () => {
         // Browsers block a tab that is opened after the reply.
@@ -139,7 +196,7 @@ function Actions({ account, base, bill, canPay }: PageProps & { bill: MyInvoice;
             )}
             {bill.status !== 'void' && (
                 <div className="bill-actions">
-                    {canPay && bill.can_pay_online && <button type="button" className={bill.transfer ? 'btn' : 'btn btn-primary'} onClick={() => void pay()}>{bill.transfer ? 'Pay another way' : 'Pay'}</button>}
+                    {canPay && canPayOnline(bill) && <button type="button" className={bill.transfer ? 'btn' : 'btn btn-primary'} onClick={() => void pay()}>{bill.transfer ? 'Pay another way' : 'Pay'}</button>}
                     {canPay && credit > 0 && bill.status !== 'processing' && <button type="button" className="btn" onClick={() => void useCredit()}>Use {money(credit, currency)} of credit</button>}
                     <button type="button" className="btn" disabled={print.isPending} onClick={() => void printIt()}><i className="bi bi-printer" aria-hidden="true" /> {bill.paid_amount > goodwillOf(bill) ? 'Print invoice or receipt' : 'Print'}</button>
                 </div>
@@ -242,10 +299,10 @@ const REFUNDS: Record<RefundStatus, (business?: string) => string> = {
     failed: (business) => `This did not arrive. The money went back to your credit with ${business}.`,
 };
 
-function Records({ bill, checking }: { bill: MyInvoice; checking: boolean }) {
+function Records({ bill, busy }: { bill: MyInvoice; busy: boolean }) {
     const { currency, issuer } = bill;
     // Not while it is paid another way, or it would be paid twice.
-    const mustPay = bill.balance_amount > 0 && bill.status !== 'processing' && !bill.charge_on && !bill.transfer && !checking;
+    const mustPay = bill.balance_amount > 0 && bill.status !== 'processing' && !bill.charge_on && !bill.transfer && !busy;
     return (
         <>
             {bill.tax_notes.length > 0 && (

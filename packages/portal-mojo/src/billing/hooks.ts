@@ -28,6 +28,8 @@ interface MyOptions<T> {
     refetchInterval?: (data: T | undefined) => number | false;
     /** Keep the last page on screen while the next one loads. */
     paged?: boolean;
+    /** Read it again when the person comes back to this tab. */
+    comesBack?: boolean;
 }
 
 function useMy<T>(path: string, params: Params, read: (body: Envelope) => T, opts: MyOptions<T> = {}) {
@@ -38,6 +40,7 @@ function useMy<T>(path: string, params: Params, read: (body: Envelope) => T, opt
         queryFn: async () => read(await mojoCall(endpoint, { params, unscoped: true })),
         enabled: uid != null && opts.enabled !== false,
         refetchInterval: (query) => opts.refetchInterval?.(query.state.data) ?? false,
+        ...(opts.comesBack ? { refetchOnWindowFocus: 'always' as const } : {}),
         // Never another person's page, and never another account's.
         placeholderData: (last: T | undefined, query) => {
             const [, owner, asked] = (query?.queryKey ?? []) as [string?, string?, Params?];
@@ -61,9 +64,12 @@ export function useMyInvoices({ open, ...params }: { account?: string; open?: bo
     return useMy('invoices', { ...params, ...(open ? { open: 1 } : {}) }, page<MyInvoiceRow>, { paged: true });
 }
 
-/** One invoice or receipt. An unknown one and another customer's are the same `not_found`. */
+/**
+ * One invoice or receipt. An unknown one and another customer's are the same `not_found`.
+ * It is read again when the person comes back to this tab: they may have paid it in another one.
+ */
 export function useMyInvoice(uuid: string | null) {
-    return useMy(`invoice/${uuid}`, {}, one<MyInvoice>, { enabled: uuid != null });
+    return useMy(`invoice/${uuid}`, {}, one<MyInvoice>, { enabled: uuid != null, comesBack: true });
 }
 
 /** What one account owes, its credit, and its next bill for plans. */
@@ -117,7 +123,8 @@ export function useMyPayment(uuid: string | null) {
  * `remove_method`, `autopay`, `approve_charge`, `print`, `preview_change`,
  * `change`, `cancel_change` or `cancel`. The answer is always `result`, because
  * these rows have no `id`. `approve_charge`, a plan change and `cancel` also send
- * the `revision` they were made from.
+ * the `revision` they were made from. `pay` takes `embedded: true` for a form in your
+ * own page, and `transfer: true` for a bank transfer, which needs no `return_url`.
  */
 export function useMyBillingAction(name: string) {
     return useBillingWrite<{ uuid?: string; revision?: number; values?: Record<string, unknown> }>(({ uuid, revision, values }) => {

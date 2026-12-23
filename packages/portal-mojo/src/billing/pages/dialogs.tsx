@@ -1,13 +1,14 @@
 // The dialogs of the customer's billing pages. The host may draw them outside its
 // router, so none of them navigates: each closes with its result.
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { modal } from '../../ui/modal';
 import { AmountInput } from '../AmountInput';
 import { useMyAccounts, useMyAutopay, useMyBillingAction, useMyInvoice, useMyMethods } from '../hooks';
 import { money } from '../money';
 import { billingErrorCode } from '../request';
-import type { MyAccount, MyInvoice, MyPayResult } from '../types';
-import { Pending, TestChip, arrivedOf, errorText, methodName, usable } from './parts';
+import type { MyAccount, MyInvoice, MyPaymentMethod, MyPayResult } from '../types';
+import { Pending, TestChip, arrivedOf, canPayOnline, errorText, methodName, usable } from './parts';
+import { openForm, type ProviderForm } from './provider-form';
 
 interface DialogProps<T> { close: (done: T | null) => void; lock: { busy: boolean } }
 
@@ -77,42 +78,64 @@ function TransferWarning({ bill, ends }: { bill: MyInvoice; ends: string }) {
 interface BillDialog { uuid: string; account: string }
 
 /** Why it cannot be paid here any more. A payment can go well when its answer never came. */
-const notNow = ({ status }: MyInvoice) => status === 'paid' ? 'This bill is paid.'
-    : status === 'processing' ? 'Your payment is on its way. You do not need to pay again.' : 'This bill cannot be paid online now.';
+const notNow = ({ status, transfer }: MyInvoice) => status === 'paid' ? 'This bill is paid.'
+    : status === 'processing' ? 'Your payment is on its way. You do not need to pay again.'
+        : transfer ? 'This bill is waiting for your bank transfer.' : 'This bill cannot be paid online now.';
 
-export const openPay = (bill: BillDialog & { returnUrl: string }) => open<MyPayResult>((dialog) => <Pay {...bill} {...dialog} />);
+/** `form` is ready to be shown. */
+export type PayDone = Omit<MyPayResult, 'form'> & { form: ProviderForm | null };
+export const openPay = (bill: BillDialog & { returnUrl: string }) => open<PayDone>((dialog) => <Pay {...bill} {...dialog} />);
 
-function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: string } & DialogProps<MyPayResult>) {
+/** Which of `pay_with` a saved method is. */
+const OFFERS: Partial<Record<MyPaymentMethod['kind'], MyInvoice['pay_with'][number]>> = { card: 'card', bank: 'bank_debit' };
+
+function waysToPay({ pay_with, transfer }: MyInvoice, methods: MyPaymentMethod[]) {
+    const card = pay_with.includes('card'), bank = pay_with.includes('bank_debit');
+    const ways = usable(methods).map((method) => {
+        const off = !pay_with.some((way) => way === OFFERS[method.kind]);
+        return { way: method.uuid, label: methodName(method), hint: off ? 'Not for a bill of this size' : method.is_default ? 'Default' : '', off };
+    });
+    if (card || bank) ways.push({ way: 'form', label: card && bank ? 'Card or bank account' : card ? 'Card' : 'Bank account', hint: 'On a secure payment form', off: false });
+    // Another one would end the one that waits.
+    if (pay_with.includes('bank_transfer') && !transfer) ways.push({ way: 'transfer', label: 'Bank transfer', hint: 'We show you where to send the money. It can take some days.', off: false });
+    return ways;
+}
+
+function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: string } & DialogProps<PayDone>) {
     // Read here too: after `record_changed` it shows the new amount and waits for a new click.
     const found = useMyInvoice(uuid), methods = useMyMethods(account), pay = useMyBillingAction('pay');
     const [picked, setPicked] = useState<string | null>(null);
-    // The saved methods that the business does not take for this much. It says so only after a try.
-    const [tooMuch, setTooMuch] = useState<string[]>([]);
-    const bill = found.data, saved = usable(methods.data?.rows ?? []);
-    const ways = [
-        ...saved.map((method) => {
-            const off = tooMuch.includes(method.uuid);
-            return { way: method.uuid, label: methodName(method), hint: off ? 'Not for a bill of this size' : method.is_default ? 'Default' : '', off };
-        }),
-        { way: '', label: 'Another way', hint: 'On a secure payment page', off: false },
-    ];
-    const left = ways.filter(({ off }) => !off), chosen = left.find(({ way }) => way === picked)?.way ?? left[0]!.way;
+    // There is no form, or it cannot be shown here. A try after a lost answer must then ask for the same as the one before it.
+    const noForm = useRef(false);
+    const bill = found.data, ways = bill ? waysToPay(bill, methods.data?.rows ?? []) : [];
+    const left = ways.filter(({ off }) => !off), chosen = (left.find(({ way }) => way === picked) ?? left[0])?.way;
+    const start = async (values: Record<string, unknown>) =>
+        (await pay.mutateAsync({ uuid, revision: bill!.revision, values })).result as unknown as MyPayResult;
+    /** In a form on our page, or else on a page of the provider. */
+    const startForm = async (): Promise<PayDone> => {
+        if (!noForm.current) {
+            const done = await start({ return_url: returnUrl, embedded: true }).catch((error: unknown) => {
+                if (billingErrorCode(error) === 'not_supported') return null;
+                throw error;
+            });
+            if (done && !done.form) return { ...done, form: null };
+            const form = done?.form ? await openForm(done.form).catch(() => null) : null;
+            if (done && form) return { ...done, form };
+            noForm.current = true;
+        }
+        return { ...await start({ return_url: returnUrl }), form: null };
+    };
     return (
         <WriteForm
             {...dialog}
             title={bill ? <>Pay {bill.number} <TestChip mode={bill.mode} /></> : 'Pay'} submitText={bill ? `Pay ${money(bill.balance_amount, bill.currency)}` : 'Pay'}
-            ready={!!bill && !!methods.data} over={bill && !bill.can_pay_online ? notNow(bill) : null}
+            ready={!!bill && !!methods.data} over={bill && !canPayOnline(bill) ? notNow(bill) : null}
             write={async () => {
-                try {
-                    const { result } = await pay.mutateAsync({ uuid, revision: bill!.revision, values: { return_url: returnUrl, ...(chosen ? { method: chosen } : {}) } });
-                    return result as unknown as MyPayResult;
-                } catch (error) {
-                    if (chosen && billingErrorCode(error) === 'over_limit') {
-                        setTooMuch([...tooMuch, chosen]);
-                        pay.reset();
-                    }
-                    throw error;
-                }
+                if (chosen === 'form') return startForm();
+                const done = await start(chosen === 'transfer' ? { transfer: true } : { return_url: returnUrl, method: chosen });
+                // The bill behind this says where to send it, as soon as this closes.
+                if (chosen === 'transfer') await found.refetch({ cancelRefetch: false });
+                return { ...done, form: null };
             }}
         >
             {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : (

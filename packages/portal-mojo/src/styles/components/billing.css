@@ -41,6 +41,11 @@
 .bill-ways { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
 .bill-ways :has(:disabled) { color: var(--mute); }
 .bill-end { margin-left: auto; }
+/* The payment form of a provider. It is white in both themes, and as wide as it can be. */
+.bill-pay > header { position: sticky; top: 0; z-index: 1; padding: 14px 20px; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; background: var(--surface); }
+.bill-form { display: grid; min-height: 380px; border-radius: 0 0 11px 11px; overflow: clip; color-scheme: light; }
+.bill-form > * { grid-area: 1 / 1; min-width: 0; }
+.bill-form > p { place-self: center; color: var(--mute); }
 .bill-consent { padding: 12px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface2); color: var(--ink); font-size: 13.5px; }
 /* A phone: the four tabs fit, a list is a stack inside its panel, and a long text goes below its day and amount. */
 @media (max-width: 580px) {
