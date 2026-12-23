@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, admin, at, buttons, choose, click, dialog, forget, go, main, open, opened, rows, sent, type, wait } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, admin, at, buttons, choose, click, dialog, forget, go, input, main, open, opened, rows, sent, type, wait } from './harness.mjs';
 
 const PORTAL = ['', 'invoices', 'accounts', 'payments', 'approvals', 'subscriptions', 'plans', 'follow-up'];
 const pages = () => admin.billingPortalPages({ basePath: '/billing' });
@@ -22,6 +22,9 @@ export default {
         await open('/invoices', MEMBER);
         await wait(() => main().textContent.includes('Access denied'), 'a member of one business does not get in');
         assert.equal(sent('GET', /./).length, 0);
+        await open('', OPERATOR, null, { mount: '/system' });
+        const figure = await wait(() => main().querySelector('.billing-admin-cards a'), 'the figures');
+        assert(figure.getAttribute('href').startsWith('/system/billing/'), 'a figure stays where Admin is');
     },
     'one business has its pages, and each of their lists names it': async () => {
         assert.deepEqual(pages().map((page) => page.path), PORTAL, 'without the pages for the whole company');
@@ -35,6 +38,22 @@ export default {
         assert(at().startsWith('/billing/invoices?'), 'a figure stays in the portal');
         await wait(() => rows().length, 'the bills');
         allScoped();
+    },
+    'nothing is asked before the business is known': async () => {
+        await open('', OPERATOR, null, { context: { group: null, member: null, loading: true, accessDenied: false } });
+        for (const { path, label } of [...pages(), pages()[0]]) { await go(`/${path}`); await heading(label); }
+        assert.deepEqual(sent('GET', /./).map((call) => call.path), []);
+        assert.equal(buttons('New invoice').length, 0);
+    },
+    'one business has nothing of the whole company, also for someone who sees that elsewhere': async () => {
+        await open('', OPERATOR, BUSINESS);
+        await wait(() => main().querySelectorAll('.billing-admin-cards a').length > 4, 'the figures');
+        for (const text of ['Received in 30 days', 'Webhooks that need a person']) assert(!main().textContent.includes(text), text);
+        await go('/invoices');
+        await click('New invoice');
+        await choose('Customer', 'Acme Corp · USD');
+        await wait(() => input('Due on'), 'the form');
+        assert(![...dialog().querySelectorAll('label')].some((label) => label.textContent.trim() === 'Shipping'), 'no shipping option of the company');
     },
     'a dialog keeps the business of its page, and a new bill is made in it': async () => {
         await open('/invoices', MEMBER, BUSINESS);

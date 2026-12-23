@@ -67,7 +67,7 @@ export default {
         await opened('It is done as soon as you approve.');
         await click('Approve');
         await said('It could not be done: More than the invoice owes');
-        assert(buttons('Approve')[0].disabled, 'it is over');
+        await wait(() => buttons('Approve')[0].disabled, 'it is over');
         await click('Cancel');
         await opened('It was approved, but could not be done: More than the invoice owes');
         assert.equal((await now(approval)).status, 'failed');

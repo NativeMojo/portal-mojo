@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, forget, input, list, main, menu, menuItems, money, open, openRow, opened, rows, said, sent, type, wait, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, dialog, escape, forget, hold, input, list, main, menu, menuItems, money, open, openRow, opened, rows, said, sent, type, wait, write } from './harness.mjs';
 
 const customer = async (name = 'Acme Corp') => (await list('account')).find((row) => row.name === name && row.currency === 'USD' && row.mode === 'live');
 const today = () => new Date().toISOString().slice(0, 10);
@@ -23,7 +23,12 @@ export default {
         await type('Amount (USD)', '45');
         await type('Reference', 'Check 4501');
         await wait(() => !buttons('Record payment')[0].disabled, 'the customer is read');
+        const release = hold();
         await clickTwice('Record payment');
+        assert(buttons('Cancel')[0].disabled && buttons('Working…')[0].disabled, 'the buttons are off while it is written');
+        await escape();
+        assert(dialog(), 'and Escape does not close the form');
+        release();
         await said('Payment recorded');
         await closed();
         const made = sent('POST', '/api/billing/payment');
