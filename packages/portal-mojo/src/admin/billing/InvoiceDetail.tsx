@@ -26,7 +26,7 @@ function headline(row: Invoice): string {
     return `${amount(row.total_amount)}, nothing more to pay`;
 }
 
-/** What the customer's automatic payment did about it. */
+/** What the customer's automatic payment does about a bill that is owed. */
 const AUTOPAY: Record<Invoice['autopay_state'], string> = {
     '': '', held: "Too large to charge without the customer's OK, so it waits for them", approved: 'The customer said OK, so it is charged by itself', failed: 'It did not work and is not tried again',
 };
@@ -92,7 +92,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                             <Fact label="Issued">{row.issued_on && fmt.date(row.issued_on)}</Fact>
                             <Fact label="Due">{row.due_on && fmt.date(row.due_on)}</Fact>
                             <Fact label="Billing date">{row.recurring_on && fmt.date(row.recurring_on)}</Fact>
-                            <Fact label="Automatic payment">{AUTOPAY[row.autopay_state]}</Fact>
+                            <Fact label="Automatic payment">{owed && AUTOPAY[row.autopay_state]}</Fact>
                             <Fact label="Order number">{row.po_number}</Fact>
                             <Fact label="Reference">{row.reference}</Fact>
                             <Fact label="Note to the customer">{row.customer_note}</Fact>

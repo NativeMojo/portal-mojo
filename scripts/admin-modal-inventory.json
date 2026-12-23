@@ -11995,7 +11995,7 @@
       "category": "record",
       "parent": "InvoiceDetail",
       "target": null,
-      "fingerprint": "b8325c53b717c6905cd7",
+      "fingerprint": "5991a1c2fcd61000ce32",
       "categories": [
         "record"
       ]
@@ -15319,7 +15319,7 @@
       "owner": "InvoiceDetail",
       "key": "'invoice'",
       "label": "Invoice",
-      "fingerprint": "fcee71eb89741eb48efd"
+      "fingerprint": "6cc1ccf0403d059af201"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
