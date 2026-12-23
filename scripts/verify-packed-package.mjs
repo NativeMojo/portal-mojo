@@ -114,7 +114,10 @@ try {
     // generated or dependency payload. The same 0.55% headroom: 7.649 MB.
     // Paying inside the page (#14843), its mock and docs add one file: 761 files /
     // 7,626,259 bytes. No generated or dependency payload. The same 0.55%: 7.668 MB.
-    assert.ok(artifact.unpackedSize <= 7_668_000, `unpacked package exceeds 7.668 MB budget (${artifact.unpackedSize})`);
+    // AWS costs page #15069: main f7506d4 packs 767 files / 7,651,282 bytes. The monthly
+    // statements #15126, their styles, mock and docs add 3 files: 770 files / 7,677,103
+    // bytes (npm pack --dry-run). No generated or dependency payload. The same 0.55%: 7.72 MB.
+    assert.ok(artifact.unpackedSize <= 7_720_000, `unpacked package exceeds 7.72 MB budget (${artifact.unpackedSize})`);
 
     const files = new Set(artifact.files.map((entry) => entry.path));
     // Every stylesheet the source entry imports must be in the tarball (#5921).
