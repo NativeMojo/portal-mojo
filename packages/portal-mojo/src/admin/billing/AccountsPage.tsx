@@ -8,7 +8,7 @@ import { useBillingScope } from './scope';
 import type { BillingAccountRow } from './types';
 
 const columns = listColumns<BillingAccountRow>([
-    { key: 'name', label: 'Name', sortable: true, hideable: false, render: (row) => <span className="billing-admin-inline">{row.name} <TestBadge mode={row.mode} /></span> },
+    { key: 'name', label: 'Name', sortable: true, hideable: false, render: (row) => <><span className="billing-admin-inline">{row.name} <TestBadge mode={row.mode} /></span>{row.unplaced_amount > 0 && <span className="cell-sub">{money(row.unplaced_amount, row.currency)} pays no bill</span>}</> },
     { key: 'email', label: 'Email', render: (row) => row.email || '—' },
     { key: 'currency', label: 'Currency', sortable: true },
     { key: 'credit_amount', label: 'Credit', sortable: true, align: 'end', render: (row) => row.credit_amount ? money(row.credit_amount, row.currency) : '—' },
@@ -22,6 +22,7 @@ const filters: FilterDef[] = [
 const presets: Preset[] = [
     { key: 'all', label: 'All', params: {} },
     { key: 'credit', label: 'With credit', params: { credit_amount__gt: '0' } },
+    { key: 'unplaced', label: 'Money without a bill', params: { unplaced: '1' } },
     { key: 'test', label: 'Test', params: { mode: 'test' } },
 ];
 

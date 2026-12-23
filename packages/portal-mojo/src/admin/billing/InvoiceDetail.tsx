@@ -2,7 +2,7 @@ import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, Eyebrow, FlatRow, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
 import { openAccount } from './AccountDetail';
-import { SOURCE_LABELS } from './AttemptDetail';
+import { SOURCE_LABELS, attemptChip } from './AttemptDetail';
 import { InvoiceEmails } from './Emails';
 import { History } from './History';
 import {
@@ -13,8 +13,9 @@ import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
 import { BillingEventModel, BillingNoticeModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
-import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
+import { ChipBadge, Fact, RecordPending, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
+import { BillTransfers } from './Transfers';
 import type { Invoice, PaymentAttemptRow } from './types';
 
 export const openInvoice = (context: GroupContextValue | null, id: number) =>
@@ -120,7 +121,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
 
 const tries: Column<PaymentAttemptRow>[] = [
     { key: 'created', label: 'Started', hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}{row.source && <span className="cell-sub">{SOURCE_LABELS[row.source]}</span>}</span> },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge of="attempt" status={row.status} /> },
+    { key: 'status', label: 'Status', render: (row) => <ChipBadge {...attemptChip(row)} /> },
     { key: 'amount', label: 'Amount', align: 'end', render: (row) => money(row.amount, row.currency) },
 ];
 
@@ -128,6 +129,7 @@ function InvoicePayments({ row }: { row: Invoice }) {
     const { context, params } = useBillingScope();
     return (
         <div className="detail-section">
+            {row.state === 'issued' && row.balance_amount > 0 && <BillTransfers bill={row} />}
             {row.allocations.length === 0 && <p className="dim">Nothing was paid yet.</p>}
             {row.allocations.map((part) => (
                 <FlatRow key={part.id} label={fmt.date(part.created)} actionIcon="bi-chevron-right" actionTitle="Open payment" action={() => void openPayment(context, part.payment_id)}>

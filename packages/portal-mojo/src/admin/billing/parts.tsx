@@ -1,7 +1,7 @@
 // The words, tones and small pieces that every billing page shares.
 import { useId, type ReactNode } from 'react';
 import { money, type BillingAddress, type BillingDate, type LineKind, type PaymentMethodKind } from '../../billing';
-import { Badge, FlatRow, type Column, type FilterDef, type Tone } from '../../ui';
+import { Badge, FlatRow, type Chip, type Column, type FilterDef, type Tone } from '../../ui';
 
 type Status = readonly [text: string, tone: Tone];
 
@@ -42,10 +42,8 @@ export function statusChip(of: StatusOf, status: string): { text: string; tone: 
     const [text, tone]: Status = (STATUSES[of] as Record<string, Status>)[status] ?? [sentence(status), 'muted'];
     return { text, tone };
 }
-export function StatusBadge({ of, status }: { of: StatusOf; status: string }) {
-    const { text, tone } = statusChip(of, status);
-    return <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>;
-}
+export const ChipBadge = ({ text, tone }: Chip) => <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>;
+export const StatusBadge = ({ of, status }: { of: StatusOf; status: string }) => <ChipBadge {...statusChip(of, status)} />;
 /** Filter options, in the order above. */
 export const statusOptions = (of: StatusOf, ...only: string[]) =>
     Object.keys(STATUSES[of]).filter((value) => !only.length || only.includes(value)).map((value) => ({ value, label: statusChip(of, value).text }));

@@ -21,6 +21,7 @@ const FORMS = [
     ['/accounts', 'New account', () => click('New account'), 'Country'],
     ['/accounts', 'Edit Acme Corp', from('Acme Corp accounts@acme', 'Edit'), 'Country'],
     ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
+    ['/accounts', 'Use the bank transfer', async () => { await openRow('Showcase Operator'); await click('Use it for a bill'); }, 'Bill'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
     ['/payments?search=88120', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],

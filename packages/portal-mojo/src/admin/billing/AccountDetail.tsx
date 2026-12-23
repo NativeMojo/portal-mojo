@@ -14,6 +14,7 @@ import { AttemptList, PaymentList } from './PaymentLists';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, customerName, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import { SubscriptionList } from './Subscriptions';
+import { AccountTransfers } from './Transfers';
 import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
 import { WaitingCharges, billWaiting } from './WaitingCharges';
 
@@ -26,6 +27,11 @@ export function CustomerFact({ row }: { row: { account: BillingAccountRef } }) {
     return <Fact label="Customer">{can ? <button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account.id)}>{customerName(row)}</button> : customerName(row)}</Fact>;
 }
 
+export async function newInvoice(context: GroupContextValue | null, account: BillingAccountRef) {
+    const draft = await openInvoiceForm(context, { account });
+    if (draft) void openInvoice(context, draft.id);
+}
+
 function AccountDetail({ id, close }: { id: number; close: () => void }) {
     const { context, ready } = useBillingScope();
     const { data: row, error } = BillingAccountModel.useOne(id);
@@ -33,15 +39,11 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
     // The full record holds whose it is without the `_id` that the forms read.
     const account: BillingAccountRef = { ...row, issuer_id: row.issuer.id, group_id: row.group, user_id: row.user };
     const { manage } = BillingAccountModel.permissions, record = PaymentModel.permissions.manage;
-    const newInvoice = async () => {
-        const draft = await openInvoiceForm(context, { account });
-        if (draft) void openInvoice(context, draft.id);
-    };
     return (
         <DetailView
             title={row.name} subtitle={row.email} icon="bi-person-vcard" onClose={close} chips={row.mode === 'test' ? [TEST_CHIP] : []}
             contextMenu={[
-                { label: 'New invoice', icon: 'bi-receipt', permissions: manage, when: () => ready, onSelect: () => void newInvoice() },
+                { label: 'New invoice', icon: 'bi-receipt', permissions: manage, when: () => ready, onSelect: () => void newInvoice(context, account) },
                 { label: 'Record a payment', icon: 'bi-cash-coin', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account }) },
                 { label: 'Give credit', icon: 'bi-gift', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account, goodwill: true }) },
                 { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openAccountEdit(context, row) },
@@ -66,7 +68,10 @@ function Facts({ row, account }: { row: BillingAccount; account: BillingAccountR
     const amount = owed.isPending ? '…' : owed.isError ? 'Could not be read' : money(owed.data ?? 0, row.currency);
     return (
         <div className="detail-section">
-            <BillNow account={account} />
+            <div className="billing-admin-panels">
+                <AccountTransfers account={account} amount={row.unplaced_amount} />
+                <BillNow account={account} />
+            </div>
             <Fact label="Owes">{amount}</Fact>
             <Fact label="Credit">{money(row.credit_amount, row.currency)}</Fact>
             <Fact label="Billed by">{row.issuer.legal_name}</Fact>

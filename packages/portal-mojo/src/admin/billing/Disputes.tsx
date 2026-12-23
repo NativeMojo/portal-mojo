@@ -3,11 +3,11 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { money, useBillingAction } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
-import { Badge, DetailView, ModelTable, Select, StatusPanel, fmt, type Chip, type FilterDef, type Preset } from '../../ui';
+import { DetailView, ModelTable, Select, StatusPanel, fmt, type Chip, type FilterDef, type Preset } from '../../ui';
 import { CustomerFact } from './AccountDetail';
 import { DisputeModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
-import { Fact, Field, KIND_FILTER, RecordPending, TEST_CHIP, TestBadge, customerName, listColumns, sentence, statusChip, statusOptions } from './parts';
+import { ChipBadge, Fact, Field, KIND_FILTER, RecordPending, TEST_CHIP, TestBadge, customerName, listColumns, sentence, statusChip, statusOptions } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { Dispute, DisputeRow } from './types';
 import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
@@ -23,7 +23,7 @@ const columns = listColumns<DisputeRow>([
     { key: 'account', label: 'Customer', hideable: false, render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
     { key: 'kind', label: 'What', sortable: true, render: (row) => WHAT[row.kind] },
     { key: 'amount', label: 'Amount', sortable: true, align: 'end', render: (row) => money(row.amount, row.currency) },
-    { key: 'status', label: 'Status', sortable: true, render: (row) => { const { text, tone } = disputeChip(row, row.payment_id); return <span className="billing-admin-inline"><Badge tone={tone}>{text}</Badge></span>; } },
+    { key: 'status', label: 'Status', sortable: true, render: (row) => <ChipBadge {...disputeChip(row, row.payment_id)} /> },
     { key: 'due_at', label: 'Answer by', sortable: true, render: (row) => row.status === 'open' && row.due_at ? <span className="billing-admin-when">{fmt.datetime(row.due_at)}</span> : '—' },
 ]);
 const filters: FilterDef[] = [
