@@ -87,7 +87,8 @@ export default {
         await wait(() => facts().Owes === owes, `it owes ${owes}, but says ${facts().Owes}`);
         assert.match(facts()['Pays with'], /^Visa ending 4242/);
         assert.equal(facts()['Order number'], 'PO-1042');
-        for (const [section, endpoint] of [['Invoices', 'invoice'], ['Payments', 'payment'], ['Discounts', 'discount'], ['Waiting charges', 'pending_item'], ['History', 'event']]) {
+        assert.match(facts()['Automatic payment'], /^On for bills of subscriptions that are due from \d\d\/\d\d\/\d{4}, up to \$200\.00 each$/);
+        for (const [section, endpoint] of [['Subscriptions', 'subscription'], ['Invoices', 'invoice'], ['Payments', 'payment'], ['Discounts', 'discount'], ['Waiting charges', 'pending_item'], ['History', 'event']]) {
             forget();
             await click(section, dialog());
             const call = await wait(() => sent('GET', `/api/billing/${endpoint}`).find((found) => !found.params._mode), section);

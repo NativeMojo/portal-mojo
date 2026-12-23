@@ -20,6 +20,7 @@ const FORMS = [
     ['/invoices?search=INV-00007', 'Void INV-00007', from('INV-00007', 'Void'), 'Reason'],
     ['/accounts', 'New account', () => click('New account'), 'Country'],
     ['/accounts', 'Edit Acme Corp', from('Acme Corp accounts@acme', 'Edit'), 'Country'],
+    ['/accounts', 'Stop automatic payment', from('Acme Corp accounts@acme', 'Stop automatic payment'), 'Reason'],
     ['/payments', 'Record a payment', async () => { await click('Record a payment'); await CUSTOMER(); }, 'Received on'],
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
     ['/payments', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],

@@ -45,6 +45,9 @@ export const openRemoveDiscount = (context: GroupContextValue | null, opened: In
     openBillingForm<Invoice>(context, (dialog) => <RemoveForm dialog={dialog} opened={opened} action="remove_discount" values={{ discount: discount.key }} name={discount.name} />, 'sm');
 export const openSetShipping = (context: GroupContextValue | null, opened: Invoice) =>
     openBillingForm<Invoice>(context, (dialog) => <SetShippingForm dialog={dialog} opened={opened} />);
+/** Answers with the new draft. */
+export const openRebill = (context: GroupContextValue | null, opened: Invoice) =>
+    openBillingForm<Invoice>(context, (dialog) => <RebillForm dialog={dialog} opened={opened} />);
 export const openInvoiceTexts = (context: GroupContextValue | null, opened: Invoice) =>
     openBillingForm<Invoice>(context, (dialog) => <TextsForm dialog={dialog} opened={opened} />);
 
@@ -82,6 +85,17 @@ function VoidForm({ dialog, opened }: ActionProps) {
         >
             <div className="form-grid"><ReasonField value={reason} onChange={setReason} /></div>
         </WriteForm>
+    );
+}
+
+/** `run` answers with the new draft, not with this bill. */
+function RebillForm({ dialog, opened }: ActionProps) {
+    const { row, run } = useInvoiceAction(opened, 'rebill');
+    return (
+        <WriteForm
+            dialog={dialog} title={`Bill ${named(row)} again`} submitText="Make new draft" done="Draft created" write={() => run()}
+            intro={<>{customerName(row)} gets a new draft for the same periods, at the prices of those days. Waiting charges come along, and lines that someone typed do not.</>}
+        />
     );
 }
 

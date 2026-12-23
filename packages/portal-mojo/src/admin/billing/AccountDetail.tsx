@@ -1,18 +1,19 @@
 import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, Eyebrow, ModelTable, StatusPanel, fmt } from '../../ui';
-import { openAccountEdit } from './AccountForms';
+import { openAccountEdit, openStopAutopay } from './AccountForms';
 import { methodText } from './AttemptDetail';
 import { DiscountList } from './Discounts';
 import { useCount, useSum } from './figures';
 import { History } from './History';
 import { openInvoice } from './InvoiceDetail';
 import { openInvoiceForm } from './InvoiceForm';
-import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel } from './models';
+import { BillingAccountModel, BillingEventModel, DiscountModel, InvoiceModel, PaymentModel, PendingItemModel, SubscriptionModel } from './models';
 import { openPaymentForm } from './PaymentForms';
 import { AttemptList, PaymentList } from './PaymentLists';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, listColumns } from './parts';
 import { openBilling, useBillingScope } from './scope';
+import { SubscriptionList } from './Subscriptions';
 import type { BillingAccount, BillingAccountRef, InvoiceRow } from './types';
 import { WaitingCharges, billWaiting } from './WaitingCharges';
 
@@ -38,9 +39,11 @@ function AccountDetail({ id, close }: { id: number; close: () => void }) {
                 { label: 'Record a payment', icon: 'bi-cash-coin', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account }) },
                 { label: 'Give credit', icon: 'bi-gift', permissions: record, when: () => ready, onSelect: () => void openPaymentForm(context, { account, goodwill: true }) },
                 { label: 'Edit', icon: 'bi-pencil', permissions: manage, onSelect: () => void openAccountEdit(context, row) },
+                { label: 'Stop automatic payment', icon: 'bi-stop-circle', danger: true, permissions: manage, when: () => row.autopay != null, onSelect: () => void openStopAutopay(context, row) },
             ]}
             sections={[
                 { key: 'account', label: 'Account', icon: 'bi-person-vcard', render: () => <Facts row={row} account={account} /> },
+                { key: 'subscriptions', label: 'Subscriptions', icon: 'bi-arrow-repeat', permissions: SubscriptionModel.permissions.view, render: () => <SubscriptionList account={account} /> },
                 { key: 'invoices', label: 'Invoices', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Invoices account={id} /> },
                 { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <div className="detail-section"><Eyebrow>Received</Eyebrow><PaymentList account={id} /><Eyebrow>Online tries</Eyebrow><AttemptList account={id} /></div> },
                 { key: 'discounts', label: 'Discounts', icon: 'bi-tags', permissions: DiscountModel.permissions.view, render: () => <DiscountList account={account} /> },
@@ -65,6 +68,7 @@ function Facts({ row, account }: { row: BillingAccount; account: BillingAccountR
             <Fact label="Days to pay">{row.terms_days == null ? 'What the company normally gives' : String(row.terms_days)}</Fact>
             <Fact label="Order number">{row.po_number}</Fact>
             {row.default_payment_method !== undefined && <Fact label="Pays with">{row.default_payment_method ? methodText(row.default_payment_method) : 'No saved card or bank account'}</Fact>}
+            <Fact label="Automatic payment">{row.autopay ? `On for bills of subscriptions that are due from ${fmt.date(row.autopay.starts_on)}, ${row.autopay.max_amount == null ? 'without a limit' : `up to ${money(row.autopay.max_amount, row.currency)} each`}` : 'Off. Only the customer can turn it on.'}</Fact>
             <Fact label="More emails">{row.extra_emails.join('\n')}</Fact>
             <Fact label="Billing address">{addressText(row.billing_address)}</Fact>
             <Fact label="Shipping address">{addressText(row.shipping_address)}</Fact>

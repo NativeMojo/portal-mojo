@@ -1,6 +1,6 @@
 // A customer's account: a new one, and changing one.
 import { useState, type ReactNode } from 'react';
-import { useBillingEdit, type BillingAddress } from '../../billing';
+import { useBillingAction, useBillingEdit, type BillingAddress } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { CollectionSelect, Eyebrow, Select } from '../../ui';
 import { GROUP_VIEW_PERMS } from '../identity/groups/group-permissions';
@@ -9,7 +9,7 @@ import { AddressFields, addressBody } from './AddressFields';
 import { TextField, WholeField, changedOnly, readWhole } from './editing';
 import { CurrencyField, IssuerPicker, isCurrency, type IssuerChoice } from './IssuerPicker';
 import { BillingAccountModel, IssuerModel } from './models';
-import { Field } from './parts';
+import { Field, ReasonField } from './parts';
 import { useBillingScope } from './scope';
 import type { BillingAccount } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
@@ -141,6 +141,25 @@ function EditAccount({ dialog, opened }: { dialog: FormDialog<BillingAccount>; o
             write={() => mutateAsync({ row, changes })} intro="Bills that were issued keep what they say."
         >
             <AccountFields draft={draft} onChange={(changed) => setTyped((now) => ({ ...now, ...changed }))} />
+        </WriteForm>
+    );
+}
+
+// ── Automatic payment ─────────────────────────────────────────────────
+
+export const openStopAutopay = (context: GroupContextValue | null, opened: BillingAccount) =>
+    openBillingForm<BillingAccount>(context, (dialog) => <StopAutopay dialog={dialog} opened={opened} />);
+
+function StopAutopay({ dialog, opened }: { dialog: FormDialog<BillingAccount>; opened: BillingAccount }) {
+    const row = BillingAccountModel.useOne(opened.id).data ?? opened;
+    const { mutateAsync } = useBillingAction(BillingAccountModel, 'stop_autopay');
+    const [reason, setReason] = useState('');
+    return (
+        <WriteForm
+            dialog={dialog} title="Stop automatic payment" submitText="Stop it" danger done="Automatic payment stopped" ready={!!reason.trim()} write={() => mutateAsync({ row, values: { reason: reason.trim() } })}
+            intro={<>Nothing is charged by itself to {row.name} any more, so they pay each bill another way. Only they can turn it on again.</>}
+        >
+            <div className="form-grid"><ReasonField value={reason} onChange={setReason} /></div>
         </WriteForm>
     );
 }

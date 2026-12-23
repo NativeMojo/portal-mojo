@@ -4,7 +4,7 @@ import { DetailView, Eyebrow, FlatRow, ModelTable, StatusPanel, fmt, type Column
 import { openAccount } from './AccountDetail';
 import { History } from './History';
 import {
-    openAddDiscount, openAddLine, openCreditNote, openInvoiceTexts, openIssue, openRemoveDiscount, openRemoveLine, openSetShipping, openUseCredit, openVoid,
+    openAddDiscount, openAddLine, openCreditNote, openInvoiceTexts, openIssue, openRebill, openRemoveDiscount, openRemoveLine, openSetShipping, openUseCredit, openVoid,
     openWriteOff,
 } from './InvoiceActions';
 import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
@@ -26,6 +26,11 @@ function headline(row: Invoice): string {
     return `${amount(row.total_amount)}, nothing more to pay`;
 }
 
+/** What the customer's automatic payment did about it. */
+const AUTOPAY: Record<Invoice['autopay_state'], string> = {
+    '': '', held: "Too large to charge without the customer's OK, so it waits for them", approved: 'The customer said OK, so it is charged by itself', failed: 'It did not work and is not tried again',
+};
+
 function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     const { context } = useBillingScope();
     const canManage = useCan(InvoiceModel.permissions.manage!).can, canRecord = useCan(PaymentModel.permissions.manage!).can;
@@ -33,6 +38,10 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     if (!row) return <RecordPending error={error} close={close} />;
     const draft = row.state === 'draft', owed = row.state === 'issued' && row.balance_amount > 0;
     const { text, tone } = statusChip('invoice', row.status);
+    const rebill = async () => {
+        const again = await openRebill(context, row);
+        if (again) void openInvoice(context, again.id);
+    };
     return (
         <DetailView
             title={row.number ?? 'Draft invoice'} subtitle={customerName(row)} icon="bi-receipt" onClose={close}
@@ -41,6 +50,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                 { label: 'Edit details', icon: 'bi-pencil', when: () => canManage && draft, onSelect: () => void openInvoiceTexts(context, row) },
                 { label: 'Use credit', icon: 'bi-piggy-bank', when: () => canManage && owed && row.account.credit_amount > 0, onSelect: () => void openUseCredit(context, row) },
                 { label: 'Credit note', icon: 'bi-file-earmark-minus', when: () => canManage && row.state === 'issued' && row.total_amount > (row.credited_amount ?? 0), onSelect: () => void openCreditNote(context, row) },
+                { label: 'Bill it again', icon: 'bi-arrow-repeat', when: () => canManage && row.state === 'void' && row.recurring_on != null, onSelect: () => void rebill() },
                 { divider: true },
                 { label: 'Write off', icon: 'bi-eraser', danger: true, when: () => canManage && owed, onSelect: () => void openWriteOff(context, row) },
                 { label: 'Void', icon: 'bi-slash-circle', danger: true, when: () => canManage && row.state !== 'void', onSelect: () => void openVoid(context, row) },
@@ -52,7 +62,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                         <div className="detail-section">
                             <StatusPanel
                                 tone={tone} state={text} headline={headline(row)}
-                                meta={row.pending_amount ? `${money(row.pending_amount, row.currency)} is on its way` : undefined}
+                                meta={row.pending_amount ? `${money(row.pending_amount, row.currency)} is on its way` : draft && row.recurring_on ? 'After a change, someone has to issue this bill.' : undefined}
                                 actions={draft && canManage ? <button type="button" className="btn btn-primary" onClick={() => void openIssue(context, row)}>Issue invoice</button>
                                     : owed && canRecord ? <button type="button" className="btn btn-primary" onClick={() => void openPaymentForm(context, { invoice: row })}>Record payment</button> : undefined}
                             />
@@ -81,6 +91,8 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                             <Fact label="From">{row.issuer.legal_name}</Fact>
                             <Fact label="Issued">{row.issued_on && fmt.date(row.issued_on)}</Fact>
                             <Fact label="Due">{row.due_on && fmt.date(row.due_on)}</Fact>
+                            <Fact label="Billing date">{row.recurring_on && fmt.date(row.recurring_on)}</Fact>
+                            <Fact label="Automatic payment">{AUTOPAY[row.autopay_state]}</Fact>
                             <Fact label="Order number">{row.po_number}</Fact>
                             <Fact label="Reference">{row.reference}</Fact>
                             <Fact label="Note to the customer">{row.customer_note}</Fact>

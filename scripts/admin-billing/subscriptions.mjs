@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, buttons, choose, click, clickTwice, closed, create, day, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
+import { BUSINESS, MEMBER, OPERATOR, SUPERUSER, VIEWER, api, buttons, choose, click, clickTwice, closed, create, day, dialog, forget, input, list, main, menu, menuItems, open, openRow, opened, pickDay, rows, said, sent, type, wait, write } from './harness.mjs';
 
 const row = (text) => rows().find((found) => found.textContent.includes(text));
 const facts = () => Object.fromEntries([...dialog().querySelectorAll('.flat-row')].map((found) => [found.querySelector('.flat-label').textContent, found.querySelector('.flat-value').textContent]));
@@ -184,6 +184,53 @@ export default {
         await opened('Applies toBasic: Kiosk K-2002');
         const [discount] = (await list('discount')).filter((found) => found.name === 'Two kiosks');
         await write('discount', discount, 'end', { reason: 'A check' });
+    },
+    'the void bill of a plan is billed again as a new draft': async () => {
+        const { id } = await named('Kiosk K-2002');
+        const [bill] = (await Promise.all((await list('invoice', { state: 'void' })).map((found) => api(`/api/billing/invoice/${found.id}`)))).filter((found) => found.lines.some((line) => line.subscription_id === id));
+        await open(`/invoices?search=${bill.number}`, OPERATOR);
+        await openRow(bill.number);
+        await opened('nobody owes it');
+        const [line] = bill.lines, last = new Date(Date.parse(line.period_end) - 86_400_000).toISOString().slice(0, 10);
+        assert(dialog().textContent.includes(`${shown(line.period_start)} to ${shown(last)}`), 'the days that it bills');
+        await menu('Bill it again');
+        await opened(`Bill ${bill.number} again`);
+        await click('Make new draft');
+        await said('Draft created');
+        await opened('After a change, someone has to issue this bill.');
+        assert.deepEqual(actions('invoice'), [{ action: 'rebill', values: {} }]);
+        const [draft] = await list('invoice', { state: 'draft', sort: '-id' });
+        assert.deepEqual([draft.recurring_on, draft.account.name, draft.number], [bill.recurring_on, 'Acme Corp Engineering', null]);
+        await wait(() => dialog().textContent.includes('Draft invoice') && facts()['Billing date'] === shown(bill.recurring_on), 'the new draft is open, not the void bill');
+        // A void bill that no plan made cannot be billed again.
+        const typed = (await list('invoice', { state: 'void' })).find((found) => !found.recurring_on && found.number);
+        await open(`/invoices?search=${typed.number}`, OPERATOR);
+        await openRow(typed.number);
+        await opened('nobody owes it');
+        assert(!(await menuItems()).includes('Bill it again'));
+    },
+    'automatic payment can be stopped here, and not turned on': async () => {
+        await open('/invoices?autopay_state=held', OPERATOR);
+        await wait(() => rows().length === 1, 'the bill that waits for the customer');
+        await click(rows()[0]);
+        await opened("Too large to charge without the customer's OK");
+        assert.equal(buttons('Approve').length, 0, 'only the customer can say yes');
+        await open('/accounts', OPERATOR);
+        await openRow('Acme Corp accounts@acme');
+        await opened('up to $200.00 each');
+        await menu('Stop automatic payment');
+        await opened('Only they can turn it on again.');
+        assert(buttons('Stop it')[0].disabled, 'it has a reason');
+        await type('Reason', 'Asked by phone');
+        await clickTwice('Stop it');
+        await said('Automatic payment stopped');
+        await closed(1);
+        assert.deepEqual(actions('account'), [{ action: 'stop_autopay', values: { reason: 'Asked by phone' } }]);
+        await wait(() => facts()['Automatic payment'] === 'Off. Only the customer can turn it on.', 'it is off');
+        assert(!(await menuItems()).some((item) => /automatic/i.test(item)));
+        await click('Subscriptions', dialog());
+        await wait(() => rows(dialog()).some((found) => found.textContent.includes('Head office')), 'what this customer has');
+        assert(!rows(dialog()).some((found) => found.textContent.includes('Kiosk K-2001')), 'and no one else');
     },
     'who may only look has no buttons, and a business starts its own': async () => {
         await open('/subscriptions', VIEWER);
