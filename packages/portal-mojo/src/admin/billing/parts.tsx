@@ -92,6 +92,8 @@ export function today(days = 0): BillingDate {
     const now = new Date();
     return addDays(`${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`, days);
 }
+/** Billing asks each provider once a day. What was asked before this got no answer for too long. */
+export const silentSince = (): number => Math.floor(Date.now() / 1000) - 2 * 86_400;
 /**
  * The last day of a period. The server's `period_end`, and `ends_on` of a plan,
  * are the first day after it. null when there is none, as for a plan that ended

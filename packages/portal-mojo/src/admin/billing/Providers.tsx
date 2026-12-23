@@ -8,7 +8,7 @@ import { toDateSmart } from '../../ui/date/fns';
 import { openSwitch } from './editing';
 import { IssuerPicker, useIssuerNames, type IssuerChoice } from './IssuerPicker';
 import { BillingProviderModel } from './models';
-import { Fact, Field, RecordPending, TEST_CHIP, listColumns } from './parts';
+import { Fact, Field, RecordPending, TEST_CHIP, listColumns, silentSince } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import type { BillingProvider, BillingProviderRow } from './types';
 import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
@@ -17,8 +17,6 @@ import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 const KINDS = [{ value: 'stripe', label: 'Stripe' }, { value: 'fake', label: 'Trial provider, moves no money' }];
 const kindText = (kind: string) => KINDS.find(({ value }) => value === kind)?.label ?? kind;
 
-/** Billing asks each provider once a day. What was asked before this got no answer for too long. */
-export const silentSince = (): number => Math.floor(Date.now() / 1000) - 2 * 86_400;
 const isSilent = ({ is_active, checked_through }: BillingProvider) => is_active && checked_through != null && +toDateSmart(checked_through)! < silentSince() * 1000;
 
 function statusOf({ is_active, has_keys }: Pick<BillingProviderRow, 'is_active' | 'has_keys'>): Chip {

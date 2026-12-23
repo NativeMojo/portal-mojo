@@ -7,8 +7,7 @@ import { useCount, useCounts, useSums, type CurrencySum } from './figures';
 import {
     ApprovalModel, BillingAccountModel, BillingNoticeModel, BillingProviderModel, DisputeModel, InvoiceModel, PaymentAttemptModel, PaymentModel, ProviderEventModel, TaxRecordModel,
 } from './models';
-import { BillingPage, today } from './parts';
-import { silentSince } from './Providers';
+import { BillingPage, silentSince, today } from './parts';
 import { useBillingScope } from './scope';
 
 // Real money only: test accounts are left out where the server can tell.
