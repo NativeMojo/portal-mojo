@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useSearchParams, type To } from 'react-router-dom';
 import { registerNonFilterParams } from '../../client/runtime';
@@ -69,6 +69,12 @@ export function LatestStatements({ statements, currency, address }: { statements
     </section>;
 }
 
+/** The printed sheet is white in both themes, so it does not take the theme's colours. */
+const PAPER = {
+    '--ink': '#1f2733', '--ink-strong': '#0f1520', '--mute': '#5d6675', '--line': '#d5dae2', '--line-soft': '#e6e9ee', '--surface': '#fff',
+    '--ok': '#14733c', '--ok-soft': '#e2f5ea', '--warn': '#8a5f14', '--warn-soft': 'rgba(176, 122, 31, 0.14)',
+} as CSSProperties;
+
 const Back = ({ to, children }: { to: To; children: ReactNode }) => <Link className="btn btn-compact aws-statement-back" to={to}>{icon('arrow-left')} {children}</Link>;
 
 /** Which years the reader opened or closed. The newest one starts open. */
@@ -134,7 +140,7 @@ export function Statement({ month, statements = [], address }: { month: string; 
                 <div><strong>These amounts can still change.</strong> AWS has not closed {name.split(' ')[0]} yet. The statement becomes final when it does.</div>
             </div>}
             <section className="panel panel-pad bill-stack"><Figures account={data.account_id} statement={statement} /></section>
-            {createPortal(<div className="aws-statement-sheet" aria-hidden="true">
+            {createPortal(<div className="aws-statement-sheet" style={PAPER} aria-hidden="true">
                 <header><div><div className="eyebrow">AWS cost statement</div><h1>{name}</h1></div><p>Made {dateFns.formatForDisplay(dateFns.today(), 'MMM D, YYYY')}</p></header>
                 <div className="bill-stack"><Figures account={data.account_id} statement={statement} /></div>
             </div>, document.body)}
