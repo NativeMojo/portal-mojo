@@ -162,7 +162,10 @@ beside it.
 1. **Providers**: add Stripe, once for test accounts and once for real customers. Its
    record has the webhook address to enter at Stripe.
 2. **Set keys**: the secret key, and the signing secret that Stripe shows once the webhook
-   address is entered there.
+   address is entered there. The *Publishable key* is optional: with it customers pay inside
+   the portal's own page. Enter it only when that page is ready for it, see
+   [The payment form in the page](billing-pages.md#the-payment-form-in-the-page). To take
+   it away again, empty the field.
 3. **Companies**, "Edit": the addresses of the project's pages that customers go back to
    after paying. Nobody can pay online without one.
 4. **Companies**, "Online payments": up to which bill a card or a bank debit is offered,

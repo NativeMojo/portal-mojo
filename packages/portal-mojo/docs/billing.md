@@ -216,6 +216,20 @@ const { result } = await pay.mutateAsync({ uuid: invoice.uuid, values: { return_
 const { payment, redirect_url } = result as unknown as MyPayResult;
 ```
 
+`pay_with` of an invoice has the ways that can pay it now: `card`, `bank_debit` and
+`bank_transfer`. What `values` has decides how it is paid:
+
+| `values` | The answer |
+|---|---|
+| `return_url` | `redirect_url`, the provider's page |
+| `return_url` and `embedded: true` | `form`, for the provider's form inside your own page. `not_supported` when the provider has no public key: send it again without `embedded`. |
+| `method`, a saved one, and `return_url` | No page. It is charged at once. |
+| `transfer: true` | No page. The payment is `awaiting_transfer`, or `cleared` when the money was there already. |
+
+[The billing pages](billing-pages.md) do all of this. To show a `form` yourself, read "A
+payment form in your own page" in django-mojo's `docs/web_developer/billing/README.md`.
+`client_secret` opens this one payment: do not store or log it.
+
 Coming back from the provider proves nothing. `useMyPayment(uuid)` asks the server
 every three seconds until the payment is no longer `waiting`, and then reads the
 invoice and the account on the page again. After someone saved a payment method,
@@ -227,14 +241,15 @@ A payment with a saved `method` is charged at once: `redirect_url` is null, and 
 declined card is the error `payment_refused`. A bank account answers `pending`,
 and its money comes days later. `returned` means that the bank took it back.
 
-`awaiting_transfer` means that the customer chose a bank transfer and must send it.
+`awaiting_transfer` means that a bank transfer is expected, and the customer must send it.
 The payment then has a `transfer`, and so does the invoice: `url` is the provider's page
 that says where to send the money, `missing_amount` what has not arrived yet, and
 `waits_until` how long it is waited for. The money arrives days later, so
-`useMyPayment` stops asking. Another payment ends the wait. `form` of a reply is null.
+`useMyPayment` stops asking. Another payment ends the wait, a second transfer too. So do
+not offer one while the invoice has a `transfer`.
 
-A saved method above the company's limit is `over_limit`, and `can_pay_online` is false
-when no way to pay is left. `taxes` of an invoice has a row for each tax, `tax_notes`
+A way that is not in `pay_with` is `over_limit`, and `can_pay_online` is false when none
+is left. `useMyInvoice` is read again when the person comes back to the tab. `taxes` of an invoice has a row for each tax, `tax_notes`
 sentences to print, and `refunds` what was sent back of its online payments. When
 `next_invoice.plus_tax` of `useMyOverview` is true, tax can come on top of the estimate.
 
@@ -300,6 +315,10 @@ armMockPayment('failed');   // the next new payment: 'cleared', 'pending', 'awai
 
 `save_method` sends the person back too, and the next
 `useMyMethods(account, { refresh: true })` has one more card.
+
+`embedded` gives a `form` once the provider has a public key, and `not_supported` before.
+There is no Stripe behind it, so only a stand-in for `window.Stripe` can show it.
+`transfer: true` waits for money that never arrives by itself.
 
 It is simpler than the server in a few places: an odd cent of a shared discount
 goes to the first line, every shipping option costs its flat amount, only the

@@ -32,7 +32,7 @@ function Controls() {
     return (
         <details className="panel panel-pad demo-controls">
             <summary>Demo controls · mock data</summary>
-            <p>How the next payment ends. Used once. Pay a bill of Acme Corp and pick “Another way” to see it checked first.</p>
+            <p>How the next payment ends. Used once. Pay a bill of Acme Corp and pick “Card or bank account” to see it checked first.</p>
             <div className="flex flex-wrap gap-2">
                 {RESULTS.map(({ result, label }) => <button key={result} type="button" className="btn btn-compact" onClick={() => { armMockPayment(result); toast.info(`The next payment: ${label.toLowerCase()}`); }}>{label}</button>)}
             </div>

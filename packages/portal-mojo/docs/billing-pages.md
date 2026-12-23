@@ -103,20 +103,28 @@ sign-up: `/billing/invoice/${subscription.pay_invoice}`. The page of the list is
   again to make this change."
 - The portal's address in the company's `return_origins`, on the server. See
   [Pitfalls](#pitfalls).
+- For Stripe's form inside the page: [what it needs](#the-payment-form-in-the-page).
 
 `ModalHost` may sit outside the router. The dialogs do not use it.
 
 ## Paying and coming back
 
-1. The dialog offers the saved methods, the default first, and "Another way". It
-   sends the `revision` of the bill, so nobody pays an amount that they did not see.
-   When the bill changed, the dialog shows the new amount and waits for a new click.
-   A business can have a limit for cards and bank accounts. The server names it only
-   after a try, so a saved method over it is then switched off, and the next one chosen.
-2. A saved method is charged at once. "Another way" leaves for the provider's page,
-   and `return_url` brings the person back to `…/invoices/<invoice>/return`.
-3. That page asks the server until the payment has a result. Coming back proves
-   nothing, so nothing says "Paid" before the server does.
+The dialog offers what can pay this bill now, which is its `pay_with`:
+
+| Choice | What happens |
+|---|---|
+| A saved method, the default first | It is charged at once. One that the business does not take at this amount is switched off. |
+| "Card or bank account", or the one that is possible | Stripe's form opens above the bill, in the page. Without a publishable key the customer goes to the provider's page and comes back. |
+| "Bank transfer" | The bill says at once that it waits for the money, with a link to where to send it. Not offered while it waits for one already. |
+
+- The dialog sends the `revision` of the bill, so nobody pays an amount that they did
+  not see. When the bill changed, it shows the new amount and waits for a new click.
+- After the form, and after the provider's page, the address is
+  `…/invoices/<invoice>/return`. The page then asks the server until the payment has a
+  result. Being done with the form proves nothing, so nothing says "Paid" before the
+  server does.
+- The bill is read again when the customer comes back to the tab. When it was paid in
+  another one, an open form closes.
 
 | `status` | What the customer reads |
 |---|---|
@@ -135,6 +143,34 @@ while it waits for a bank transfer, so that nobody pays twice.
 The `uuid` of the payment is in `sessionStorage` as
 `mojo-billing-payment:<invoice uuid>`. In another tab the address shows the bill
 alone, with its real status.
+
+## The payment form in the page
+
+Staff switch it on with the publishable key of the provider, at Setup → Providers →
+"Set keys". Without the key all customers pay on the provider's page. The form is
+Stripe's own, and white in both themes. "Close" takes it off the page, and Pay is there
+again. It lives for 30 minutes. After that, Close and Pay give a new one.
+
+Nothing of Stripe is loaded before a customer chooses the form. When its script is
+blocked or takes longer than 15 seconds, the customer pays on Stripe's page. Before the
+key is entered, the portal needs:
+
+- **https.** Plain `http://localhost` works with a test key only.
+- **Not inside an iframe.**
+- **These lines in its content policy**, when it has one:
+
+  ```
+  script-src  https://js.stripe.com https://*.js.stripe.com https://checkout.stripe.com
+  frame-src   https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://checkout.stripe.com
+  connect-src https://api.stripe.com https://checkout.stripe.com
+  img-src     https://*.stripe.com
+  ```
+
+  All four. When only the frame is blocked, the form stays empty and nobody is told.
+- **For Apple Pay**, the portal's domain among the payment method domains of the Stripe
+  account.
+
+Pay a bill with a test card in the portal itself before customers do.
 
 ## Permissions
 
@@ -161,7 +197,9 @@ cancelled bill has no such page, and no Print.
 
 Sign in as `showcase.operator@nativemojo.com`, who has a bill of their own and the
 accounts of Acme Corp, one of them for tests and one in yen. `armMockPayment(result)`
-from `portal-mojo/client` decides how the next payment ends, once.
+from `portal-mojo/client` decides how the next payment ends, once. The mock's provider
+has no publishable key, so there "Card or bank account" goes to the provider's page and
+straight back.
 `armMockReauth('POST', '/api/billing/my/save_method')` asks for a login at the next
 click on Add. The rest is in [The mock](billing.md#the-mock). It has no page to
 print: that address is an example.
