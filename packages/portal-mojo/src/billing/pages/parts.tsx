@@ -77,7 +77,7 @@ export const Fact = ({ label, children }: { label: string; children: ReactNode }
 ) : null;
 
 /** What automatic payment does with a bill. */
-export const ChargeNote = ({ bill }: { bill: MyInvoiceRow }) =>
+const ChargeNote = ({ bill }: { bill: MyInvoiceRow }) =>
     bill.needs_approval ? <small>Needs your OK</small> : bill.charge_on ? <small>Will be charged on {fmt.date(bill.charge_on)}</small> : null;
 
 export function BillTable({ rows, base }: { rows: MyInvoiceRow[]; base: string }) {

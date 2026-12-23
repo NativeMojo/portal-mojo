@@ -95,5 +95,5 @@ function OneInvoice({ root, returned, ...page }: PageProps & { root: string; ret
     if (!found.data) return <Pending query={found} />;
     if (found.data.account !== page.account.uuid) return <Navigate to={`${root}/${found.data.account}/invoices/${invoice}${returned ? '/return' : ''}`} replace />;
     // Another bill starts afresh.
-    return <Invoice key={invoice} bill={found.data} {...page} />;
+    return <Invoice key={invoice} bill={found.data} returned={returned} {...page} />;
 }

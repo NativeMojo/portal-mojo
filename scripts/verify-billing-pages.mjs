@@ -2,7 +2,7 @@
 // mounts them. How a page looks is not checked here: jsdom has no layout.
 import assert from 'node:assert/strict';
 import {
-    MEMBER, OPERATOR, SUPERUSER, api, billing, buttons, choose, click, client, close, closed, create, day, dialog, faults, forget, input, list, main,
+    MEMBER, OPERATOR, SUPERUSER, api, billing, buttons, choose, click, clickTwice, client, close, closed, create, day, dialog, escape, faults, forget, hold, input as field, list, main,
     money, opened, said, sent, server, type, wait, write,
 } from './admin-billing/harness.mjs';
 
@@ -27,7 +27,7 @@ async function open(path = '', { user = OPERATOR, ...props } = {}) {
     client.clearTokens({ silent: true });
     await client.login(user, 'mojo', { remember: false });
     client.setFreshAuthHandler(async () => { await client.login(user, 'mojo', { remember: false }); return true; });
-    window.history.replaceState(null, '', `#/billing${path}`);
+    window.history.replaceState(null, '', `/?group=1#/billing${path}`);
     forget();
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const pages = h(Routes, null, h(Route, { path: 'billing/*', element: h(billing.BillingPages, { basePath: '/billing', ...props }) }));
@@ -38,6 +38,8 @@ const at = () => window.location.hash.replace('#/billing', '');
 const arrive = (path) => wait(() => at() === path, `the address must be ${path}, not ${at()}`);
 const shows = (text) => wait(() => main().textContent.includes(text), `"${text}" must be on the page`);
 const text = () => main().textContent;
+/** The input of the dialog whose label has this text. */
+const input = (part) => [...dialog().querySelectorAll('label')].find((label) => label.textContent.includes(part))?.control ?? field(part);
 const mine = (path, params = {}) => api(`/api/billing/my/${path}`, { params: { size: 100, ...params }, unscoped: true });
 const tabs = () => [...main().querySelectorAll('nav a')].map((tab) => tab.textContent.trim());
 
@@ -195,12 +197,192 @@ async function oneBill() {
     assert.deepEqual(seen.size, 4, `the bills of the mock show only ${[...seen]}`);
 }
 
+const staffAccount = async (account) => (await list('account')).find((found) => found.uuid === account.uuid);
+/** A new bill of this account, on its page. */
+async function openBill(account, values) {
+    const { uuid, number, revision } = await bill(await staffAccount(account), values);
+    await open(`/${account.uuid}/invoices/${uuid}`);
+    await shows(number);
+    return { uuid, number, revision, path: `/${account.uuid}/invoices/${uuid}` };
+}
+const status = () => main().querySelector('article header .chip').textContent;
+const isStatus = (word) => wait(() => status() === word, `the bill must be "${word}"`);
+const noBanner = () => assert.equal(main().querySelector('[role="status"]'), null);
+const pays = () => sent('POST', /\/my\/pay\//);
+
+async function paying() {
+    // On the page of the provider. The mock sends the person straight back.
+    for (const [result, words, after] of [
+        ['cleared', 'Paid. Thank you.', 'Paid'], ['pending', 'Your payment is on its way. A bank payment can take days.', 'Processing'],
+        ['failed', 'The payment did not go through.', 'To pay'], ['canceled', 'You did not pay.', 'To pay'], ['returned', 'The bank took this payment back.', 'To pay'],
+    ]) {
+        const { uuid, path } = await openBill(acme);
+        await click('Pay');
+        await opened('Pay with');
+        await click(input('Another way'));
+        armMockPayment(result);
+        await click('Pay $20.00');
+        await arrive(`${path}/return`);
+        await shows('Checking your payment');
+        assert(!text().includes('Paid'), 'nothing is paid before the server says so');
+        assert.equal(buttons('Pay').length, 0, 'no second payment while the first is checked');
+        const [{ body }] = pays();
+        assert.equal(body.return_url, `http://localhost/?group=1#/billing${path}/return`, 'the way back keeps the group');
+        assert(!('method' in body) && !('amount' in body));
+        await shows(words);
+        await isStatus(after);
+        assert.equal(buttons('Pay').length, after === 'To pay' ? 1 : 0, `${result}: may it be paid again`);
+        assert.equal(pays().length, 1);
+        assert.equal(sessionStorage.getItem(`mojo-billing-payment:${uuid}`)?.length, 32);
+    }
+    // The address alone proves nothing.
+    const { uuid, path } = await openBill(acme);
+    for (const stored of [null, 'f'.repeat(32)]) {
+        if (stored) sessionStorage.setItem(`mojo-billing-payment:${uuid}`, stored);
+        await open(`${path}/return`);
+        await wait(() => buttons('Pay').length, 'the bill can be paid');
+        await wait(() => sent('GET', `/api/billing/my/payment/${stored}`).length === (stored ? 1 : 0), 'the payment is asked for');
+        await wait(() => !text().includes('Checking'), 'no result');
+        noBanner();
+    }
+    // A payment that nobody finishes.
+    const later = globalThis.setTimeout;
+    globalThis.setTimeout = (run, ms, ...more) => later(run, ms === 120_000 ? 500 : ms, ...more);
+    await click('Pay');
+    await opened('Pay with');
+    await click(input('Another way'));
+    armMockPayment('waiting');
+    await click('Pay $20.00');
+    await shows('Checking your payment');
+    await shows('This is taking longer than usual. You can close this page.');
+    globalThis.setTimeout = later;
+    assert.equal(buttons('Pay').length, 1, 'and it can be paid again');
+
+    // A saved method, without leaving. The default one is chosen.
+    const [card, bank] = (await mine('methods', { account: acme.uuid })).toSorted((a, b) => b.is_default - a.is_default);
+    for (const [method, label, words, after] of [[card, 'Visa ending 4242', 'Paid. Thank you.', 'Paid'], [bank, 'ending 6789', 'Your payment is on its way.', 'Processing']]) {
+        const paid = await openBill(acme);
+        await click('Pay');
+        await opened('Pay with');
+        assert(input('Visa ending 4242').checked);
+        await click(input(label));
+        const release = hold();
+        await clickTwice('Pay $20.00');
+        await escape();
+        assert(dialog(), 'Escape waits for the answer');
+        release();
+        await arrive(`${paid.path}/return`);
+        await shows(words);
+        await isStatus(after);
+        assert.equal(pays().length, 1, 'a double click is one payment');
+        assert.equal(pays()[0].body.method, method.uuid);
+        assert.equal(pays()[0].body.expected_revision, paid.revision, 'nobody pays an amount they did not see');
+        assert.equal(buttons('Pay').length, 0);
+    }
+    // The card is refused, and then it is not.
+    await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    armMockPayment('failed');
+    await click('Pay $20.00');
+    await said('The payment was declined');
+    await click('Pay $20.00');
+    await shows('Paid. Thank you.');
+    assert.notEqual(pays()[0].body.idempotency_key, pays()[1].body.idempotency_key, 'a payment that was refused has ended');
+
+    // A part was paid while the dialog was open.
+    const changed = await openBill(acme);
+    await click('Pay');
+    await opened('Pay with');
+    const account = await api(`/api/billing/account/${(await staffAccount(acme)).id}`);
+    await create('payment', { account: account.id, expected_revision: account.revision, amount: 500, method_kind: 'bank', received_on: day(), invoices: [{ invoice: (await byNumber(changed.number)).id }] });
+    await click('Pay $20.00');
+    await said('This changed since you opened it.');
+    await wait(() => buttons('Pay $15.00').length, 'the new amount');
+    assert.equal(pays().length, 1, 'and it waits for a new click');
+    await click('Pay $15.00');
+    await shows('Paid. Thank you.');
+    await isStatus('Paid');
+
+    // A test bill says so where it is paid. This one takes no payment online any more once the dialog reads it.
+    const [trial] = await mine('invoices', { account: test.uuid, open: 1 });
+    armMockResponseOnce('GET', `/api/billing/my/invoice/${trial.uuid}`, { mapData: (found) => ({ ...found, can_pay_online: true }) });
+    await open(`/${test.uuid}/invoices/${trial.uuid}`);
+    await click('Pay');
+    await opened('This bill cannot be paid online now.');
+    assert(buttons('Pay $25.00')[0].disabled);
+    assert.equal(dialog().querySelector('.chip').textContent, 'Test');
+}
+
+async function held() {
+    const waits = (await mine('invoices', { account: acme.uuid })).find((found) => found.needs_approval);
+    const path = `/${acme.uuid}/invoices/${waits.uuid}`;
+    await open(path);
+    await shows('This bill is above your limit or much larger than usual, so we did not charge it.');
+    // Read once as if the method were gone by then.
+    armMockResponseOnce('GET', `/api/billing/my/invoice/${waits.uuid}`, { mapData: (found) => ({ ...found, charge_on: null }) });
+    await click('Allow this charge');
+    const [{ body }] = sent('POST', `/api/billing/my/approve_charge/${waits.uuid}`);
+    assert.equal(body.expected_revision, waits.revision);
+    await wait(() => !text().includes('above your limit'), 'it no longer waits');
+    await shows('There is nothing to charge. Add a payment method');
+    const { charge_on } = await mine(`invoice/${waits.uuid}`);
+    await open(path);
+    await shows(`Will be charged on ${date(charge_on)}`);
+    assert(!text().includes('Add a payment method'));
+    assert.equal(buttons('Pay').length, 1, 'it can still be paid before that day');
+}
+
+async function credit() {
+    const { uuid } = await openBill(acme);
+    await click('Use $20.00 of credit');
+    await opened(`You have ${money(acme.credit_amount, 'USD')} of credit. The bill is then paid.`);
+    await click('Use $20.00');
+    await closed();
+    await isStatus('Paid');
+    assert.equal(sent('POST', `/api/billing/my/use_credit/${uuid}`)[0].body.amount, 2000);
+    await openBill(acme, { lines: [{ description: 'Repair', quantity: 1, unit_amount: 60_000 }] });
+    await click('Use $530.00 of credit');
+    await opened('$70.00 of this bill is then still to pay.');
+    await click('Use $530.00');
+    await isStatus('Partly paid');
+    await wait(() => !text().includes('of credit'), 'nothing is left to use');
+}
+
+async function printing() {
+    const real = window.open;
+    let tab;
+    window.open = () => (tab = { opener: window, location: { href: '' }, asked: sent('POST', /\/my\/print\//).length, shut: false, close() { this.shut = true; } });
+    const [paid, cancelled] = await Promise.all(['INV-00002', 'INV-00004'].map(async (number) => (await mine('invoices', { account: acme.uuid })).find((found) => found.number === number)));
+    await open(`/${acme.uuid}/invoices/${paid.uuid}`);
+    await click('Print invoice or receipt');
+    await wait(() => tab.location.href, 'the tab goes to the page');
+    assert(/^https:\/\//.test(tab.location.href));
+    assert.deepEqual([tab.opener, tab.asked, tab.shut], [null, 0, false], 'opened in the click, and without a way back to this page');
+    window.open = () => null;
+    await click('Print invoice or receipt');
+    await opened('Open the page to print');
+    assert.equal(dialog().querySelector('a').rel, 'noopener noreferrer');
+    await open(`/${acme.uuid}/invoices/${cancelled.uuid}`);
+    await shows('Cancelled');
+    assert.equal([...buttons('Print'), ...buttons('Print invoice or receipt'), ...buttons('Pay')].length, 0, 'a cancelled bill has no page');
+
+    // It was cancelled a moment ago.
+    window.open = () => (tab = { location: { href: '' }, close() { this.shut = true; } });
+    const { number } = await openBill(acme), found = await api(`/api/billing/invoice/${(await byNumber(number)).id}`);
+    await write('invoice', found, 'void', { reason: 'Twice' });
+    await click('Print');
+    await said('This record is void');
+    assert(tab.shut, 'no empty tab is left');
+    window.open = real;
+}
+
 try {
     await client.login(OPERATOR, 'mojo', { remember: false });
     const accounts = await mine('accounts');
     person = accounts.find((found) => found.group == null);
     [yen, test, acme] = ['JPY', 'test', 55000].map((mark) => accounts.find((found) => Object.values(found).includes(mark)));
-    const parts = { mounting, reading, oneBill };
+    const parts = { mounting, reading, oneBill, paying, held, credit, printing };
     const only = process.argv.slice(2);
     for (const [name, part] of Object.entries(parts)) {
         if (only.length && !only.includes(name)) continue;

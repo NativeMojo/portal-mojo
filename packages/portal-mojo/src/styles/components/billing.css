@@ -26,3 +26,9 @@
 .bill-item { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 16px; padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; }
 .bill-item b { margin-left: auto; color: var(--ink-strong); font-variant-numeric: tabular-nums; }
 .bill-foot { border-top: 1px solid var(--line); padding-top: 14px; color: var(--mute); font-size: 12.5px; }
+.bill-banner { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; padding: 12px 16px; border-radius: 10px; background: var(--surface2); color: var(--ink-strong); font-size: 14px; }
+.bill-banner-success { background: var(--ok-soft); color: var(--ok); }
+.bill-banner-info { background: var(--info-soft); color: var(--info); }
+.bill-banner-warning { background: var(--warn-soft); color: var(--warn); }
+.bill-banner-danger { background: var(--bad-soft); color: var(--bad); }
+.bill-ways { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; border: 0; }
