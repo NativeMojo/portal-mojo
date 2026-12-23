@@ -64,6 +64,9 @@ function CompanyDetail({ id, close }: { id: number; close: () => void }) {
                         <FlatRow label="Due after">{row.terms_days} {row.terms_days === 1 ? 'day' : 'days'}</FlatRow>
                         <FlatRow label="Numbers">{`${row.invoice_prefix}00001 for bills, ${row.credit_prefix}00001 for credit notes`}</FlatRow>
                         <Fact label="How to pay">{row.payment_instructions}</Fact>
+                        <Fact label="Footer">{row.footer}</Fact>
+                        <Fact label="Logo">{row.logo_url}</Fact>
+                        <Fact label="Color">{row.brand_color && <ColorText code={row.brand_color} />}</Fact>
                         <FlatRow label="After paying online, back to"><span className="billing-admin-text">{row.return_origins?.join('\n') || 'Nowhere yet, so nobody can pay online'}</span></FlatRow>
                         <Eyebrow>Subscriptions</Eyebrow>
                         <FlatRow label="Bills are issued">{issueText(row.auto_issue_days)}</FlatRow>
@@ -98,19 +101,24 @@ function LimitForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened: Iss
     );
 }
 
+const isColor = (code: string) => /^#[0-9a-f]{6}$/i.test(code);
+/** The code of a color, beside the color itself. */
+const ColorText = ({ code }: { code: string }) => <span className="billing-admin-inline"><span className="billing-admin-color" style={{ background: code }} aria-hidden="true" /><code>{code}</code></span>;
+
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 const read = (row?: Issuer) => ({
     legal_name: row?.legal_name ?? '', slug: row?.slug ?? '', email: row?.email ?? '', timezone: row?.timezone ?? localZone(), currency: row?.currency ?? 'USD', terms_days: String(row?.terms_days ?? 30),
     invoice_prefix: row?.invoice_prefix ?? 'INV-', credit_prefix: row?.credit_prefix ?? 'CN-', payment_instructions: row?.payment_instructions ?? '',
     address: (row?.address ?? {}) as BillingAddress, return_origins: row?.return_origins?.join('\n') ?? '',
     auto_issue_days: String(row?.auto_issue_days ?? ''), customer_can_cancel: row?.customer_can_cancel ?? false,
+    logo_url: row?.logo_url ?? '', brand_color: row?.brand_color ?? '', footer: row?.footer ?? '',
 });
 type Draft = ReturnType<typeof read>;
 /** As the server takes it. */
 const body = (draft: Draft): Record<string, unknown> => ({
     ...draft, legal_name: draft.legal_name.trim(), slug: draft.slug.trim(), email: draft.email.trim(), terms_days: readWhole(draft.terms_days),
     address: addressBody(draft.address), return_origins: draft.return_origins.split(/\s+/).filter(Boolean),
-    auto_issue_days: readWhole(draft.auto_issue_days),
+    auto_issue_days: readWhole(draft.auto_issue_days), logo_url: draft.logo_url.trim(), brand_color: draft.brand_color.trim(), footer: draft.footer.trim(),
 });
 
 const openCompanyForm = (context: GroupContextValue | null, opened?: Issuer) =>
@@ -124,7 +132,8 @@ function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: 
     const now = read(row), draft: Draft = { ...now, ...typed };
     draft.slug = typed.slug ?? row?.slug ?? shortName(draft.legal_name);
     const values = body(draft), changes = changedOnly(body(now), values);
-    const ready = !!values.legal_name && !!values.slug && isCurrency(draft.currency) && values.terms_days != null && values.auto_issue_days !== undefined && (!row || Object.keys(changes).length > 0);
+    const badLogo = !!values.logo_url && !/^https:\/\/./i.test(String(values.logo_url)), badColor = !!values.brand_color && !isColor(String(values.brand_color));
+    const ready = !badLogo && !badColor && !!values.legal_name && !!values.slug && isCurrency(draft.currency) && values.terms_days != null && values.auto_issue_days !== undefined && (!row || Object.keys(changes).length > 0);
     return (
         <WriteForm
             dialog={dialog} title={row ? `Edit ${row.legal_name}` : 'New company'} submitText={row ? 'Save' : 'Add company'} done={row ? 'Saved' : 'Company added'} ready={ready}
@@ -149,6 +158,13 @@ function CompanyForm({ dialog, opened }: { dialog: FormDialog<Issuer>; opened?: 
                     label="After paying online, customers go back to" rows={2} value={draft.return_origins} onChange={(return_origins) => set({ return_origins })} placeholder="https://app.example.com"
                     help="The addresses of your own pages, one on each line. Nobody can pay online while this is empty."
                 />
+            </div>
+            <Eyebrow>Look</Eyebrow>
+            <p className="field-help">On the printed bill, on the page behind a pay link and in emails. An issued bill keeps what it had.</p>
+            <div className="form-grid">
+                <TextField label="Logo" maxLength={500} value={draft.logo_url} onChange={(logo_url) => set({ logo_url })} placeholder="https://www.example.com/logo.png" help="The address of a picture on your own site." wrong={badLogo && 'It starts with https://'} />
+                <TextField label="Color" maxLength={7} value={draft.brand_color} onChange={(brand_color) => set({ brand_color })} placeholder="#0f766e" help="Of the heading and the button." wrong={badColor && 'A # and six digits, such as #0f766e'} />
+                <TextField label="Footer" maxLength={1000} rows={3} value={draft.footer} onChange={(footer) => set({ footer })} help="Printed at the bottom of new bills, for example a company or VAT number." />
             </div>
             <Eyebrow>Subscriptions</Eyebrow>
             <div className="form-grid">

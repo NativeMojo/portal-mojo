@@ -24,6 +24,8 @@
 .billing-admin-lines > .btn { justify-self: start; }
 .billing-admin-line { display: grid; grid-template-columns: minmax(0, 1fr) 90px 130px 30px; gap: 8px; align-items: start; }
 .billing-admin-line > * { min-width: 0; }
+.billing-admin-line .input + .input { margin-top: 6px; }
+.billing-admin-line:not(.billing-admin-line-head) { margin-bottom: 8px; }
 .billing-admin-line-head { font-size: 12.5px; font-weight: 600; color: var(--mute); }
 .billing-admin-credit { display: grid; grid-template-columns: minmax(0, 1fr) 160px; gap: 8px; align-items: center; margin-bottom: 12px; padding-left: 22px; }
 .billing-admin-preview { padding: 14px; border: 1px solid var(--line); border-radius: 10px; }
@@ -31,6 +33,16 @@
 .billing-admin-old { opacity: 0.5; }
 
 .billing-admin-form .section-eyebrow + .field-help { margin: 0 0 10px; }
+
+/* The books */
+.billing-admin-books { display: grid; gap: 16px; }
+.billing-admin-books > * { min-width: 0; }
+.billing-admin-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; align-items: start; }
+.billing-admin-pair > * { min-width: 0; }
+.billing-admin-choices { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.billing-admin-choices > .field { flex: 1 1 180px; max-width: 260px; }
+/* As high as a Select. */
+.billing-admin-choices .mojo-date-trigger { min-height: 44px; }
 
 /* A bill */
 .detail-section .billing-admin-table { margin-top: 12px; }
@@ -50,11 +62,13 @@
 .billing-admin-sentence { display: block; min-width: 240px; }
 .billing-admin-ref { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .billing-admin-when, .billing-admin-plan { display: block; min-width: 92px; }
+.billing-admin-color { width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 4px; }
 .billing-admin-note { margin: 0 0 12px; color: var(--mute); }
 .billing-admin-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }
 .billing-admin-link:hover { text-decoration: underline; }
 
 @media (max-width: 600px) {
+    .billing-admin-choices > .field { max-width: none; }
     .billing-admin-table.tbl :is(td, th) { padding-inline: 4px; }
     .billing-admin-form { padding-inline: 16px; }
     .form-grid > .billing-admin-half { grid-column: 1 / -1; }

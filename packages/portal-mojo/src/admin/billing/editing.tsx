@@ -25,12 +25,30 @@ interface TextFieldProps {
     help?: string;
     wide?: boolean;
     placeholder?: string;
+    /** What is wrong with it, or nothing. */
+    wrong?: string | false;
 }
 
-export function TextField({ label, value, onChange, maxLength, rows, required, help, wide = rows != null, placeholder }: TextFieldProps) {
-    const input = { className: 'input', maxLength, value, placeholder, onChange: (event: { target: { value: string } }) => onChange(event.target.value) };
-    return <Field label={label} required={required} help={help} wide={wide}>{(id) => rows ? <textarea id={id} rows={rows} {...input} /> : <input id={id} autoComplete="off" {...input} />}</Field>;
+export function TextField({ label, value, onChange, maxLength, rows, required, help, wide = rows != null, placeholder, wrong }: TextFieldProps) {
+    const input = {
+        className: `input ${wrong ? 'input-invalid' : ''}`, 'aria-invalid': !!wrong || undefined, maxLength, value, placeholder,
+        onChange: (event: { target: { value: string } }) => onChange(event.target.value),
+    };
+    return (
+        <Field label={label} required={required} help={help} wide={wide}>
+            {(id) => (
+                <>
+                    {rows ? <textarea id={id} rows={rows} {...input} /> : <input id={id} autoComplete="off" {...input} />}
+                    {wrong && <span className="field-error">{wrong}</span>}
+                </>
+            )}
+        </Field>
+    );
 }
+
+/** The same field on a plan, a shipping option and a line of a bill. */
+export const CodeField = ({ value, onChange, help }: Pick<TextFieldProps, 'value' | 'onChange' | 'help'>) =>
+    <TextField label="Accounting code" maxLength={64} value={value} onChange={onChange} help={help} />;
 
 export function WholeField({ label, value, onChange, required, help }: TextFieldProps) {
     const wrong = readWhole(value) === undefined;

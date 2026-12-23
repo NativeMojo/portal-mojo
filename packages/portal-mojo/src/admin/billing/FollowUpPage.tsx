@@ -3,14 +3,13 @@
 import { money } from '../../billing';
 import type { Params } from '../../client/runtime';
 import { ModelTable, fmt, type Column, type FilterDef } from '../../ui';
-import { openAccount } from './AccountDetail';
 import { BillingTabs } from './BillingTabs';
+import { EmailsToCheck } from './Emails';
 import { openInvoice } from './InvoiceDetail';
 import { BillingNoticeModel, InvoiceModel } from './models';
-import { invoiceName } from './names';
 import { BillingPage, StatusBadge, TestBadge, customerName, listColumns, today } from './parts';
 import { useBillingScope } from './scope';
-import type { BillingNotice, InvoiceRow } from './types';
+import type { InvoiceRow } from './types';
 
 /** Whole days since it was due. */
 const daysLate = (due: string) => Math.round((Date.parse(today()) - Date.parse(due)) / 86_400_000);
@@ -40,29 +39,6 @@ function Bills({ title, own, columns = OTHERS }: { title: string; own: Params; c
     );
 }
 
-const ABOUT: Record<BillingNotice['kind'], string> = { invoice: 'An invoice', receipt: 'A payment', payment_failed: 'A charge that failed' };
-const emails = listColumns<BillingNotice>([
-    { key: 'created', label: 'When', sortable: true, hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
-    { key: 'recipient', label: 'To', sortable: true, hideable: false },
-    { key: 'account', label: 'Customer', render: (row) => <span className="billing-admin-inline">{customerName(row)} <TestBadge mode={row.account.mode} /></span> },
-    { key: 'kind', label: 'About', render: (row) => ABOUT[row.kind] },
-    { key: 'invoice_number', label: 'Invoice', render: (row) => <span className="billing-admin-inline">{invoiceName(row)}</span> },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge of="notice" status={row.status} /> },
-]);
-
-function Emails() {
-    const { context, params } = useBillingScope();
-    return (
-        <>
-            <p className="billing-admin-note">The mail service gave no clear answer about these, so they may have arrived. They are not sent again by themselves.</p>
-            <ModelTable
-                model={BillingNoticeModel} title="Emails to check" embedded columns={emails} fixedParams={params({ sent_at__isnull: true })} defaultSort="-created"
-                searchPlaceholder="Search customer or address" onRowClick={(row) => void (row.invoice_id == null ? openAccount(context, row.account_id) : openInvoice(context, row.invoice_id))}
-            />
-        </>
-    );
-}
-
 export function FollowUpPage() {
     return (
         <BillingPage title="Follow-up">
@@ -70,7 +46,7 @@ export function FollowUpPage() {
                 { key: 'overdue', label: 'Overdue', render: () => <Bills title="Overdue" columns={OVERDUE} own={{ due_on__lt: today() }} /> },
                 { key: 'failed', label: 'Charge failed', render: () => <Bills title="Charge failed" own={{ autopay_state: 'failed' }} /> },
                 { key: 'asking', label: "Waiting for the customer's OK", render: () => <Bills title="Waiting for the customer's OK" own={{ autopay_state: 'held' }} /> },
-                { key: 'emails', label: 'Emails to check', permissions: BillingNoticeModel.permissions.view, render: () => <Emails /> },
+                { key: 'emails', label: 'Emails to check', permissions: BillingNoticeModel.permissions.view, render: () => <EmailsToCheck /> },
             ]} />
         </BillingPage>
     );

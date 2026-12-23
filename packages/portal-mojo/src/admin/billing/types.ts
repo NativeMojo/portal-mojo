@@ -699,6 +699,9 @@ export interface BillingOptions {
     shipping_options: { slug: string; name: string; rule: ShippingRule; amount: number; unit_amount: number }[];
 }
 
+/** The answer to `create_link`. The address cannot be read again. */
+export interface PayLink { url: string; expires_at: BillingTime }
+
 /** One email about billing. `unknown`: no known result, and never sent again by itself. */
 export interface BillingNotice {
     id: number;

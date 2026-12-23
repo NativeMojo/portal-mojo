@@ -64,6 +64,27 @@ export default {
         await said('Switched off');
         assert.equal((await company('harbor-goods-inc')).is_active, false);
     },
+    'the look of a company: a logo, a color and a footer of several lines': async () => {
+        await open('/setup', OPERATOR);
+        await openRow('Sakura');
+        await wait(() => dialog()?.querySelector('.detail-section'), 'the record');
+        await menu('Edit');
+        await opened('Edit Sakura');
+        for (const [label, wrong, right] of [['Logo', 'www.example.com/logo.png', ' https://www.example.com/logo.png'], ['Color', 'red', '#C0392B']]) {
+            await type(label, wrong);
+            assert(buttons('Save')[0].disabled && input(label).getAttribute('aria-invalid'), `${label} is refused`);
+            await type(label, right);
+            assert(!buttons('Save')[0].disabled);
+        }
+        await type('Footer', 'Sakura Trading KK\nVAT 1234\n');
+        await click('Save');
+        await said('Saved');
+        await closed(1);
+        const [{ expected_revision: revision, ...changes }] = posts('issuer');
+        assert(revision);
+        assert.deepEqual(changes, { logo_url: 'https://www.example.com/logo.png', brand_color: '#C0392B', footer: 'Sakura Trading KK\nVAT 1234' });
+        await wait(() => dialog().textContent.includes('#C0392B') && dialog().textContent.includes('VAT 1234'), 'the record shows it');
+    },
     'the approval limit is changed on its own, and a higher one waits': async () => {
         const before = await company('northwind');
         await open('/setup', OPERATOR);

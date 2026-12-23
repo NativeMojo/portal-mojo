@@ -17,6 +17,9 @@ export const FAILURE_LABELS: Record<Exclude<PaymentAttempt['failure_code'], ''>,
     action_required: 'The bank wants to ask the customer',
 };
 
+/** Who started it. */
+export const SOURCE_LABELS: Record<PaymentAttempt['source'], string> = { '': 'The customer', autopay: 'Automatic payment', guest: 'Someone with a pay link' };
+
 /** What a person should know about it, and do. */
 const MEANS: Partial<Record<AttemptStatus, string>> = {
     created: 'The provider has not answered yet.',
@@ -54,6 +57,7 @@ function AttemptDetail({ id, close }: { id: number; close: () => void }) {
                         <Fact label="Customer"><button type="button" className="billing-admin-link" onClick={() => void openAccount(context, row.account_id)}>{customerName(bill ?? row)}</button></Fact>
                         <Fact label="Paid with">{row.payment_method && methodText(row.payment_method)}</Fact>
                         <Fact label="Started">{fmt.datetime(row.created)}</Fact>
+                        <Fact label="Started by">{SOURCE_LABELS[row.source]}</Fact>
                         <Fact label="Last asked">{row.checked_at && fmt.datetime(row.checked_at)}</Fact>
                         <Fact label="At the provider">{row.provider_ref}</Fact>
                     </div>

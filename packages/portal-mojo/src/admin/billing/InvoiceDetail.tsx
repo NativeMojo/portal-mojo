@@ -2,13 +2,15 @@ import { money } from '../../billing';
 import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, Eyebrow, FlatRow, ModelTable, StatusPanel, fmt, type Column } from '../../ui';
 import { openAccount } from './AccountDetail';
+import { SOURCE_LABELS } from './AttemptDetail';
+import { InvoiceEmails } from './Emails';
 import { History } from './History';
 import {
-    openAddDiscount, openAddLine, openCreditNote, openInvoiceTexts, openIssue, openRebill, openRemoveDiscount, openRemoveLine, openSetShipping, openUseCredit, openVoid,
-    openWriteOff,
+    openAddDiscount, openAddLine, openCreditNote, openInvoiceTexts, openIssue, openPayLink, openRebill, openRemoveDiscount, openRemoveLine, openRevokeLinks, openSend,
+    openSetShipping, openUseCredit, openVoid, openWriteOff,
 } from './InvoiceActions';
 import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
-import { BillingEventModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
+import { BillingEventModel, BillingNoticeModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
 import { Fact, RecordPending, StatusBadge, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
@@ -36,7 +38,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     const canManage = useCan(InvoiceModel.permissions.manage!).can, canRecord = useCan(PaymentModel.permissions.manage!).can;
     const { data: row, error } = InvoiceModel.useOne(id);
     if (!row) return <RecordPending error={error} close={close} />;
-    const draft = row.state === 'draft', owed = row.state === 'issued' && row.balance_amount > 0;
+    const draft = row.state === 'draft', issued = row.state === 'issued', owed = issued && row.balance_amount > 0;
     const { text, tone } = statusChip('invoice', row.status);
     const rebill = async () => {
         const again = await openRebill(context, row);
@@ -48,10 +50,14 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
             chips={[{ text, tone }, ...(row.mode === 'test' ? [TEST_CHIP] : [])]}
             contextMenu={[
                 { label: 'Edit details', icon: 'bi-pencil', when: () => canManage && draft, onSelect: () => void openInvoiceTexts(context, row) },
+                { label: 'Send again', icon: 'bi-send', when: () => canManage && issued, onSelect: () => void openSend(context, row) },
+                { label: 'Make a pay link', icon: 'bi-link-45deg', when: () => canManage && issued, onSelect: () => void openPayLink(context, row) },
+                { divider: true },
                 { label: 'Use credit', icon: 'bi-piggy-bank', when: () => canManage && owed && row.account.credit_amount > 0, onSelect: () => void openUseCredit(context, row) },
-                { label: 'Credit note', icon: 'bi-file-earmark-minus', when: () => canManage && row.state === 'issued' && row.total_amount > (row.credited_amount ?? 0), onSelect: () => void openCreditNote(context, row) },
+                { label: 'Credit note', icon: 'bi-file-earmark-minus', when: () => canManage && issued && row.total_amount > (row.credited_amount ?? 0), onSelect: () => void openCreditNote(context, row) },
                 { label: 'Bill it again', icon: 'bi-arrow-repeat', when: () => canManage && row.state === 'void' && row.recurring_on != null, onSelect: () => void rebill() },
                 { divider: true },
+                { label: 'Stop its links', icon: 'bi-link', danger: true, when: () => canManage && issued, onSelect: () => void openRevokeLinks(context, row) },
                 { label: 'Write off', icon: 'bi-eraser', danger: true, when: () => canManage && owed, onSelect: () => void openWriteOff(context, row) },
                 { label: 'Void', icon: 'bi-slash-circle', danger: true, when: () => canManage && row.state !== 'void', onSelect: () => void openVoid(context, row) },
             ]}
@@ -104,6 +110,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                 ...(draft ? [] : [
                     { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <InvoicePayments row={row} /> },
                     { key: 'credit_notes', label: 'Credit notes', icon: 'bi-file-earmark-minus', render: () => <CreditNotes row={row} /> },
+                    { key: 'emails', label: 'Emails', icon: 'bi-envelope', permissions: BillingNoticeModel.permissions.view, render: () => <InvoiceEmails invoice={row.id} /> },
                 ]),
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ invoice: row.id }} /> },
             ]}
@@ -112,7 +119,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
 }
 
 const tries: Column<PaymentAttemptRow>[] = [
-    { key: 'created', label: 'Started', hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}</span> },
+    { key: 'created', label: 'Started', hideable: false, render: (row) => <span className="billing-admin-when">{fmt.datetime(row.created)}{row.source && <span className="cell-sub">{SOURCE_LABELS[row.source]}</span>}</span> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge of="attempt" status={row.status} /> },
     { key: 'amount', label: 'Amount', align: 'end', render: (row) => money(row.amount, row.currency) },
 ];

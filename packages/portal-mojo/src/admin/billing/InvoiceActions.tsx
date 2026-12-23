@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { AmountInput, money, useBillingAction, useBillingEdit, type BillingAddress } from '../../billing';
 import type { GroupContextValue } from '../../client/runtime';
-import { DatePicker } from '../../ui';
+import { DatePicker, fmt, showSecretDialog } from '../../ui';
 import { AddressFields, addressBody } from './AddressFields';
 import { DiscountFields, discountBody, newDiscount } from './DiscountFields';
 import { changedOnly } from './editing';
@@ -12,8 +12,8 @@ import { LineEditor, linesBody, newLine } from './LineEditor';
 import { InvoiceModel } from './models';
 import { Field, ReasonField, addressText, customerName, today } from './parts';
 import { ShippingFields, newShipping, shippingBody } from './ShippingFields';
-import type { DraftDiscount, Invoice, InvoiceLine } from './types';
-import { WriteForm, openBillingForm, type FormDialog } from './WriteForm';
+import type { DraftDiscount, Invoice, InvoiceLine, PayLink } from './types';
+import { WriteForm, made, openBillingForm, type FormDialog } from './WriteForm';
 
 interface ActionProps { dialog: FormDialog<Invoice>; opened: Invoice }
 
@@ -48,6 +48,20 @@ export const openSetShipping = (context: GroupContextValue | null, opened: Invoi
 /** Answers with the new draft. */
 export const openRebill = (context: GroupContextValue | null, opened: Invoice) =>
     openBillingForm<Invoice>(context, (dialog) => <RebillForm dialog={dialog} opened={opened} />);
+export const openSend = (context: GroupContextValue | null, opened: Invoice) =>
+    openBillingForm<Invoice>(context, (dialog) => <SendForm dialog={dialog} opened={opened} />);
+export const openRevokeLinks = (context: GroupContextValue | null, opened: Invoice) =>
+    openBillingForm<Invoice>(context, (dialog) => <RevokeLinksForm dialog={dialog} opened={opened} />);
+/** Makes a pay link and shows its address, which nobody can read again. */
+export async function openPayLink(context: GroupContextValue | null, opened: Invoice): Promise<void> {
+    const link = await openBillingForm<PayLink>(context, (dialog) => <PayLinkForm dialog={dialog} opened={opened} />);
+    if (link) {
+        await showSecretDialog({
+            title: `Pay link for ${named(opened)}`, secret: link.url, ariaLabel: 'Pay link', intro: `It works until ${fmt.date(link.expires_at)}.`,
+            warning: 'Copy it now. It cannot be shown again, but you can always make another one.',
+        });
+    }
+}
 export const openInvoiceTexts = (context: GroupContextValue | null, opened: Invoice) =>
     openBillingForm<Invoice>(context, (dialog) => <TextsForm dialog={dialog} opened={opened} />);
 
@@ -95,6 +109,41 @@ function RebillForm({ dialog, opened }: ActionProps) {
         <WriteForm
             dialog={dialog} title={`Bill ${named(row)} again`} submitText="Make new draft" done="Draft created" write={() => run()}
             intro={<>{customerName(row)} gets a new draft for the same periods, at the prices of those days. Waiting charges come along, and lines that someone typed do not.</>}
+        />
+    );
+}
+
+function SendForm({ dialog, opened }: ActionProps) {
+    const { row, run } = useInvoiceAction(opened, 'send');
+    return (
+        <WriteForm
+            dialog={dialog} title={`Send ${named(row)} again`} submitText="Send again" done="The email is on its way" write={() => run()}
+            intro={<>{customerName(row)} gets this bill by email once more, at every address of their account.</>}
+        />
+    );
+}
+
+function PayLinkForm({ dialog, opened }: { dialog: FormDialog<PayLink>; opened: Invoice }) {
+    const row = InvoiceModel.useOne(opened.id).data ?? opened;
+    const { mutateAsync } = useBillingAction(InvoiceModel, 'create_link');
+    return (
+        <WriteForm
+            dialog={dialog} title={`Pay link for ${named(row)}`} submitText="Make link" done="Link made" write={async () => made((await mutateAsync({ row })).result as unknown as PayLink)}
+            intro={<>For {customerName(row)}. Whoever has the link sees this bill{row.balance_amount > 0 && ' and can pay it'}, without signing in.</>}
+        />
+    );
+}
+
+function RevokeLinksForm({ dialog, opened }: ActionProps) {
+    const { row, run } = useInvoiceAction(opened, 'revoke_links');
+    return (
+        <WriteForm
+            dialog={dialog} title={`Stop the links to ${named(row)}`} submitText="Stop links" danger done="The links no longer work" write={() => run()}
+            intro={<>Every link to this bill of {customerName(row)}, also those in emails.</>}
+            guard={{
+                title: `Stop every link to ${named(row)}?`, effect: 'Whoever opens one no longer sees the bill.', why: ['The links in emails that were sent stop too, also for the customer.'],
+                undo: 'You can make a new link, or send the bill again.', confirmText: 'Stop links',
+            }}
         />
     );
 }
