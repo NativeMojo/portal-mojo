@@ -245,7 +245,7 @@ async function oneBill() {
     await client.login(OPERATOR, 'mojo', { remember: false });
     await under(acme, 'Door controller', ['Tax 8.25%: $41.25']);
     assert.equal(main().querySelector('.bill-totals').textContent, 'Subtotal$500.00Sales tax 8.25%on $500.00$41.25Total$541.25Balance$541.25');
-    assert(text().includes('billing@northwind.exampleEIN: 12-3456789') || text().includes('billing@northwind.example\nEIN: 12-3456789'), 'the tax number of the business');
+    assert(text().includes('billing@northwind.example\nEIN: 12-3456789'), 'the tax number of the business');
     await bill(await staffAccount(acme), { lines: [{ description: 'Spare lock', quantity: 1, unit_amount: 2000 }] });
     await under(acme, 'Spare lock', ['No tax: you are exempt']);
     const { tax_notes } = await under(person, 'Second seat', ['No tax: you account for it yourself']);
