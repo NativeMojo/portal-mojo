@@ -515,18 +515,22 @@ async function paying() {
     await shows('Paid. Thank you.');
     await isStatus('Paid');
 
-    // It was all paid while the dialog was open, or a payment is on its way.
+    // It was all paid while the dialog was open, or a payment is on its way. Then nothing is left to do.
+    const over = (words) => wait(() => {
+        const found = dialog();
+        return found?.textContent.includes(words) && !found.querySelector('[role="alert"], [type="submit"]') && buttons('Close').length === 1 && !buttons('Cancel').length;
+    }, `the dialog must say only "${words}"`);
     const paid = await openBill(acme);
     await click('Pay');
     await opened('Pay with');
     const payer = await api(`/api/billing/account/${account.id}`);
     await create('payment', { account: payer.id, expected_revision: payer.revision, amount: 2000, method_kind: 'bank', received_on: day(), invoices: [{ invoice: (await byNumber(paid.number)).id }] });
     await click('Pay $20.00');
-    await opened('This bill is paid.');
+    await over('This bill is paid.');
     const taken = await openBill(acme);
     const still = answer(`/api/billing/my/invoice/${taken.uuid}`, (found) => ({ ...found, status: 'processing', can_pay_online: false }));
     await click('Pay');
-    await opened('Your payment is on its way. You do not need to pay again.');
+    await over('Your payment is on its way. You do not need to pay again.');
     still();
 
     // A test bill says so where it is paid. This one takes no payment online any more once the dialog reads it.
@@ -534,8 +538,7 @@ async function paying() {
     armMockResponseOnce('GET', `/api/billing/my/invoice/${trial.uuid}`, { mapData: (found) => ({ ...found, can_pay_online: true }) });
     await open(`/${test.uuid}/invoices/${trial.uuid}`);
     await click('Pay');
-    await opened('This bill cannot be paid online now.');
-    assert(buttons(`Pay ${money(trial.balance_amount, 'USD')}`)[0].disabled);
+    await over('This bill cannot be paid online now.');
     assert.equal(dialog().querySelector('.chip').textContent, 'Test');
 }
 
@@ -585,9 +588,18 @@ async function credit() {
     await isStatus('Partly paid');
     await wait(() => !text().includes('of credit'), 'nothing is left to use');
 
+    // Someone else paid it while the dialog was open.
+    const staff = async () => { const { id, revision: account } = await api(`/api/billing/account/${(await staffAccount(acme)).id}`); return { account: id, expected_revision: account, method_kind: 'check', received_on: day() }; };
+    await create('payment', { ...await staff(), amount: 2000 });
+    const paid = await openBill(acme);
+    await click('Use $20.00 of credit');
+    await opened('The bill is then paid.');
+    await create('payment', { ...await staff(), amount: 2000, invoices: [{ invoice: (await byNumber(paid.number)).id }] });
+    await click('Use $20.00');
+    await wait(() => dialog().textContent.includes('This bill is paid.') && !dialog().querySelector('[role="alert"], [type="submit"]'), 'nothing is left to do');
+    await click('Close');
+
     // Credit ends a transfer that is still to come, and what was said about the transfer goes with it.
-    const { id, revision: now } = await api(`/api/billing/account/${(await staffAccount(acme)).id}`);
-    await create('payment', { account: id, expected_revision: now, amount: 2000, method_kind: 'check', received_on: day() });
     const { path } = await sendTransfer();
     await click('Use $20.00 of credit');
     await opened('A bank transfer is expected for this bill. If you have sent it, do not pay again. Using credit now ends the transfer.');
@@ -845,7 +857,10 @@ async function plans() {
 
 /** A member who may only look, and only at the accounts of that group. */
 async function access() {
+    const { id, revision } = await api(`/api/billing/account/${(await staffAccount(acme)).id}`);
+    await create('payment', { account: id, expected_revision: revision, amount: 2000, method_kind: 'check', received_on: day() });
     const waits = await sendTransfer();
+    assert.equal(buttons('Use $20.00 of credit').length, 1, 'there is credit to use');
     const [own] = await mine('invoices', { account: person.uuid }), shown = await mine('invoices', { account: acme.uuid, open: 1 });
     const user = await member(acme.group, 'view_account_billing');
 
@@ -861,6 +876,11 @@ async function access() {
     await open(waits.path, { user });
     await shows('Waiting for your bank transfer');
     assert.equal(buttons('See where to send it').length, 1, 'who may look also sees where the money goes');
+    const release = answer(`/api/billing/my/invoice/${waits.uuid}`, (found) => ({ ...found, needs_approval: true }));
+    await open(waits.path, { user });
+    await shows('so we did not charge it.');
+    assert.equal(buttons('Allow this charge').length, 0, 'and allows nothing');
+    release();
     await open(`/invoice/${own.uuid}`, { user });
     await shows('This bill was not found.');
     await open(`/${person.uuid}/invoices`, { user });

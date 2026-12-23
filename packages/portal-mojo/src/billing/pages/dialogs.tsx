@@ -17,8 +17,9 @@ function open<T>(render: (dialog: DialogProps<T>) => ReactNode): Promise<T | nul
     return modal.open<T | null>((close) => render({ close, lock }), { size: 'sm', canDismiss: () => !lock.busy });
 }
 
-function WriteForm<T>({ close, lock, title, submitText, ready, write, children }: DialogProps<T> & {
-    title: ReactNode; submitText: string; ready: boolean; write: () => Promise<T>; children: ReactNode;
+/** `over`: why nothing is left to do here. It takes the place of the form, and of what went wrong before. */
+function WriteForm<T>({ close, lock, title, submitText, ready, write, over, children }: DialogProps<T> & {
+    title: ReactNode; submitText: string; ready: boolean; write: () => Promise<T>; over?: string | null; children: ReactNode;
 }) {
     const [busy, setBusy] = useState(false), [error, setError] = useState('');
     const submit = async (event: FormEvent) => {
@@ -40,11 +41,11 @@ function WriteForm<T>({ close, lock, title, submitText, ready, write, children }
     return (
         <form className="modal-pad bill-area" data-mojo-layout="responsive" noValidate onSubmit={(event) => void submit(event)}>
             <h2 className="modal-title">{title}</h2>
-            {error && <div className="form-alert" role="alert">{error}</div>}
-            <div className="bill-lines">{children}</div>
+            {error && !over && <div className="form-alert" role="alert">{error}</div>}
+            <div className="bill-lines">{over ? <p>{over}</p> : children}</div>
             <div className="modal-actions">
-                <button type="button" className="btn" disabled={busy} onClick={() => close(null)}>Cancel</button>
-                <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {submitText}</button>
+                <button type="button" className="btn" disabled={busy} onClick={() => close(null)}>{over ? 'Close' : 'Cancel'}</button>
+                {!over && <button type="submit" className="btn btn-primary" disabled={busy || !ready}>{busy && <i className="bi bi-arrow-repeat spin" aria-hidden="true" />} {submitText}</button>}
             </div>
         </form>
     );
@@ -75,7 +76,7 @@ function TransferWarning({ bill, ends }: { bill: MyInvoice; ends: string }) {
 
 interface BillDialog { uuid: string; account: string }
 
-/** Why the button is off. A payment can go well when its answer never came. */
+/** Why it cannot be paid here any more. A payment can go well when its answer never came. */
 const notNow = ({ status }: MyInvoice) => status === 'paid' ? 'This bill is paid.'
     : status === 'processing' ? 'Your payment is on its way. You do not need to pay again.' : 'This bill cannot be paid online now.';
 
@@ -100,7 +101,7 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
         <WriteForm
             {...dialog}
             title={bill ? <>Pay {bill.number} <TestChip mode={bill.mode} /></> : 'Pay'} submitText={bill ? `Pay ${money(bill.balance_amount, bill.currency)}` : 'Pay'}
-            ready={!!bill?.can_pay_online && !!methods.data}
+            ready={!!bill && !!methods.data} over={bill && !bill.can_pay_online ? notNow(bill) : null}
             write={async () => {
                 try {
                     const { result } = await pay.mutateAsync({ uuid, revision: bill!.revision, values: { return_url: returnUrl, ...(chosen ? { method: chosen } : {}) } });
@@ -114,7 +115,7 @@ function Pay({ uuid, account, returnUrl, ...dialog }: BillDialog & { returnUrl: 
                 }
             }}
         >
-            {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : !bill.can_pay_online ? <p>{notNow(bill)}</p> : (
+            {!bill || !methods.data ? <Pending query={found.error ? found : methods} /> : (
                 <>
                     <TransferWarning bill={bill} ends="Paying" />
                     {bill.is_disputed && <p className="bill-banner bill-banner-warning">Your bank has not decided yet. If your earlier payment goes back to {bill.issuer.name}, what you paid twice becomes credit on your account.</p>}
@@ -144,7 +145,7 @@ function UseCredit({ uuid, account, ...dialog }: BillDialog & DialogProps<boolea
     return (
         <WriteForm
             {...dialog}
-            title={`Use your credit for ${bill.number}?`} submitText={`Use ${money(amount, bill.currency)}`} ready={amount > 0}
+            title={`Use your credit for ${bill.number}?`} submitText={`Use ${money(amount, bill.currency)}`} ready={amount > 0} over={bill.balance_amount ? null : notNow(bill)}
             write={async () => { await use.mutateAsync({ uuid, revision: bill.revision, values: { amount } }); return true; }}
         >
             <TransferWarning bill={bill} ends="Using credit" />
