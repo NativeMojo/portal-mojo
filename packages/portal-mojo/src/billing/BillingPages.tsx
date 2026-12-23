@@ -5,7 +5,7 @@ import { Component, Suspense, lazy, useState, type ReactNode } from 'react';
 import { isChunkLoadError } from '../ui/route-error';
 import type { MyAccount } from './types';
 
-export type BillingSectionKey = 'overview' | 'invoices' | 'methods';
+export type BillingSectionKey = 'overview' | 'invoices' | 'methods' | 'plans';
 
 /** A tab of the project itself, after the built-in ones. */
 export interface BillingSectionDef {
@@ -20,7 +20,7 @@ export interface BillingSectionDef {
 export interface BillingPagesProps {
     /** The route it is mounted on, such as `/billing`. */
     basePath: string;
-    /** Which tabs, in which order. Default all. */
+    /** Which tabs, in which order. Default all four. */
     sections?: BillingSectionKey[];
     extraSections?: BillingSectionDef[];
     /** Only the accounts of this group. */

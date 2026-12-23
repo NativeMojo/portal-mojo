@@ -7,7 +7,7 @@ import { money } from '../money';
 import { billingErrorCode } from '../request';
 import type { MyInvoice, MyPaymentStatus, MyPrintLink } from '../types';
 import { openLink, openPay, openUseCredit } from './dialogs';
-import { Fact, InvoiceStatus, PAID_WITH, Pending, TestChip, addressText, periodText, sayError, type PageProps } from './parts';
+import { Fact, InvoiceStatus, PAID_WITH, Pending, TestChip, addressText, periodText, quantity, sayError, type PageProps } from './parts';
 
 /** Which payment a person left this bill for. The address alone proves nothing. */
 const STARTED = 'mojo-billing-payment:';
@@ -133,7 +133,6 @@ function Facts({ bill: { bill_to, ship_to, issuer, ...bill } }: { bill: MyInvoic
 }
 
 const less = (amount: number, currency: string) => `−${money(amount, currency)}`;
-const quantity = (value: number) => fmt.number(value, String(value).split('.')[1]?.length ?? 0);
 
 /** Goods at their full price. Discounts and shipping come after the subtotal, as on the printed bill. */
 function Lines({ bill: { lines, currency } }: { bill: MyInvoice }) {

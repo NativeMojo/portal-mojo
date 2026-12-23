@@ -1,0 +1,62 @@
+// The plans of an account. Changing one waits for #14835.
+import { Link } from 'react-router-dom';
+import * as fmt from '../../ui/format';
+import { confirmGuardrail } from '../../ui/guardrail';
+import { toast } from '../../ui/toast';
+import { Badge } from '../../ui/ui';
+import { useMyBillingAction, useMySubscriptions } from '../hooks';
+import { money } from '../money';
+import type { MySubscription, SubscriptionStatus } from '../types';
+import { Empty, Fact, Pending, dayBefore, periodText, quantity, sayError, type PageProps } from './parts';
+
+const STATUS: Record<SubscriptionStatus, readonly [text: string, tone: fmt.Tone]> = {
+    pending: ['Not started', 'info'], active: ['Active', 'success'], past_due: ['Payment overdue', 'danger'], ended: ['Ended', 'muted'],
+};
+
+export function Plans({ account, base }: PageProps) {
+    const plans = useMySubscriptions(account.uuid);
+    if (!plans.data) return <Pending query={plans} />;
+    if (!plans.data.count) return <Empty>There are no plans here.</Empty>;
+    return <div className="bill-stack">{plans.data.rows.map((plan) => <Plan key={plan.uuid} row={plan} base={base} canCancel={account.can.cancel} />)}</div>;
+}
+
+/** What cancelling does, as the server decides it. */
+function whatHappens({ status, pay_invoice, period_end }: MySubscription): string {
+    if (pay_invoice) return 'The sign-up stops and its bill is cancelled.';
+    if (status === 'pending') return 'It will not start.';
+    const today = new Date().toLocaleDateString('en-CA');
+    if (period_end && period_end > today) return `It works until ${fmt.date(dayBefore(period_end))}, then it ends. Days already billed are not given back.`;
+    return 'It ends today. The days used so far are still billed.';
+}
+
+function Plan({ row, base, canCancel }: { row: MySubscription; base: string; canCancel: boolean }) {
+    const cancel = useMyBillingAction('cancel'), { plan, status, ends_on } = row;
+    const [text, tone] = row.pay_invoice ? ['Waiting for payment', 'warning'] as const : STATUS[status];
+    const price = row.unit_amount == null ? null : `${row.quantity === 1 ? '' : `${quantity(row.quantity)} × `}${money(row.unit_amount, row.currency)} per ${plan.interval}`;
+
+    const end = async () => {
+        const sure = await confirmGuardrail({
+            title: `Cancel ${plan.name}?`, effect: whatHappens(row), why: ['Only the business can undo this.'], confirmText: 'Cancel plan', cancelText: 'Keep plan',
+        });
+        if (sure) cancel.mutate({ uuid: row.uuid, revision: row.revision }, { onSuccess: () => { toast.success(`${plan.name} was cancelled.`); }, onError: sayError });
+    };
+    return (
+        <section className="panel panel-pad bill-stack" aria-label={plan.name}>
+            <header className="bill-head">
+                <h3 className="panel-title">{plan.name}</h3><Badge tone={tone}>{text}</Badge>
+                {canCancel && !ends_on && status !== 'ended' && <button type="button" className="btn btn-compact bill-end" disabled={cancel.isPending} onClick={() => void end()}>Cancel plan</button>}
+            </header>
+            {plan.description && <p className="dim">{plan.description}</p>}
+            <dl className="bill-facts">
+                <Fact label="For">{row.reference}</Fact>
+                <Fact label="Price">{price}</Fact>
+                {status === 'pending' && !row.pay_invoice && <Fact label="Starts on">{fmt.date(row.starts_on)}</Fact>}
+                <Fact label="Period">{row.period_start && row.period_end && periodText(row.period_start, row.period_end)}</Fact>
+                <Fact label="Next invoice">{row.bills_on && fmt.date(row.bills_on)}</Fact>
+                {/* One that ends before it starts never ran. */}
+                <Fact label="Last day">{ends_on && ends_on > row.starts_on && fmt.date(dayBefore(ends_on))}</Fact>
+                <Fact label="Bill">{row.pay_invoice && <Link to={`${base}/invoices/${row.pay_invoice}`}>See and pay</Link>}</Fact>
+            </dl>
+        </section>
+    );
+}

@@ -46,6 +46,9 @@ export function dayBefore(day: BillingDate): BillingDate {
 }
 export const periodText = (start: BillingDate, end: BillingDate) => `${fmt.date(start)} to ${fmt.date(dayBefore(end))}`;
 
+/** Without decimals that are not there. */
+export const quantity = (value: number) => fmt.number(value, String(value).split('.')[1]?.length ?? 0);
+
 export function addressText({ line1, line2, city, region, postal_code, country }: BillingAddress = {}): string {
     return [line1, line2, [city, [region, postal_code].filter(Boolean).join(' ')].filter(Boolean).join(', '), country].filter(Boolean).join('\n');
 }

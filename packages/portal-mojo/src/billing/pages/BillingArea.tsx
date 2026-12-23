@@ -10,6 +10,7 @@ import { Invoice } from './Invoice';
 import { Invoices } from './Invoices';
 import { MethodAdded, Methods } from './Methods';
 import { Overview } from './Overview';
+import { Plans } from './Plans';
 import { Empty, Pending, TestChip, type PageProps } from './parts';
 
 interface Tab { key: string; label: string; icon: string; show: (props: PageProps) => ReactNode }
@@ -18,6 +19,7 @@ const BUILT_IN: Record<BillingSectionKey, { label: string; icon: string; Page: C
     overview: { label: 'Overview', icon: 'bi-wallet2', Page: Overview },
     invoices: { label: 'Invoices', icon: 'bi-receipt', Page: Invoices },
     methods: { label: 'Payment methods', icon: 'bi-credit-card', Page: Methods },
+    plans: { label: 'Plans', icon: 'bi-box-seam', Page: Plans },
 };
 const ALL = Object.keys(BUILT_IN) as BillingSectionKey[];
 
