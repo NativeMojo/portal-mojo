@@ -135,7 +135,7 @@ export default {
         try {
             await open('/payments', MEMBER, BUSINESS);
             await wait(() => rows().length, 'the payments');
-            assert.deepEqual([...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['Received', 'Refunds']);
+            assert.deepEqual([...main().querySelectorAll('[role="tab"]')].map((tab) => tab.textContent), ['Received', 'Refunds', 'Disputes and returns']);
             assert.equal(buttons('Record a payment', main()).length, 0);
             await show(byHand, MEMBER, BUSINESS);
             await says('This was recorded by hand. Send the money back yourself.');

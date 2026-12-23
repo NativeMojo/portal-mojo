@@ -25,6 +25,7 @@ const FORMS = [
     ['/payments', 'Give credit', async () => { await click('Give credit'); await CUSTOMER(); }, 'Reason'],
     ['/payments?search=88120', 'Return payment', from('$300.00', 'Return payment'), 'Reason'],
     ['/payments?method_kind=card&search=Acme%20Corp', 'Refund', async () => { await openRow('$400.00'); await click('Refund'); }, 'Amount (USD)'],
+    ['/payments?billing_tab=disputes&payment__isnull=true', 'Choose the payment', async () => { await openRow('Globex'); await click('Choose the payment'); }, 'Payment'],
     ['/approvals', 'Reject this', async () => { await openRow('Waiting'); await click('Reject'); }, 'Reason'],
     ['/subscriptions', 'New subscription', async () => { await click('New subscription'); await CUSTOMER(); }, 'Agreed price'],
     ['/subscriptions', 'Edit Kiosk: Kiosk K-2001', from('Kiosk K-2001', 'Edit'), 'Agreed price'],

@@ -11903,6 +11903,106 @@
       ]
     },
     {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeList:openDispute:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeList",
+      "launcher": "openDispute",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeList",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute",
+      "fingerprint": "7af9588ab29f62206c48",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute:openBilling:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "openDispute",
+      "launcher": "openBilling",
+      "body": [
+        "DisputeDetail"
+      ],
+      "category": "nested-flow",
+      "parent": "openDispute",
+      "target": "packages/portal-mojo/src/admin/billing/scope.tsx:openBilling",
+      "fingerprint": "88a331f2ecd64d5f99a5",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:DetailView:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "DetailView",
+      "body": [
+        "DetailView",
+        "div",
+        "StatusPanel",
+        "button",
+        "CustomerFact",
+        "Fact"
+      ],
+      "category": "record",
+      "parent": "DisputeDetail",
+      "target": null,
+      "fingerprint": "61e7c781b77a59beed37",
+      "categories": [
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:openChoosePayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "openChoosePayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openChoosePayment",
+      "fingerprint": "ddc216bd582fb73b2169",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:DisputeDetail:openPayment:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "launcher": "openPayment",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "DisputeDetail",
+      "target": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:openPayment",
+      "fingerprint": "0262a4247cada9a02b8f",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openChoosePayment:openBillingForm:0",
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "openChoosePayment",
+      "launcher": "openBillingForm",
+      "body": [
+        "ChoosePaymentForm"
+      ],
+      "category": "nested-flow",
+      "parent": "openChoosePayment",
+      "target": "packages/portal-mojo/src/admin/billing/WriteForm.tsx:openBillingForm",
+      "fingerprint": "967c133bde91a4052113",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
       "id": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx:openPaymentForm:openBillingForm:0",
       "file": "packages/portal-mojo/src/admin/billing/PaymentForms.tsx",
       "owner": "openPaymentForm",
@@ -12091,7 +12191,7 @@
       "category": "record",
       "parent": "PaymentDetail",
       "target": null,
-      "fingerprint": "6fd4f11a2dc08f11f32e",
+      "fingerprint": "ec98a58d81503bfc378f",
       "categories": [
         "record"
       ]
@@ -12136,6 +12236,21 @@
       "parent": "MoneyBack",
       "target": "packages/portal-mojo/src/admin/billing/Refunds.tsx:openRefund",
       "fingerprint": "594f7139ce715b5c4b44",
+      "categories": [
+        "editor",
+        "record"
+      ]
+    },
+    {
+      "id": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx:MoneyBack:openDispute:0",
+      "file": "packages/portal-mojo/src/admin/billing/PaymentDetail.tsx",
+      "owner": "MoneyBack",
+      "launcher": "openDispute",
+      "body": [],
+      "category": "nested-flow",
+      "parent": "MoneyBack",
+      "target": "packages/portal-mojo/src/admin/billing/Disputes.tsx:openDispute",
+      "fingerprint": "f74b304812e4e66ab93a",
       "categories": [
         "editor",
         "record"
@@ -15746,6 +15861,13 @@
       "key": "'connection'",
       "label": "Connection",
       "fingerprint": "8c1a05c86bb3408b20ec"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/Disputes.tsx",
+      "owner": "DisputeDetail",
+      "key": "'dispute'",
+      "label": "WHAT[row.kind]",
+      "fingerprint": "fd4cd0c1186ec2501403"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/Refunds.tsx",

@@ -3,6 +3,7 @@ import { useCan, type GroupContextValue } from '../../client/runtime';
 import { DetailView, FlatRow, StatusPanel, fmt, type Tone } from '../../ui';
 import { toDateSmart } from '../../ui/date/fns';
 import { CustomerFact } from './AccountDetail';
+import { disputeChip, openDispute } from './Disputes';
 import { History } from './History';
 import { openInvoice } from './InvoiceDetail';
 import { BillingEventModel, InvoiceModel, PaymentModel } from './models';
@@ -86,7 +87,7 @@ function PaymentDetail({ id, close }: { id: number; close: () => void }) {
                         </div>
                     ),
                 },
-                ...(row.refunds.length ? [{ key: 'back', label: 'Money back', icon: 'bi-arrow-counterclockwise', render: () => <MoneyBack row={row} /> }] : []),
+                ...(row.refunds.length || row.disputes.length ? [{ key: 'back', label: 'Money back', icon: 'bi-arrow-counterclockwise', render: () => <MoneyBack row={row} /> }] : []),
                 { key: 'invoices', label: 'What it paid', icon: 'bi-receipt', permissions: InvoiceModel.permissions.view, render: () => <Paid row={row} /> },
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ payment: row.id }} /> },
             ]}
@@ -99,8 +100,13 @@ function MoneyBack({ row }: { row: Payment }) {
     return (
         <div className="detail-section">
             {row.refunds.map((refund) => (
-                <FlatRow key={refund.id} label={fmt.date(refund.created)} actionIcon="bi-chevron-right" actionTitle="Open refund" action={() => void openRefund(context, refund.id)}>
+                <FlatRow key={`refund ${refund.id}`} label={fmt.date(refund.created)} actionIcon="bi-chevron-right" actionTitle="Open refund" action={() => void openRefund(context, refund.id)}>
                     {money(refund.amount, row.currency)} <span className="dim">refund, {statusChip('refund', refund.status).text.toLowerCase()}</span>
+                </FlatRow>
+            ))}
+            {row.disputes.map((dispute) => (
+                <FlatRow key={`dispute ${dispute.id}`} label={fmt.date(dispute.opened_at)} actionIcon="bi-chevron-right" actionTitle="Open dispute" action={() => void openDispute(context, dispute.id)}>
+                    {money(dispute.amount, row.currency)} <span className="dim">{dispute.kind === 'dispute' && 'dispute, '}{disputeChip(dispute, row.id).text.toLowerCase()}</span>
                 </FlatRow>
             ))}
         </div>

@@ -20,6 +20,7 @@ const STATUSES = {
         created: ['Not confirmed yet', 'muted'], submitted: ['On its way', 'info'], action_required: ['Waits for the customer', 'warning'],
         succeeded: ['Sent', 'success'], failed: ['Failed', 'danger'],
     },
+    dispute: { open: ['To answer', 'warning'], won: ['Won', 'success'], lost: ['Lost', 'danger'] },
     approval: {
         waiting: ['Waiting', 'warning'], approved: ['Approved', 'success'], rejected: ['Rejected', 'muted'], failed: ['Could not be done', 'danger'],
         expired: ['Expired', 'muted'],
