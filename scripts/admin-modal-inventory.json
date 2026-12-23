@@ -12275,7 +12275,7 @@
       "category": "record",
       "parent": "DiscountDetail",
       "target": null,
-      "fingerprint": "8d973e0bcc6791117111",
+      "fingerprint": "65fa59d9bfa2565de1e5",
       "categories": [
         "record"
       ]
@@ -14775,7 +14775,7 @@
       "owner": "DiscountDetail",
       "key": "'discount'",
       "label": "Discount",
-      "fingerprint": "d6ecc743ebbfeb39f83b"
+      "fingerprint": "091630a2aad7fb70523e"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/WaitingCharges.tsx",
