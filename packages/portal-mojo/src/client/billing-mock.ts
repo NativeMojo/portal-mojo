@@ -2632,7 +2632,7 @@ function seed() {
     type Item = [kind: string, gross_amount: number, fee_amount: number, payment?: Row];
     const payout = (days: number, contents: string, items: Item[], values: Row = {}) => at(days, () => {
         const amount = items.reduce((total, [, gross, fee]) => total + gross - fee, 0);
-        const row = add('payout', { provider: provider.id, currency: 'USD', status: 'paid', arrives_on: today(), provider_ref: `po_${hex()}`, amount, contents, ...values });
+        const row = add('payout', { provider: provider.id, currency: 'USD', status: 'paid', arrives_on: today(north.timezone), provider_ref: `po_${hex()}`, amount, contents, ...values });
         items.forEach(([kind, gross_amount, fee_amount, paid]) => add('payout_item', {
             payout: row.id, provider_ref: `txn_${hex()}`, kind, payment: paid?.id ?? null, gross_amount, fee_amount, net_amount: gross_amount - fee_amount,
         }));
