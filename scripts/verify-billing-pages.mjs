@@ -679,7 +679,7 @@ async function form() {
     const reads = () => sent('GET', `/api/billing/my/invoice/${uuid}`).length, before = reads();
     await click('Close');
     await wait(() => buttons('Pay').length, 'it can be paid again');
-    assert.deepEqual([first.gone, panel(), stored(uuid), at()], [1, null, null, path]);
+    assert.deepEqual([first.gone, panel() === null, stored(uuid), at()], [1, true, null, path]);
     assert(document.activeElement === main().querySelector('article'), 'and now the bill has it');
     await wait(() => reads() > before, 'the bill is read again');
     noBanner();
@@ -696,7 +696,7 @@ async function form() {
     await React.act(async () => second.complete());
     await arrive(`${path}/return`);
     await shows('Checking your payment');
-    assert.deepEqual([second.gone, panel(), buttons('Pay').length], [1, null, 0]);
+    assert.deepEqual([second.gone, panel() === null, buttons('Pay').length], [1, true, 0]);
     release();
     await shows('Your payment is on its way.');
     await isStatus('Processing');

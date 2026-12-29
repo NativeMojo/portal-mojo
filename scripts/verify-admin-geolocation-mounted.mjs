@@ -32,9 +32,9 @@ try {
     assert(button('Add key')); assert(!button('Replace key')); assert(!button('Remove key')); assert(!enabled('Save changes')); checks++;
     await click('Add key'); const firstSecret = 'fixture-first-geo-key-1234'; await field('MojoVerify API key', firstSecret);
     const retained = key();
-    assert.equal(document.querySelector('[role=tablist]'), null, 'One provider-chain task needs no tab navigation');
+    assert.equal(document.querySelector('[role=tablist]') === null, true, 'One provider-chain task needs no tab navigation');
     assert(document.querySelector('[aria-label="Primary provider"]') && document.querySelector('[aria-label="Fallback provider"]'), 'Primary and fallback remain visible together');
-    assert.equal(key(), retained, 'Provider editing keeps the same uncontrolled password element'); assert.equal(key().value, firstSecret);
+    assert.equal(key() === retained, true, 'Provider editing keeps the same uncontrolled password element'); assert.equal(key().value, firstSecret);
     await field('Add provider', 'ipstack');
     assert(document.querySelector('[aria-label="Add provider"]').disabled, 'No empty provider menu when all providers are in the chain');
     assert(![...document.querySelector('[aria-label="Add provider"]').options].some(o => ['mojo','ipinfo','ipstack'].includes(o.value)), 'Add options exclude primary, fallback and existing rows');
@@ -134,7 +134,7 @@ try {
     await act(async () => handoff.click());
     assert(document.querySelector('dialog'), 'Dirty Fleet departure asks before discarding the provider draft and key');
     await click('Keep editing');
-    assert.equal(key(), departureKey, 'Canceled departure keeps the same private input');
+    assert.equal(key() === departureKey, true, 'Canceled departure keeps the same private input');
     assert.equal(key().value, secret, 'Canceled departure keeps the entered key');
     assert.equal(document.querySelector('[aria-label="Primary provider"]').value, 'ipstack');
     assert.equal(h.fixture.posts.length, 0, 'Canceled departure performs no provider write'); checks += 4;

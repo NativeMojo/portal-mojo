@@ -89,8 +89,8 @@ try {
     let prompt = await challenge();
     await waitFor(() => document.querySelector('input[type="password"]'), 'password offered for an account that has one');
     assert(button('Continue with Google'), 'A linked, enabled provider is offered');
-    assert.equal(button('Continue with GitHub'), undefined, 'A provider the deployment no longer lists is not offered');
-    assert.equal(button('Use passkey'), undefined, 'No passkey button for an account without one');
+    assert.equal(button('Continue with GitHub') === undefined, true, 'A provider the deployment no longer lists is not offered');
+    assert.equal(button('Use passkey') === undefined, true, 'No passkey button for an account without one');
     assert(button('Use the sign-in page'), 'The sign-in page stays available as a fallback');
     const links = requests.find(r => r.path === '/api/account/oauth_connection');
     assert.equal(links.params.get('user'), '4', 'Provider links are read for this account only (admins can list everyone)');
@@ -117,7 +117,7 @@ try {
     const before = auth.getAuthSessionRevision();
     prompt = await challenge();
     await waitFor(() => button('Continue with Google'), 'Google offered');
-    assert.equal(document.querySelector('input[type="password"]'), null, 'No password demanded from a Google-only account');
+    assert.equal(document.querySelector('input[type="password"]') === null, true, 'No password demanded from a Google-only account');
     assert.match(button('Continue with Google').className, /btn-primary/, 'The only method is the primary action');
     await click('Continue with Google');
     assert.equal(opened.length, 1, 'One sign-in pop-up');
@@ -284,7 +284,7 @@ try {
         await React.act(async () => root.render(React.createElement(InlineHost)));
         let pending; await React.act(async () => { pending = inlineAuth.requestFreshAuth(); });
         await waitFor(() => document.querySelector('input[type="password"]'), 'In-app mode retains the existing inline form');
-        assert.equal(button('Use the sign-in page'), undefined, 'Mock mode has no hosted page');
+        assert.equal(button('Use the sign-in page') === undefined, true, 'Mock mode has no hosted page');
         await click('Cancel'); assert.equal(await pending, false);
         // The inline second factor loads only when challenged, within the same dialog.
         inlineAuth.initAuth(); inlineAuth.setTokens(jwt(2), jwt(2), false);

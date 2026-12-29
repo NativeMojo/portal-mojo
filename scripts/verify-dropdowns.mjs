@@ -30,7 +30,7 @@ try {
         input.dispatchEvent(escape);
         assert.equal(escape.defaultPrevented, true, 'Escape must protect the parent dialog in the opening frame');
     });
-    assert.equal(document.querySelector('[role=listbox]'), null);
+    assert.equal(document.querySelector('[role=listbox]') === null, true, 'the menu is closed');
     assert.deepEqual(changes, []);
     const second = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     input.dispatchEvent(second);
@@ -45,7 +45,7 @@ try {
     await act(async () => document.querySelector('.combo-toggle').click());
     disabled = true;
     await act(async () => render());
-    assert.equal(document.querySelector('[role=listbox]'), null, 'permission loss closes an open menu');
+    assert.equal(document.querySelector('[role=listbox]') === null, true, 'permission loss closes an open menu');
     assert.equal(input.disabled, true);
     assert.equal(input.getAttribute('aria-label'), 'Speaker output');
     const { Select } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/Select.tsx');
@@ -57,7 +57,7 @@ try {
     await act(async () => renderSelect());
     const trigger = document.querySelector('[role=combobox]');
     assert.equal(trigger.tagName, 'BUTTON', 'fixed selections must never render an editable input');
-    assert.equal(document.querySelector('input'), null);
+    assert.equal(document.querySelector('input') === null, true, 'no editable input');
     assert.equal(trigger.type, 'button');
     assert.equal(trigger.textContent.includes('USB'), true);
     const selectKey = async key => act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })));
@@ -71,7 +71,7 @@ try {
     await act(async () => trigger.click());
     await selectKey('Home'); await selectKey('Escape');
     assert.equal(value, 7, 'Escape cancels navigation without selecting');
-    assert.equal(document.querySelector('[role=listbox]'), null);
+    assert.equal(document.querySelector('[role=listbox]') === null, true, 'the menu is closed');
     await act(async () => {
         flushSync(() => trigger.click());
         const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -80,7 +80,7 @@ try {
     });
     await act(async () => trigger.click());
     disabled = true; await act(async () => renderSelect());
-    assert.equal(document.querySelector('[role=listbox]'), null);
+    assert.equal(document.querySelector('[role=listbox]') === null, true, 'the menu is closed');
     assert.equal(trigger.disabled, true);
     console.log('Static Select: no input, non-submitting trigger, keyboard, typed ids, disabled choices, Escape and authority loss passed.');
     console.log('Dropdowns: immediate Escape, parent dismissal, disabled options, numeric values, authority loss and accessible name passed.');

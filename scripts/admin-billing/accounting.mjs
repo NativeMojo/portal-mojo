@@ -80,7 +80,7 @@ export default {
         await click('Try again', main());
         await said('It goes out again');
         assert.deepEqual(posts('accounting_link'), [{ retry: true }]);
-        assert.equal(dialog(), null, 'the button does not open the bill');
+        assert.equal(dialog() === null, true, 'the button does not open the bill');
         await wait(() => !rows().length, 'it waits for its answer');
         await go('/accounting?billing_tab=documents');
         await click(await wait(() => rows().find((row) => row.textContent.includes('Invoice')), 'the bills'));

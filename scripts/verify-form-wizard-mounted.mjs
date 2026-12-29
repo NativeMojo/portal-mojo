@@ -49,7 +49,7 @@ try {
     await act(async () => button('Finish').click());
     await settle();
     assert.equal(finished, 2);
-    assert.equal(document.querySelector('.form-alert'), null);
+    assert.equal(document.querySelector('.form-alert') === null, true, 'no refusal is shown');
     console.log('Mounted FormWizard under StrictMode: refused step and refused finish report and release; accepted step advances.');
 } finally {
     if (root) await act(async () => root.unmount());

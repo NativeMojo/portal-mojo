@@ -39,7 +39,7 @@ try {
     // Off by default: no toggle, the panel class is exactly "panel".
     await render();
     const plainToolbar = document.querySelector('.toolbar').outerHTML;
-    assert.equal(toggle(), null, 'absent prop renders no full-screen toggle');
+    assert.equal(toggle() === null, true, 'absent prop renders no full-screen toggle');
     assert.equal(panel().className, 'panel', 'absent prop keeps the plain panel class');
     props = { ...base, fullscreen: false };
     await render();
@@ -77,7 +77,7 @@ try {
     await click(toggle());
     await escape();
     assert(!isOn(), 'Escape exits full screen');
-    assert.equal(document.activeElement, toggle(), 'Escape focuses the toggle');
+    assert.equal(document.activeElement === toggle(), true, 'Escape focuses the toggle');
     assert.equal(document.body.style.overflow, 'scroll');
     assert.deepEqual(changes, [true, false, true, false]);
 
@@ -94,7 +94,7 @@ try {
     await click(document.querySelector('[title="Choose columns"]'));
     assert(panel().querySelector('[role="menu"]'), 'Columns menu opened');
     await escape();
-    assert.equal(panel().querySelector('[role="menu"]'), null, 'Escape closes the menu');
+    assert.equal(panel().querySelector('[role="menu"]') === null, true, 'Escape closes the menu');
     assert(isOn(), 'Escape with a menu open does not exit');
     await escape();
     assert(!isOn(), 'the next Escape exits');
@@ -105,7 +105,7 @@ try {
     await click(size);
     assert(document.getElementById(size.getAttribute('aria-controls')), 'page-size listbox opened');
     await escape(size);
-    assert.equal(document.getElementById(size.getAttribute('aria-controls')), null, 'Escape closes the listbox');
+    assert.equal(document.getElementById(size.getAttribute('aria-controls')) === null, true, 'Escape closes the listbox');
     assert(isOn(), 'Escape with a popover open does not exit');
 
     // Escape in the search box keeps its own behavior (blur) and does not exit.
@@ -113,7 +113,7 @@ try {
     search.focus();
     await escape(search);
     assert(isOn(), 'Escape in search does not exit');
-    assert.notEqual(document.activeElement, search, 'search keeps its own Escape (blur)');
+    assert.equal(document.activeElement !== search, true, 'search keeps its own Escape (blur)');
 
     // A prevented Escape belongs to whoever prevented it.
     await React.act(async () => {
@@ -130,7 +130,7 @@ try {
     await render();
     assert.equal(document.body.style.overflow, 'scroll', 'unmount restores the body');
     await escape();
-    assert.equal(document.querySelector('.panel'), null);
+    assert.equal(document.querySelector('.panel') === null, true, 'unmount removes the panel');
     console.log('PASS ModelTable full screen: off by default byte for byte, toggle after Refresh, class/aria/icon/body lock/callback, Escape exit + focus, dialog/menu/search/prevented Escape precedence, unmount restore');
 } finally {
     if (root) await React.act(async () => root.unmount());

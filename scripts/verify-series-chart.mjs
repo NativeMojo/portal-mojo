@@ -89,7 +89,7 @@ try {
     close(Number(dots()[0].getAttribute('cx')), 48 + 258 / 12, 'resize recomputes real timestamp positions');
     finiteGeometry();
     await mount({ ...timed, xDomain: [0, 60] });
-    assert.equal(document.querySelector('.chart-tip'), null, 'changed domain clears old inspection');
+    assert.equal(document.querySelector('.chart-tip') === null, true, 'changed domain clears old inspection');
     assert.equal(inspections.at(-1), null);
 
     // Bytes must retain leading digits inside an overflow-clipped chart host.
@@ -169,7 +169,7 @@ try {
     assert.equal(inspections.length, beforeEquivalent, 'equivalent props keep inspection without duplicate callbacks');
     await mount({ ...timed, datasets: [{ label: 'CPU', data: [11, 20, null, 40] }, timed.datasets[1]] });
     assert.equal(inspections.at(-1), null, 'corrected values clear internal and external inspection together');
-    assert.equal(document.querySelector('.chart-tip'), null);
+    assert.equal(document.querySelector('.chart-tip') === null, true, 'no tooltip is left');
 
     await mount({ labels: Array.from({ length: 80 }, (_, i) => String(i)), datasets: [{ label: 'Sparse', data: Array.from({ length: 80 }, (_, i) => i === 50 ? 5 : null) }], showDots: false });
     assert.equal(dots().length, 1, 'isolated evidence remains visible in long series with routine dots off');

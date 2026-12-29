@@ -105,12 +105,12 @@ try {
     await settle();
     await refusedDismissals(opened, 'declare retried');
     await release({ id: 8699, name: 'orders-api' });
-    assert.deepEqual([opened.done, opened.value?.id, dialog()], [true, 8699, null], 'the finished declare closes the dialog with the stored row');
+    assert.deepEqual([opened.done, opened.value?.id, dialog() === null], [true, 8699, true], 'the finished declare closes the dialog with the stored row');
     // Idle again, Escape closes and reports a cancellation.
     await act(async () => { opened = track(upstreams.openDeclareUpstream()); });
     await escape();
     await settle();
-    assert.deepEqual([opened.done, opened.value, dialog()], [true, null, null], 'an idle dialog still closes on Escape');
+    assert.deepEqual([opened.done, opened.value, dialog() === null], [true, null, true], 'an idle dialog still closes on Escape');
 
     // ── Blocklist entry: save ──
     const row = { id: 8801, kind: 'ip', value: '203.0.113.0/24', mode: 'log', note: '', created: 1, modified: 1 };
@@ -132,7 +132,7 @@ try {
     assert.equal(held.length, 1, 'the delete is in flight');
     assert.equal(held[0].kind, 'delete');
     assert.deepEqual([button('Save')?.disabled ?? button('Saving…')?.disabled, button('Cancel').disabled], [true, true], 'delete locks Save and Cancel');
-    assert.equal(document.querySelector('dialog .form-alert'), null, 'starting a delete clears the earlier refusal');
+    assert.equal(document.querySelector('dialog .form-alert') === null, true, 'starting a delete clears the earlier refusal');
     await act(async () => { document.querySelector('dialog form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
     await settle();
     assert.equal(held.length, 1, 'a save cannot start over a delete');
@@ -144,7 +144,7 @@ try {
     await act(async () => button('Click again to remove this entry from every node').click());
     await settle();
     await release({ status: 'deleted' });
-    assert.deepEqual([opened.done, opened.value, dialog()], [true, 'deleted', null], 'the finished delete closes the editor');
+    assert.deepEqual([opened.done, opened.value, dialog() === null], [true, 'deleted', true], 'the finished delete closes the editor');
     assert(toasts.includes('203.0.113.0/24 removed from the blocklist.'));
     console.log('verify-admin-edge-dialogs: held declare, save and delete refuse Escape and the backdrop, share one pending state, and close only on their own result.');
 } finally {

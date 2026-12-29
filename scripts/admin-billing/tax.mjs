@@ -295,7 +295,7 @@ export default {
         const [record] = await list('tax_record', { status: 'failed' });
         await click('Try again', main());
         await said('It goes out again');
-        assert.equal(dialog(), null, 'the button does not open the bill');
+        assert.equal(dialog() === null, true, 'the button does not open the bill');
         assert.deepEqual(sent('POST', `/api/billing/tax_record/${record.id}`)[0].body, { retry: true });
         await wait(() => rows().length === 0, 'none failed any more');
         const release = answer('/api/billing/tax_record', (found) => found.map((row) => ({ ...row, status: 'failed', error: 'Refused' })));

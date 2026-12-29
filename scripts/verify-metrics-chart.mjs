@@ -89,7 +89,7 @@ try {
     assert.equal(document.querySelectorAll('dialog').length, 1, 'equivalent re-render keeps dialog');
     await React.act(async () => owner.abort());
     assert.equal(document.querySelectorAll('dialog').length, 0); assert.doesNotMatch(text(), /Private resource|CPU|Replacement/, 'abort clears chart and captured data');
-    await mount(initial); assert.equal(document.querySelector('.chart-panel'), null, 'an already-aborted signal cannot resurrect data');
+    await mount(initial); assert.equal(document.querySelector('.chart-panel') === null, true, 'an already-aborted signal cannot resurrect data');
 
     owner = new AbortController();
     await mount({ ...initial, signal: owner.signal }); await click('Custom date range');

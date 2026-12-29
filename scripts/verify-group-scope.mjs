@@ -344,7 +344,7 @@ try {
         await flush();
         assert.equal(ctx.accessDenied,true,'a 503 must not erase a prior definitive denial');
         assert.equal(ctx.member,null,'a 503 must not restore cached grants');
-        assert.equal(document.querySelector('[data-private-probe]'),null,'private content must remain fenced after 403 then 503');
+        assert.equal(document.querySelector('[data-private-probe]') === null,true,'private content must remain fenced after 403 then 503');
         fixture.getMember=async () => ({id:22,permissions:{view_probe:true}});
         await React.act(async () => { await qc.refetchQueries({queryKey:key}); });
         await flush();

@@ -130,11 +130,11 @@ try {
     // Without the seam there is nothing to click, and the card stays open.
     await mount({});
     await openCard();
-    check('no seam: organization is plain text', () => { assert(orgRow().textContent.includes(org.name)); assert.equal(orgRow().querySelector('a'), null); });
+    check('no seam: organization is plain text', () => { assert(orgRow().textContent.includes(org.name)); assert.equal(orgRow().querySelector('a') === null, true, 'the organization is not a link'); });
     const row = await openGroupsSection();
     check('no seam: group rows are not clickable', () => assert.notEqual(row.tagName, 'BUTTON'));
     const entry = await openMenu();
-    check('no seam: no Open organization entry', () => assert.equal(entry, undefined));
+    check('no seam: no Open organization entry', () => assert.equal(entry === undefined, true, 'no Open organization entry'));
     check('no seam: the detail stays open', () => assert.equal(dialogs().length, 1));
     await unmount();
 

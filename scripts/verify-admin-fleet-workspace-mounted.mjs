@@ -149,7 +149,7 @@ try {
     await click('Operations');
     const jobsSource = [...document.querySelectorAll('.fp-source')].find(row => row.querySelector('strong')?.textContent === 'Jobs');
     assert.equal(jobsSource?.querySelector('strong a')?.getAttribute('href'), '/embedded/control/jobs/list', 'Authorized source destinations are directly available without opening help');
-    assert.equal(document.querySelector('.ops-help-content a'), null, 'Evidence help is not the navigation entry point'); checks += 2;
+    assert.equal(document.querySelector('.ops-help-content a') === null, true, 'Evidence help is not the navigation entry point'); checks += 2;
     await click('Infrastructure');
     transformPlan = plan => ({ ...plan, steps: plan.steps.map((step, index) => ({
         ...step,

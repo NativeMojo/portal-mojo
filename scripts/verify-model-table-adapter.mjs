@@ -192,7 +192,7 @@ try {
     assert.equal(paramsOf('schedule').status, undefined, 'removing local filter does not resurrect defaults');
     await click(done('schedule'));
     assert.equal(paramsOf('schedule').status, 'done');
-    assert.equal(inTable('schedule', '[title="Remove filter"]'), null, 'the selected preset owns status: no pill');
+    assert.equal(inTable('schedule', '[title="Remove filter"]') === null, true, 'the selected preset owns status: no pill');
     await click(done('schedule'));
     assert.equal(paramsOf('schedule').status, undefined, 'clicking the selected preset again clears it');
     const localSize = inTable('schedule', '.pager [role="combobox"]');

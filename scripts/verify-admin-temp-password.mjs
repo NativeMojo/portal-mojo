@@ -70,7 +70,7 @@ try {
     assert.match(dialog().textContent, /sign.*out/i);
     assert.equal(held.length, 0, 'opening the confirmation does not change the password');
     await click('Cancel');
-    assert.equal(dialog(), null, 'cancel closes without issuing a password');
+    assert.equal(dialog() === null, true, 'cancel closes without issuing a password');
     await click('Set temporary password…');
     await click('Set temporary password');
     assert.deepEqual(held[0].args, ['/api/account/admin/user/password/temporary', { method: 'POST', body: { user: 42 } }]);
@@ -98,8 +98,8 @@ try {
     await click('Set temporary password');
     fixture.allowed = false;
     await render();
-    assert.equal(dialog(), null, 'permission loss closes the operation');
-    assert.equal(button('Set temporary password…'), undefined, 'read-only callers cannot issue passwords');
+    assert.equal(dialog() === null, true, 'permission loss closes the operation');
+    assert.equal(button('Set temporary password…') === undefined, true, 'read-only callers cannot issue passwords');
     await release({ data: { user: 42, requires_password_change: true, temporary_password: 'Late-secret-42!' } });
     assert(!document.body.textContent.includes('Late-secret-42!'), 'a late response cannot reopen a revoked reveal');
     console.log('admin temporary password: confirmation, fresh auth, pending lifecycle, refusal, one-time copy, cache isolation and permission loss verified');

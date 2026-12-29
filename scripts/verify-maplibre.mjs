@@ -73,7 +73,7 @@ try {
     await React.act(async () => { picker.value = 'zero'; picker.dispatchEvent(new Event('change', { bubbles: true })); });
     assert.equal(choices.at(-1), 'zero');
     assert(document.body.textContent.includes(zero.label));
-    assert.equal(document.querySelector('img'), null, 'popup labels are React-escaped');
+    assert.equal(document.querySelector('img') === null, true, 'popup labels are React-escaped');
     const popup = engine.popups.at(-1);
     const popupSize = observers.at(-1);
     const beforeSize = popup.repositions;
@@ -82,7 +82,7 @@ try {
     props = { ...props, markers: [{ ...zero, label: 'Updated', tone: 'ok' }, far] };
     await render();
     assert(document.body.textContent.includes('Updated'));
-    assert.equal(engine.popups.at(-1), popup, 'status/label update retains popup');
+    assert.equal(engine.popups.at(-1) === popup, true, 'status/label update retains popup');
     assert.equal(engine.maps.length, 1, 'live updates retain engine');
     assert.equal(map.fits, 1, 'live updates retain camera');
     assert.equal(map.getSource('mojo-markers').updates.at(-1).features[0].properties.tone, 'ok');
@@ -110,7 +110,7 @@ try {
     assert.equal(document.querySelector('select').disabled, false);
     await React.act(async () => root.unmount()); root = null;
     assert(map.removed && observers.every((observer) => observer.disconnected));
-    assert.equal(document.querySelector('.mojo-map-cluster'), null);
+    assert.equal(document.querySelector('.mojo-map-cluster') === null, true, 'unmount removes the clusters');
     console.log('PASS style replacement, resource failure fallback and complete unmount disposal');
     root = createRoot(document.getElementById('root'));
     await React.act(async () => root.render(React.createElement(React.StrictMode, null, React.createElement(MapLibreMap, props))));

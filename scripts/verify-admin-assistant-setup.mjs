@@ -226,7 +226,7 @@ try {
     mock.setMockAssistantSetupScenario('ready'); await render(5);
     await input('assistant-replacement-key', SENTINEL); await click('Acknowledge deployed policy', false);
     assert(button('Confirm operation')); assert.equal(document.activeElement.textContent, 'Cancel');
-    await click('Cancel', false); assert(!button('Confirm operation')); assert.equal(document.querySelector('input[type=password]'), null, 'Leaving key editor clears its secret draft');
+    await click('Cancel', false); assert(!button('Confirm operation')); assert.equal(document.querySelector('input[type=password]') === null, true, 'Leaving key editor clears its secret draft');
     await click('Acknowledge deployed policy', false); const postCount = () => mock.getMockRequestHistory().filter((row) => row.path === path && row.method === 'POST').length;
     const countBeforeRevoke = postCount();
     await React.act(async () => qc.setQueryData(['me', auth.getAuthSnapshot().uid], { ...owner.user, is_superuser: false })); await settle();
@@ -286,7 +286,7 @@ try {
     state = await api.getAssistantSetup(); assert.equal(state.model.effective, 'fixture-mounted-pin'); assert.deepEqual(baseline(state), [true, true, false, false]);
     await click('Refresh provider catalogue'); assert.match(document.body.textContent, /Provider catalogue refreshed/); assert.equal(document.getElementById('assistant-model-pin').value, 'fixture-mounted-pin');
     await click('Disable Assistant'); state = await api.getAssistantSetup(); assert.equal(state.model.selected, 'fixture-mounted-pin'); assert.equal(state.enabled, false);
-    await select('auto'); assert.equal(document.getElementById('assistant-model-pin'), null); await click('Save model selection');
+    await select('auto'); assert.equal(document.getElementById('assistant-model-pin') === null, true, 'Automatic mode has no pin field'); await click('Save model selection');
     assert.match(document.body.textContent, /fixture-sonnet-2099-02/); state = await api.getAssistantSetup(); assert.equal(state.model.selected, ''); assert.equal(state.model.capability.mode, 'auto'); assert.equal(state.enabled, false);
     await click('Refresh setup'); state = await api.getAssistantSetup(); assert.equal(state.model.capability.refresh.ok, null);
     for (const [index, scenario] of ['fixed-policy', 'bedrock', 'missing-policy', 'legacy-server', 'malformed-capability', 'deployment-pin', 'admin-over-deployment-pin'].entries()) {
@@ -294,7 +294,7 @@ try {
         if (scenario.includes('deployment-pin')) {
             assert.equal(document.getElementById('assistant-model-mode').value, 'pinned'); assert(document.querySelector('#assistant-model-mode option[value=auto]').disabled); assert(!button('Save model selection').disabled); assert.match(document.body.textContent, /remove the deployment pin/);
         } else {
-            assert.equal(document.getElementById('assistant-model-mode'), null); assert.equal(button('Save model selection'), undefined);
+            assert.equal(document.getElementById('assistant-model-mode') === null, true, 'No model mode control in this scenario'); assert.equal(button('Save model selection') === undefined, true, 'No model save button in this scenario');
             assert.match(document.body.textContent, scenario === 'fixed-policy' ? /policy fixes the model/ : scenario === 'bedrock' ? /deployment-owned model/ : scenario === 'missing-policy' ? /model policy is unavailable/ : /Upgrade the backend/);
         }
     }
@@ -316,7 +316,7 @@ try {
     const beforeModelGate = postCount(); await click('Save model selection', false); await React.act(async () => auth.setTokens(auth.getAccessToken(), auth.getRefreshToken())); await React.act(async () => releaseGate()); await waitFor(ready, 'Replacement read finishes'); assert.equal(postCount(), beforeModelGate, 'Held auth preflight cannot transmit an obsolete model action');
     auth.initAuth(); auth.stopAutoRefresh(); mock.setMockAssistantSetupScenario('ready'); await render(52); await input('assistant-replacement-key', SENTINEL); await select('pinned'); await input('assistant-model-pin', 'fixture-reauth-pin');
     releaseAuth = undefined; auth.setFreshAuthHandler(() => new Promise((resolve) => { releaseAuth = resolve; })); mock.armMockReauth('POST', path); await click('Save model selection', false); await waitFor(() => typeof releaseAuth === 'function', 'Model 440 opens fresh auth');
-    assert.equal(document.querySelector('input[type=password]'), null); assert.equal(document.getElementById('assistant-model-mode').value, 'pinned', 'The model draft survives the in-place confirmation');
+    assert.equal(document.querySelector('input[type=password]') === null, true, 'No key editor is open'); assert.equal(document.getElementById('assistant-model-mode').value, 'pinned', 'The model draft survives the in-place confirmation');
     const beforeModelAuth = postCount(); await React.act(async () => releaseAuth(true)); await waitFor(ready, 'Model fresh auth settles'); assert.equal(postCount(), beforeModelAuth + 1, 'The confirmed model action completes once');
     state = await api.getAssistantSetup(); assert.equal(state.model.selected, 'fixture-reauth-pin', 'The confirmed model selection is saved'); cacheSafe();
 

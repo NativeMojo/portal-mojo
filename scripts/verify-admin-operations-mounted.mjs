@@ -70,9 +70,9 @@ try {
     requests.length = 0;
     await mount([], true);
     assert.equal(document.querySelector('.admin-dashboard h1').textContent, 'Dashboard');
-    assert.equal(document.querySelector('.operational-fleet, .fp-workspace'), null, 'Dashboard no longer contains the separate Fleet overview');
-    assert.equal(document.querySelector('.admin-dashboard-kpis'), null, 'Unadmitted metric panels stay absent');
-    assert.equal(document.querySelector('.dashboard-login-map'), null, 'Unadmitted login panel stays absent');
+    assert.equal(document.querySelector('.operational-fleet, .fp-workspace') === null, true, 'Dashboard no longer contains the separate Fleet overview');
+    assert.equal(document.querySelector('.admin-dashboard-kpis') === null, true, 'Unadmitted metric panels stay absent');
+    assert.equal(document.querySelector('.dashboard-login-map') === null, true, 'Unadmitted login panel stays absent');
     assert.equal(requests.some(path => path.startsWith('/api/account/admin/')), false, 'Dashboard issues no Fleet/capacity requests');
     assert.equal(requests.some(path => path.startsWith('/api/aws/capacity')), false, 'Dashboard issues no capacity requests');
     assert.equal(requests.some(path => path.startsWith('/api/metrics/')), false, 'Denied metric panels issue no requests');
@@ -83,7 +83,7 @@ try {
     await wait(() => document.querySelector('.admin-dashboard-kpi-value')?.textContent === '57');
     assert(document.querySelector('.dashboard-login-map'), 'Original login map remains available');
     assert.equal(document.querySelectorAll('.admin-dashboard-attention').length, 3, 'Original attention cards remain');
-    assert.equal(document.querySelector('.operational-fleet, .fp-workspace'), null, 'Even a Fleet-authorized superuser gets the original Dashboard');
+    assert.equal(document.querySelector('.operational-fleet, .fp-workspace') === null, true, 'Even a Fleet-authorized superuser gets the original Dashboard');
     assert.equal(requests.some(path => path.startsWith('/api/account/admin/') || path.startsWith('/api/aws/capacity')), false, 'Original Dashboard does not fetch Fleet even when the actor may read it');
     await unmount();
     console.log('PASS mounted operations integration: partial roster suppresses absent links; admitted sibling links preserve arbitrary embedded mount; original Dashboard excludes Fleet and denied reads');
