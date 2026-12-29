@@ -43,7 +43,9 @@ the section and prevents background requests.
 
 Pass `onOpenGroup(groupId)` to `UsersPage` or `UserDetail` to connect an
 app-owned Group detail. Without it, organization and membership identities are
-plain text—never false links.
+plain text—never false links. `UsersPage` closes the user detail before calling
+`onOpenGroup`. If you show `UserDetail` in your own modal, close it in your
+`onOpenGroup` (or use `modal.closeAll`).
 
 **Logins ships a Map tab (#1291, shipped).** The section is `Map | Logins`;
 the Map renders `<LoginLocationMap userId={user.id} height={280} />` over

@@ -106,7 +106,15 @@ export function UsersPage({ onOpenGroup }: { onOpenGroup?: (groupId: number) => 
         // Prefetch through the shared cache key: the modal's useOne attaches
         // to this in-flight request instead of issuing its own.
         void UserModel.fetchOne(qc, u.id).catch(() => {});
-        void modal.detail((close) => <UserDetail id={u.id} onClose={() => close(null)} onOpenGroup={onOpenGroup} />);
+        // The host's group page would render underneath the card, so close it
+        // first. No seam stays undefined: UserDetail then offers no group links.
+        void modal.detail((close) => (
+            <UserDetail
+                id={u.id}
+                onClose={() => close(null)}
+                onOpenGroup={onOpenGroup && ((groupId) => { close(null); onOpenGroup(groupId); })}
+            />
+        ));
     };
 
     // Batch actions run the model's REAL POST_SAVE_ACTIONS per row; the

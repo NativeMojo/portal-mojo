@@ -63,6 +63,7 @@
         "verify:admin-rules": "node scripts/verify-admin-rules.mjs",
         "verify:admin-members": "node scripts/verify-admin-members.mjs && node scripts/verify-member-product-permissions.mjs",
         "verify:admin-users": "node scripts/verify-admin-users.mjs && node scripts/verify-admin-temp-password.mjs",
+        "verify:admin-users-mounted": "node scripts/verify-admin-users-mounted.mjs",
         "verify:admin-devices": "node scripts/verify-admin-devices.mjs",
         "verify:admin-jobs": "node scripts/verify-admin-jobs.mjs",
         "verify:admin-network": "node scripts/verify-admin-network.mjs",
