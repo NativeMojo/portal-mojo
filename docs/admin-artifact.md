@@ -25,6 +25,10 @@ lockfile, toolchain, controlled environment, and platform; it is proven with two
 fresh byte-identical builds by `npm run verify:admin-artifact`. It does not claim
 different Node releases or platforms produce identical bytes.
 
+`verify:admin-artifact` refuses any other Node/npm pair. `verify:release`, which
+CI and the release workflow run, calls it directly. `verify:admin-contracts` does
+not include it, so a green run there says nothing about the artifact.
+
 `scripts/admin-artifact-schema.json` freezes schema 1. `admin-artifact.json`
 contains exactly these top-level fields:
 

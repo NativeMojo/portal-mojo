@@ -48,6 +48,8 @@ The npm toolkit and the static Django Admin artifact are separate outputs.
 with its exhaustive versioned integrity inventory. Never vendor ordinary
 `apps/portal/dist` or a draft (`source_dirty: true`). `verify:release` includes
 runtime/session fixtures and two fresh builds with exact manifest-byte equality.
+That build proof is `npm run verify:admin-artifact`. It needs the pinned Node and
+npm, so `verify:admin-contracts` leaves it out and runs on other Node versions.
 The release command's pre-commit verification uses truthful draft provenance;
 the tagged CI run builds and retains the clean canonical artifact afterward.
 
