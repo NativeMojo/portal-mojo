@@ -6,20 +6,15 @@ export const DASHBOARD_SERIES = ['user_activity_day', 'group_activity_day', 'api
 export const DASHBOARD_SCALARS = ['total_users', 'total_groups'] as const;
 
 export type DashboardScalar = typeof DASHBOARD_SCALARS[number];
-export type DashboardScalars = Record<DashboardScalar, number>;
+export type DashboardScalars = Record<DashboardScalar, number | null>;
 
-export function parseDashboardScalar(value: unknown, slug: string): number {
-    if (typeof value !== 'string' && typeof value !== 'number') {
-        throw new Error(`Metric ${slug} did not return a scalar string or number.`);
-    }
-    if (typeof value === 'string' && value.trim() === '') {
-        throw new Error(`Metric ${slug} returned an empty value.`);
-    }
-    const parsed = Number(value);
-    if (!Number.isFinite(parsed) || parsed < 0) {
-        throw new Error(`Metric ${slug} did not return a finite non-negative value.`);
-    }
-    return parsed;
+/** A total the server never set, or sent malformed, is unknown (`null`) — never an error for its sibling, never zero. */
+export function parseDashboardScalar(value: unknown, slug: string): number | null {
+    const isScalar = typeof value === 'number' || (typeof value === 'string' && value.trim() !== '');
+    const parsed = isScalar ? Number(value) : NaN;
+    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+    console.warn('[admin-dashboard] metric unavailable', slug, value);
+    return null;
 }
 
 export async function fetchDashboardScalars(): Promise<DashboardScalars> {
@@ -28,7 +23,8 @@ export async function fetchDashboardScalars(): Promise<DashboardScalars> {
     });
     const data = body.data;
     if (!data || typeof data !== 'object' || Array.isArray(data)) {
-        throw new Error('Dashboard scalar metrics returned a malformed payload.');
+        console.warn('[admin-dashboard] malformed metrics reply', body);
+        throw new Error('Directory totals could not be loaded.');
     }
     const values = data as Record<string, unknown>;
     return {

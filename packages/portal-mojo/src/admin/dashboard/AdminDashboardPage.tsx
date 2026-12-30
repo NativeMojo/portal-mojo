@@ -19,15 +19,20 @@ function MetricOverview() {
     if (!can) return null;
     return <>
         <div className="admin-dashboard-kpis">
-            {(['total_users', 'total_groups'] as const).map((slug) => (
-                <div className="panel panel-pad admin-dashboard-kpi" key={slug}>
+            {(['total_users', 'total_groups'] as const).map((slug) => {
+                const total = scalars.data?.[slug] ?? null;
+                return <div className="panel panel-pad admin-dashboard-kpi" key={slug}>
                     <div className="eyebrow">Directory</div>
-                    <div className="admin-dashboard-kpi-value">{scalars.isPending ? '…' : scalars.data?.[slug].toLocaleString() ?? '—'}</div>
+                    <div className="admin-dashboard-kpi-value">{scalars.isPending ? '…' : total?.toLocaleString() ?? '—'}</div>
                     <div className="dim">{slug === 'total_users' ? 'Total users' : 'Total groups'}</div>
-                </div>
-            ))}
+                    {!scalars.isPending && total === null && <div className="dim">Unavailable</div>}
+                </div>;
+            })}
         </div>
-        {scalars.error && <div className="panel panel-pad text-bad">{scalars.error.message}</div>}
+        {scalars.error && <div className="panel panel-pad text-bad" role="alert">
+            Directory totals could not be loaded.{' '}
+            <button type="button" className="btn btn-compact" disabled={scalars.isFetching} onClick={() => void scalars.refetch()}>Retry</button>
+        </div>}
         <MetricsChart
             title="Platform activity"
             account="global"

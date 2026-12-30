@@ -61,7 +61,7 @@ try {
     const retry = [...errors()[0].querySelectorAll('button')].find(node => node.textContent === 'Retry');
     assert(retry, 'the error offers Retry');
     await act(async () => retry.click());
-    await wait(() => errors().length === 0);
+    await wait(() => errors().length === 0 && settled());
     assert(tiles().every(tile => /^\d/.test(tile.value)), 'Retry brings both totals back');
     await unmount();
 
