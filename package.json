@@ -55,6 +55,7 @@
         "verify:realtime": "node scripts/verify-realtime.mjs && node scripts/verify-realtime-auth.mjs",
         "verify:admin-assistant": "node scripts/verify-admin-assistant.mjs",
         "verify:admin-dashboard": "node scripts/verify-admin-dashboard.mjs",
+        "verify:admin-dashboard-mounted": "node scripts/verify-admin-dashboard-mounted.mjs",
         "verify:admin-cloudwatch": "node scripts/verify-admin-cloudwatch.mjs",
         "verify:admin-aws-costs": "node scripts/verify-admin-aws-costs.mjs",
         "verify:admin-groups": "node scripts/verify-admin-groups.mjs",

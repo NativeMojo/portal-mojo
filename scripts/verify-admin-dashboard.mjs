@@ -35,8 +35,9 @@ try {
     assert.deepEqual([...data.DASHBOARD_SERIES], ['user_activity_day', 'group_activity_day', 'api_calls', 'api_errors']);
     assert.deepEqual([...data.DASHBOARD_SCALARS], ['total_users', 'total_groups']);
     for (const value of [0, 12, '12', '12.5']) assert.equal(data.parseDashboardScalar(value, 'test'), Number(value));
-    for (const value of [null, true, {}, [], '', -1, '-1', Infinity, 'wat']) {
-        assert.throws(() => data.parseDashboardScalar(value, 'test'));
+    const silently = (run) => { const warn = console.warn; console.warn = () => {}; try { return run(); } finally { console.warn = warn; } };
+    for (const value of [undefined, null, true, {}, [], '', -1, '-1', Infinity, 'wat']) {
+        assert.equal(silently(() => data.parseDashboardScalar(value, 'test')), null, 'an unusable value is unknown, never a throw and never zero');
     }
 
     const dashboard = admin.ADMIN_SECTIONS[0];
@@ -88,6 +89,9 @@ try {
     const scalars = await mock.mockFetch('/api/metrics/value/get', { headers, params: { account: 'global', slugs: 'total_users,total_groups' } });
     assert.equal(typeof scalars.data.total_users, 'number');
     assert.equal(typeof scalars.data.total_groups, 'number');
+    const unset = await mock.mockFetch('/api/metrics/value/get', { headers, params: { account: 'global', slugs: 'total_users,never_set' } });
+    assert.equal(typeof unset.data.total_users, 'number');
+    assert.equal(unset.data.never_set, null, 'the mock answers null for a gauge that was never set');
     const series = await mock.mockFetch('/api/metrics/fetch', { headers, params: { account: 'global', slugs: data.DASHBOARD_SERIES.join(','), granularity: 'days', range: '30d' } });
     assert.equal(series.status, true);
     const [incidents, jobs, bounced] = await Promise.all([
