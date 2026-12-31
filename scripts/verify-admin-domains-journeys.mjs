@@ -87,6 +87,8 @@ try{
  console.log('PASS credential repair single-flight prerequisite fencing and child lifetime cancellation');
 
  delete globalThis.__domainsPeer;
+ // Showcase loads this demo lazily. Load it now, so the wait below times the page and not Vite's first transform.
+ await server.ssrLoadModule('/apps/showcase/src/pages/components/demos-admin-domains.tsx');
  const {ComponentsPage}=await server.ssrLoadModule('/apps/showcase/src/pages/components/ComponentsPage.tsx');
  await mount(ComponentsPage,{},'/?demo=admin-domains');await wait(()=>button('Purchases'),'showcase inventory');await click('Purchases');await wait(()=>[...document.querySelectorAll('h1')].some(n=>n.textContent==='Domain Purchases'),'showcase purchase handoff');await click('Back to Domains');await wait(()=>button('Purchases')&&document.querySelector('tbody button'),'showcase inventory return');await act(async()=>document.querySelector('tbody button').click());await wait(()=>[...document.querySelectorAll('h1')].some(n=>n.textContent==='DNS Records'),'showcase records handoff');await click('Back to Domains');await wait(()=>button('Add domain'),'showcase direct inventory return');await unmount();
  await wait(()=>auth.getAuthSnapshot().email==='showcase.operator@nativemojo.com','showcase cleanup identity restored');
