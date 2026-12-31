@@ -14,8 +14,9 @@
 //   - '/api/user' is registered REQUIRED. On code that does not declare record
 //     calls unscoped, cases A-E reject at the assertScoped tripwire and nothing
 //     reaches the recorder.
-//   - A collection create is NOT a record call: it still sends only the
-//     caller's `changes` (case D passes `group` there by hand).
+//   - A collection create is NOT a record call: on a registered family it
+//     sends the active group, unless the caller's `changes` carry the key
+//     (cases D and G-L).
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
@@ -89,8 +90,9 @@ try {
     // A group is active in the React context throughout: record calls must
     // stay unscoped even so.
     const group = { group: { id: 4, name: 'G', kind: 'org' }, member: null, loading: false, setActiveGroup() {}, clearActiveGroup() {} };
-    const render = oneId => React.act(async () => root.render(React.createElement(QueryClientProvider, { client: qc },
-        React.createElement(GroupContext.Provider, { value: group }, React.createElement(Probe, { oneId })))));
+    // A null `value` is what useContext reads with no provider at all.
+    const render = (oneId, value = group) => React.act(async () => root.render(React.createElement(QueryClientProvider, { client: qc },
+        React.createElement(GroupContext.Provider, { value }, React.createElement(Probe, { oneId })))));
     const settle = () => React.act(async () => new Promise(resolve => setTimeout(resolve, 20)));
     // A mutation's observers are notified a tick after it settles; keep that inside act.
     const run = fn => React.act(async () => { const out = await fn(); await new Promise(resolve => setTimeout(resolve, 0)); return out; });
@@ -130,7 +132,7 @@ try {
     fixture.calls.length = 0;
     const changes = { username: 'scope.probe', email: 'scope.probe@nativemojo.com', group: 4 };
     const created = await run(() => probe.save.mutateAsync({ id: null, changes }));
-    assert.deepEqual(sent('POST', '/api/user').body, changes, 'D: a collection create still sends only the caller\'s changes');
+    assert.deepEqual(sent('POST', '/api/user').body, changes, 'D: the caller\'s group is kept');
     await run(() => probe.remove.mutateAsync({ id: created.id }));
     noScope(sent('DELETE', `/api/user/${created.id}`), 'D: useDelete');
 
@@ -151,7 +153,61 @@ try {
     noScope(call, 'F: mojoAction');
     await mojoAction('/api/user', target.id, 'reactivate');
 
-    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a collection create sends only the caller\'s changes.');
+    // ── G-L. What a collection create sends ──
+    setActiveGroupSignal(null);
+    let serial = 0;
+    const fields = () => { serial += 1; return { username: `create.${serial}`, email: `create.${serial}@nativemojo.com` }; };
+    const create = async (hook, sentChanges) => {
+        fixture.calls.length = 0;
+        await run(() => probe[hook].mutateAsync({ id: null, changes: sentChanges }));
+        return sent('POST', '/api/user').body;
+    };
+    const inGroup = id => ({ ...group, group: id == null ? null : { id, name: `G${id}`, kind: 'org' } });
+
+    for (const [letter, hook] of [['G', 'save'], ['I', 'genericSave']]) {
+        let mine = fields();
+        await render(null, inGroup(4));
+        const untouched = { ...mine };
+        assert.deepEqual(await create(hook, mine), { group: 4, ...mine }, `${letter}: ${hook} create must carry the active group`);
+        assert.deepEqual(mine, untouched, `${letter}: the caller's object must not be changed`);
+        await render(null, inGroup(9));
+        mine = fields();
+        assert.deepEqual(await create(hook, mine), { group: 9, ...mine }, `${letter}: after a switch the next create must carry the new group`);
+
+        // H. The caller's key wins, null included.
+        for (const chosen of [7, null]) {
+            mine = { ...fields(), group: chosen };
+            assert.deepEqual(await create(hook, mine), mine, `H: ${hook} must keep the caller's group ${chosen}`);
+        }
+
+        // J. A null context group means none, even with another group in the signal.
+        setActiveGroupSignal(4);
+        await render(null, inGroup(null));
+        fixture.calls.length = 0;
+        await run(() => assert.rejects(probe[hook].mutateAsync({ id: null, changes: fields() }), /scope-registered/, `J: ${hook} on a required family must be stopped in development`));
+        assert.equal(fixture.calls.length, 0, 'J: a stopped create must not reach the transport');
+        registerEndpointScope('/api/user', { required: false });
+        mine = fields();
+        assert.deepEqual(await create(hook, mine), mine, `J: ${hook} on a system-wide page must send no group`);
+
+        // K. No provider: the signal is used, under the registered key and format.
+        await render(null, null);
+        mine = fields();
+        assert.deepEqual(await create(hook, mine), { group: 4, ...mine }, `K: ${hook} without a provider must carry the signal's group`);
+        registerEndpointScope('/api/user', { key: 'account', format: id => `group-${id}` });
+        mine = fields();
+        assert.deepEqual(await create(hook, mine), { account: 'group-4', ...mine }, `K: ${hook} must use the registered key and format`);
+
+        // L. Unregistered: exactly the caller's changes.
+        resetEndpointScopes();
+        await render(null, inGroup(4));
+        mine = fields();
+        assert.deepEqual(await create(hook, mine), mine, `L: ${hook} on an unregistered endpoint must send only the changes`);
+        registerEndpointScope('/api/user', { key: 'group' });
+        setActiveGroupSignal(null);
+    }
+
+    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes.');
 } finally {
     await React.act(async () => root.unmount());
     qc.clear();

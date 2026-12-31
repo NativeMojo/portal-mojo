@@ -59,6 +59,8 @@ try {
         assert.equal(typeof client[name], 'function', `portal-mojo/client must export ${name}`);
         assert.equal(runtime[name], client[name], `portal-mojo/client/runtime must export the same ${name}`);
     }
+    assert.equal(typeof client.registerEndpointScope, 'function', 'portal-mojo/client must export registerEndpointScope');
+    assert.equal(runtime.registerEndpointScope, client.registerEndpointScope, 'portal-mojo/client/runtime must export the same registerEndpointScope');
     assert.equal(client.mockRouteEntries, undefined, 'mockRouteEntries is internal to the mock and must not be exported');
     for (const name of ['AttachmentQueue', 'RecordFeed', 'showSecretDialog', 'SecretBox']) assert(ui[name] !== undefined, `portal-mojo/ui must export ${name}`);
     const media = await server.ssrLoadModule('/packages/portal-mojo/src/media/index.ts');

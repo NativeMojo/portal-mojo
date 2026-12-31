@@ -29,7 +29,7 @@ export const UserModel = defineModel<User>({
 |---|---|
 | `useList(params?, {enabled?})` | `useQuery` list under key `[endpoint, params]` with `keepPreviousData`; `enabled:false` suppresses permission-hidden background reads |
 | `useOne(id \| null)` | one record, key `[endpoint, 'one', id]`; disabled while `id` is null. Sends no group scope |
-| `useSave()` | mutation `{id, changes}`; `id: null` creates. Handles one fresh-auth 440/retry, then writes the returned row into the one-record cache and invalidates `[endpoint]`. REJECTS on failure. With an id it sends no group scope; a create sends only your `changes` |
+| `useSave()` | mutation `{id, changes}`; `id: null` creates. Handles one fresh-auth 440/retry, then writes the returned row into the one-record cache and invalidates `[endpoint]`. REJECTS on failure. With an id it sends no group scope; a create sends your `changes` plus the registered scope key, unless `changes` already has that key |
 | `useDelete()` | mutation `{id}`; removes the one-record cache entry + invalidates. Sends no group scope |
 | `useAction(name)` | mutation for ONE declared POST_SAVE_ACTION (below), with one fresh-auth 440/retry. THROWS at render time for an undeclared name. The body is exactly `{[key]: payload}`; sends no group scope |
 | `fetchOne(queryClient, id)` | imperative fetch through the same cache key — dedupes with mounted `useOne`s (prefetch pattern). Sends no group scope |
@@ -57,10 +57,13 @@ its two kinds of call differently:
   nothing — and a `group` in a save or action body is written to the row as
   its `group` field. The hooks declare these calls `unscoped: true`, so a
   registered-REQUIRED family never blocks them in development.
-- **A create sends only your `changes`.** `useSave` with `id: null` posts to
-  the collection, where the request's group decides where the row lands.
-  Put the group in `changes` yourself; on a REQUIRED family the dev tripwire
-  stops a create that carries none.
+- **A create sends the active group.** `useSave` and `useSaveModel` with
+  `id: null` post to the collection, where the request's group decides where
+  the row lands. On a registered family they add the active group under the
+  registered key. To target another group put that key in `changes` yourself,
+  or pass it as `null` for none. With no active group nothing is added, and
+  on a REQUIRED family the dev tripwire stops a create that carries no key.
+  On an unregistered endpoint a create sends only your `changes`.
 
 List reads (`useList`) are scoped only by the params you pass.
 
@@ -73,6 +76,11 @@ changed since the record was read — delete it and call `M.useAction(verb)`
 bodies and params: it is at best ignored and at worst rewrites the row's
 group. Custom views on a record path (`<id>/resend`) are not model calls and
 keep their scope through `mojoRpc`.
+
+A create used to send only your `changes`. If your portal wraps creates to add
+the active group, register the family and delete the wrapper. Keep it if you
+rely on it to refuse a create in production when no group is active: the
+tripwire runs only in development.
 
 ## POST_SAVE_ACTIONS
 

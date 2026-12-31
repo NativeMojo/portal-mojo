@@ -28,10 +28,13 @@
 // never trips the dev tripwire. A sent `group` would be saved as the row's
 // `group` field. Custom record-path views (`<id>/resend`) are not model calls:
 // they go through mojoRpc/mojoScopedCall and keep their scope.
+// A create posts to the collection, where the request's group decides where the
+// row lands: on a registered family it sends the active group (create-scope.ts).
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { mojoCall, mojoDelete, mojoGet, mojoSave, type Envelope } from './client';
 import { ActionRefusedError, readActionResult, type ActionResult } from './action-result';
 import { withFreshAuth } from './auth';
+import { useCreateScope } from './create-scope';
 import { useModel, useModelList } from './hooks';
 import type { ModelForm, Params } from './types';
 
@@ -174,10 +177,11 @@ export function defineModel<T extends { id: number | string }>(config: ModelConf
 
         useSave: () => {
             const qc = useQueryClient();
+            const scope = useCreateScope(endpoint);
             return useMutation({
                 mutationFn: async ({ id, changes }: SaveVars) => {
                     const row = await withFreshAuth(() => id == null
-                        ? mojoSave<T>(endpoint, id, changes)
+                        ? mojoSave<T>(endpoint, id, scope(changes))
                         : mojoSave<T>(endpoint, id, changes, { unscoped: true }));
                     return sanitizeRow ? sanitizeRow(row) : row;
                 },

@@ -142,7 +142,9 @@ either declare `refusal:'return'` on the model or, posted raw, pass
 
 The model layer needs no scope on record routes — `<endpoint>/<id>` gets,
 saves, deletes and actions send none, because the server binds the row's own
-group (see "Record routes vs custom views" below). Everything hand-rolled
+group (see "Record routes vs custom views" below). A model create on a
+registered family sends the active group ([defineModel.md](defineModel.md#group-scope)).
+Everything hand-rolled
 with `useQuery` + `mojoCall` historically forgot the scope param — the largest
 bug class in the first consumer audit (eight files, every one a raw read or
 verb missing its `group`). The middle tier makes the raw path as safe as the
@@ -155,9 +157,12 @@ plus a dev tripwire in the transport itself — enforces the declaration.
 App-side, at boot (before the first fetch). Longest registered prefix wins;
 re-registering a prefix replaces it. `key` defaults to `'group'`, `required`
 defaults to `true`; `format` maps the group id to the wire value for
-spellings like `account=group-<pk>`:
+spellings like `account=group-<pk>`. Import it from `portal-mojo/client/runtime`
+or `portal-mojo/client`; both share one registry:
 
 ```ts
+import { registerEndpointScope } from 'portal-mojo/client/runtime';
+
 registerEndpointScope('/api/wallet/', { key: 'group' });
 registerEndpointScope('/api/mojoverify/', { key: 'group' });
 registerEndpointScope('/api/store/order', { key: 'gid' });

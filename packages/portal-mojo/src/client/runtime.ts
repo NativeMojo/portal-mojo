@@ -2,6 +2,7 @@
 // entry also exposes synchronous mock-test controls, which intentionally keep
 // the large seeded mock eager for callers that import that broader surface.
 export * from './client';
+export * from './endpoint-scope';
 export * from './errors';
 export * from './model';
 export {

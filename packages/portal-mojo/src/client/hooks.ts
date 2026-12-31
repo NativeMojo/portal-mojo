@@ -3,6 +3,7 @@
 // events + stale guards did by hand in web-mojo.
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { mojoGet, mojoList, mojoSave } from './client';
+import { useCreateScope } from './create-scope';
 import type { MojoList, Params } from './types';
 
 export function useModelList<T>(
@@ -43,11 +44,12 @@ export function useModel<T>(endpoint: string, id: number | string | null, saniti
 /** Save mutation; invalidates every query for the endpoint on success. */
 export function useSaveModel<T>(endpoint: string) {
     const qc = useQueryClient();
+    const scope = useCreateScope(endpoint);
     return useMutation({
         // With an id this is a REST record route: the server binds the row's
-        // own group (#5923). A create still sends only the caller's changes.
+        // own group (#5923). A create sends the active group on a registered family.
         mutationFn: ({ id, changes }: { id: number | string | null; changes: Record<string, unknown> }) => id == null
-            ? mojoSave<T>(endpoint, id, changes)
+            ? mojoSave<T>(endpoint, id, scope(changes))
             : mojoSave<T>(endpoint, id, changes, { unscoped: true }),
         onSuccess: () => qc.invalidateQueries({ queryKey: [endpoint] }),
     });
