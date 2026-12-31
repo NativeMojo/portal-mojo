@@ -12491,12 +12491,13 @@
         "InvoicePayments",
         "CreditNotes",
         "InvoiceEmails",
+        "InvoiceViews",
         "History"
       ],
       "category": "record",
       "parent": "InvoiceDetail",
       "target": null,
-      "fingerprint": "6c394bb873eb78b2668e",
+      "fingerprint": "93e41ffde9ee275a4ba9",
       "categories": [
         "record"
       ]
@@ -16378,6 +16379,13 @@
       "key": "'emails'",
       "label": "Emails",
       "fingerprint": "967859efc0c016de9a64"
+    },
+    {
+      "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
+      "owner": "InvoiceDetail",
+      "key": "'views'",
+      "label": "Views",
+      "fingerprint": "6f355de801b0c64046b9"
     },
     {
       "file": "packages/portal-mojo/src/admin/billing/InvoiceDetail.tsx",
