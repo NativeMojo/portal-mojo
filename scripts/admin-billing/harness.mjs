@@ -103,6 +103,7 @@ export async function open(page, user, business = null, { mount = '', context } 
     document.body.innerHTML = '<div id="root"></div>';
     client.clearTokens({ silent: true });
     localStorage.clear();
+    sessionStorage.clear(); // a new browser: GroupProvider keeps the last user of each tab here
     await client.login(user, 'mojo', { remember: false });
     client.setFreshAuthHandler(async () => { await client.login(user, 'mojo', { remember: false }); return true; });
     if (business) localStorage.setItem('active_group_id', String(business));

@@ -20,7 +20,9 @@ import { GroupContext, type Group, type GroupContextValue } from './group-contex
 import { setActiveGroupSignal } from './active-group';
 
 const STORAGE_KEY = 'active_group_id';
-/** The user the stored group belongs to. Survives sign-out on purpose. */
+/** Whose group it is. In localStorage: the user the stored group belongs to,
+ *  shared by all tabs. In sessionStorage: the last user of this tab, whose link
+ *  `?group=` is. Both survive sign-out on purpose. */
 const UID_KEY = 'active_group_uid';
 const denied = (error: unknown) => error instanceof MojoError && [401, 403, 404].includes(error.status);
 const temporary = (error: unknown) => !(error instanceof MojoError) || error.status === 0 || error.status >= 500 || [408, 429].includes(error.status);
@@ -55,18 +57,6 @@ function loadStoredGroupId(): number | null {
     }
 }
 
-function saveStoredGroupId(id: number): void {
-    try {
-        localStorage.setItem(STORAGE_KEY, String(id));
-    } catch { /* storage unavailable — context stays session-only */ }
-}
-
-function clearStoredGroupId(): void {
-    try {
-        localStorage.removeItem(STORAGE_KEY);
-    } catch { /* ignore */ }
-}
-
 function loadStoredUid(): string | null {
     try {
         return localStorage.getItem(UID_KEY);
@@ -75,10 +65,36 @@ function loadStoredUid(): string | null {
     }
 }
 
-function saveStoredUid(uid: string): void {
+/** Store a group and whose it is. Both old values go first and the owner is
+ *  written first, so a refused write never leaves a group under another user. */
+function saveStored(id: number | null, uid: string | null): void {
     try {
-        localStorage.setItem(UID_KEY, uid);
-    } catch { /* storage unavailable — the mounted provider still tracks it */ }
+        localStorage.removeItem(STORAGE_KEY);
+        localStorage.removeItem(UID_KEY);
+        if (uid != null) localStorage.setItem(UID_KEY, uid);
+        if (id != null) localStorage.setItem(STORAGE_KEY, String(id));
+    } catch { /* storage full or unavailable: only the link carries the choice */ }
+}
+
+/** Used only while sessionStorage refuses the write. */
+let unsavedTabUid: string | null = null;
+
+function loadTabUid(): string | null {
+    try {
+        return sessionStorage.getItem(UID_KEY) ?? unsavedTabUid;
+    } catch {
+        return unsavedTabUid;
+    }
+}
+
+function saveTabUid(uid: string): void {
+    unsavedTabUid = null;
+    try {
+        sessionStorage.removeItem(UID_KEY);
+        sessionStorage.setItem(UID_KEY, uid);
+    } catch {
+        unsavedTabUid = uid;
+    }
 }
 
 // The server's Group VIEW_PERMS: these users list every group, not their own.
@@ -141,8 +157,13 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
     const [initial] = useState(() => {
         const urlRaw = readUrlGroupParam();
         const urlId = urlRaw == null ? NaN : Number(urlRaw);
-        const id = Number.isFinite(urlId) && urlId > 0 ? urlId : loadStoredGroupId();
-        return { uid: loadStoredUid(), id, resets: 0, visit: ++visits };
+        const linked = Number.isFinite(urlId) && urlId > 0;
+        // A link belongs to this tab's last user, a stored group to whoever
+        // stored it, perhaps in another tab. Without the one, go by the other.
+        const [tabUid, storedUid] = [loadTabUid(), loadStoredUid()];
+        const id = linked ? urlId : loadStoredGroupId();
+        const uid = linked || id == null ? tabUid ?? storedUid : storedUid ?? tabUid;
+        return { uid, id, resets: 0, visit: ++visits };
     });
     // The selected group and whose it is, together. A ref, not state: React may
     // replay a queued state update after a user switch and bring the group back.
@@ -161,16 +182,24 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
     const { id: groupId, resets, visit } = selection.current;
     const appliedResets = useRef(0);
     useLayoutEffect(() => {
+        // A tab that has served nobody yet goes by who stored last. Settle that
+        // now: another tab may store for someone else before the next mount.
+        if (loadTabUid() == null && initial.uid != null) saveTabUid(initial.uid);
         if (!auth.authenticated || auth.uid == null) return;
         const reset = appliedResets.current !== resets;
         appliedResets.current = resets;
-        if (reset) writeUrlGroupParam(null);
+        // Another user's link goes. One from a pick this user has already made
+        // stays: a child's layout effect, for one, runs before this effect.
+        const tabUid = loadTabUid();
+        if (tabUid !== auth.uid) {
+            if (tabUid != null && readUrlGroupParam() != null) writeUrlGroupParam(selection.current.id);
+            saveTabUid(auth.uid);
+        }
         // Another tab may already have stored this user's own choice: keep it.
         const owner = loadStoredUid();
         if (owner === auth.uid) return;
         // Never put this user's name on a group someone else stored.
-        if (reset || owner != null) clearStoredGroupId();
-        saveStoredUid(auth.uid);
+        saveStored(reset || owner != null ? null : loadStoredGroupId(), auth.uid);
     }, [auth.authenticated, auth.uid, resets]);
     const current = useRef({ groupId, uid: auth.uid, authenticated: auth.authenticated, generation: 0 });
     const mounted = useRef(true);
@@ -191,15 +220,14 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         rerender();
     };
     /** Whose group a pick or a clear changes. While signed out, the group still
-     *  belongs to whoever had it last. Once this provider is unmounted, only
-     *  storage knows who that is: another mount may have served a later user. */
-    const actor = () => getAuthSnapshot().uid ?? (mounted.current ? selection.current.uid : loadStoredUid());
+     *  belongs to whoever had it last. Once this provider is unmounted, only the
+     *  tab knows who that is: another mount may have served a later user. */
+    const actor = () => getAuthSnapshot().uid ?? (mounted.current ? selection.current.uid : loadTabUid());
     /** Store a pick or a clear together with whose it is. The next mount may read
      *  them before this one's effects run. */
     const store = (id: number | null, uid: string | null) => {
-        if (id == null) clearStoredGroupId();
-        else saveStoredGroupId(id);
-        if (uid != null) saveStoredUid(uid);
+        saveStored(id, uid);
+        if (uid != null) saveTabUid(uid);
         writeUrlGroupParam(id);
         select(id, uid); // the sign-in may not have rendered yet
     };
@@ -238,8 +266,11 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
 
     // web-mojo's fallback chain: a failing URL/stored group falls back to the
     // stored one (when different), else the context clears entirely.
+    const { generation } = current.current;
     useEffect(() => {
         if (!groupQuery.isError || groupId == null || (groupQuery.data && temporary(groupQuery.error))) return;
+        // A pick may have replaced this selection since it rendered.
+        if (current.current.generation !== generation) return;
         // Another tab may have stored a different user's group: leave it alone.
         const owner = loadStoredUid();
         const own = owner == null || owner === auth.uid;
@@ -250,7 +281,7 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
             select(stored);
         } else {
             console.warn(`[portal-mojo] active group ${groupId} failed to load; clearing group context`);
-            if (own) clearStoredGroupId();
+            if (own) saveStored(null, auth.uid);
             writeUrlGroupParam(null);
             select(null);
         }

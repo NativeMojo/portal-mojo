@@ -94,11 +94,13 @@ try {
     const seen = [];
     /** Runs after a commit's layout effects and before its passive effects. */
     let onCommit = null;
+    /** Runs in a child's layout effect, before the provider's own. */
+    let onLayout = null;
     function Capture() {
         ctx = useActiveGroup();
         const uid = getAuthSnapshot().uid;
         // Committed views only: a render React throws away reaches nobody.
-        React.useLayoutEffect(() => { seen.push({ uid, group: ctx.group?.id ?? null }); });
+        React.useLayoutEffect(() => { seen.push({ uid, group: ctx.group?.id ?? null }); onLayout?.(); });
         return null;
     }
     // A page query that takes its group from the signal, as scoped calls do.
@@ -117,7 +119,7 @@ try {
     async function run(name, { url = '/', storage = {}, user = null, autoSelect, me = {}, groups = {}, listError = null, gate = null }, body) {
         Object.assign(fixture, { me, groups, listError, gate, groupErrors: {} });
         fixture.calls.length = seen.length = 0;
-        ctx = onCommit = null;
+        ctx = onCommit = onLayout = null;
         localStorage.clear();
         sessionStorage.clear();
         for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, String(value));
@@ -545,6 +547,131 @@ try {
         groupless(B);
         assert.deepEqual(under(B, 5), []);
     });
+
+    // ── A tab's link and the shared stored choice are separate ────────
+    const choices = { autoSelect: true, groups: { [B]: [group(7), group(8)] } };
+    /** Another tab, signed in as B, stored B's choice. */
+    const otherTabB = () => { localStorage.setItem('active_group_uid', B); localStorage.setItem('active_group_id', 7); };
+    for (const options of [{}, choices])
+        for (const together of [false, true])
+            await run(`V1 the last user's link in this tab is dropped, whatever another tab stored: ${together ? 'mounted with' : 'mounted before'} the sign-in, autoSelect ${!!options.autoSelect}`, { ...five, ...options }, async ({ mount, qc }) => {
+                await signOut();
+                await act(() => { mount(null); qc.clear(); otherTabB(); });
+                assert.equal(urlGroup(), '5', 'control: the link is still there');
+                fixture.calls.length = seen.length = 0;
+                if (together) await act(() => { setTokens(tokenFor(B), null, false); mount('B'); });
+                else { await act(() => mount('B')); await act(() => setTokens(tokenFor(B), null, false)); }
+                assert.deepEqual([ctx.group, urlGroup()], [null, null]);
+                assert.deepEqual(under(B, 5), []);
+                assert.deepEqual(seen.filter(view => view.uid === String(B) && view.group !== null), []);
+                assert.deepEqual([stored(), storedUid()], ['7', String(B)], "B's own stored choice survives");
+                await act(() => mount('next page load'));
+                assert.equal(ctx.group?.id, 7, 'and is used from the next page load on');
+            });
+    await run('V2 the same user returning to this tab keeps the link', five, async ({ mount, qc }) => {
+        await signOut();
+        await act(() => { mount(null); qc.clear(); otherTabB(); });
+        await act(() => { setTokens(tokenFor(A), null, false); mount('A'); });
+        active(5, A);
+        assert.deepEqual(under(A, 7), []);
+    });
+
+    await run('V3 a page opened signed out keeps treating its link as the last user\'s', { ...five, user: null }, async ({ mount }) => {
+        await act(() => { otherTabB(); mount('again'); });
+        await signIn(B);
+        assert.deepEqual([ctx.group, urlGroup(), stored()], [null, null, '7']);
+        assert.deepEqual(under(B, 5), []);
+    });
+
+    await run('V4 a login pick for a user who leaves at once does not leave its link to the next', { ...five, user: null }, async ({ mount }) => {
+        const login = ctx;
+        await act(() => mount('again'));
+        await act(() => { setTokens(tokenFor(B)); login.setActiveGroup(group(7)); setTokens(tokenFor(A)); });
+        active(5, A);
+        assert.equal(stored(), null, "B's pick is not stored for A");
+        assert.deepEqual(under(A, 7), []);
+    });
+
+    // ── Storage that refuses a write ──────────────────────────────────
+    const { setItem } = dom.window.Storage.prototype;
+    for (const [refused, leave] of [['active_group_id', false], ['active_group_uid', true]])
+        await run(`W  a pick whose ${refused} cannot be stored leaves nothing for another user`, { storage: five.storage }, async ({ mount }) => {
+            const login = ctx;
+            dom.window.Storage.prototype.setItem = function (key, value) {
+                if (this === localStorage && key === refused) throw new DOMException('Full', 'QuotaExceededError');
+                return setItem.call(this, key, value);
+            };
+            try {
+                await act(() => {
+                    setTokens(tokenFor(B), null, false);
+                    login.setActiveGroup(group(7));
+                    if (leave) { clearTokens(); mount(null); }
+                });
+                if (!leave) assert.equal(ctx.group?.id, 7, 'the pick still works on this page');
+            } finally { dom.window.Storage.prototype.setItem = setItem; }
+            for (const next of leave ? [A, B] : [B, A]) {
+                await act(() => { clearTokens(); mount(null); });
+                window.history.replaceState(null, '', '/');
+                await act(() => { setTokens(tokenFor(next)); mount(`user ${next}`); });
+                groupless(next);
+            }
+            assert.deepEqual([under(B, 5), under(A, 7)], [[], []]);
+        });
+
+    await run('W2 a link is dropped even when this tab cannot record whose it is', { storage: five.storage }, async ({ mount }) => {
+        dom.window.Storage.prototype.setItem = function (key, value) {
+            if (this === sessionStorage) throw new DOMException('Full', 'QuotaExceededError');
+            return setItem.call(this, key, value);
+        };
+        try {
+            await signIn(B);
+            await act(() => ctx.setActiveGroup(group(7)));
+            await act(() => { clearTokens(); mount(null); otherTab(); });
+            await act(() => { setTokens(tokenFor(A)); mount('A'); });
+            assert.deepEqual([ctx.group, urlGroup()], [null, null]);
+            assert.deepEqual(under(A, 7), []);
+        } finally { dom.window.Storage.prototype.setItem = setItem; }
+        await signIn(B); // the next write succeeds and replaces the fallback
+        assert.equal(sessionStorage.getItem('active_group_uid'), String(B));
+    });
+
+    // ── Work that a newer pick has overtaken ──────────────────────────
+    for (const kind of ['pick', 'nothing'])
+        for (const options of [{}, choices])
+            await run(`X  a failed group of the last user does not undo what the next one does (${kind}), autoSelect ${!!options.autoSelect}`, { storage: five.storage, ...options }, async ({ qc }) => {
+                const login = ctx;
+                await signIn(A);
+                assert.equal(ctx.group?.id, 5);
+                fixture.groupErrors = { 5: 403 };
+                let switched = false;
+                onCommit = () => {
+                    if (switched || qc.getQueryState(['group', 5, String(A)])?.status !== 'error') return;
+                    switched = true;
+                    setTokens(tokenFor(B));
+                    if (kind === 'pick') login.setActiveGroup(group(7));
+                };
+                await act(() => qc.invalidateQueries({ queryKey: ['group'] }));
+                await flush();
+                assert.equal(switched, true, 'control: the switch happened between the commit and its effects');
+                if (kind === 'nothing') return groupless(B);
+                active(7, B);
+                assert.equal(stored(), '7');
+            });
+    for (const options of [{}, choices])
+        for (const replaced of [false, true])
+            await run(`Y  a pick while the next user's first page appears keeps its link, ${replaced ? 'new' : 'same'} provider, autoSelect ${!!options.autoSelect}`, { ...five, ...options }, async ({ mount }) => {
+                await signOut();
+                onLayout = () => {
+                    if (getAuthSnapshot().uid !== String(B)) return;
+                    onLayout = null;
+                    ctx.setActiveGroup(group(7));
+                };
+                await act(() => { setTokens(tokenFor(B)); if (replaced) mount('B'); });
+                assert.equal(onLayout, null, 'control: the pick happened');
+                active(7, B);
+                assert.equal(stored(), '7');
+                assert.deepEqual(under(B, 5), []);
+            });
 
     // ── The standalone Admin app has no group context ─────────────────
     try {

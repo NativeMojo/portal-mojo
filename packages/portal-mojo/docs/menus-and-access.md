@@ -220,9 +220,11 @@ standalone Admin shell; they belong to group-scoped product navigation.
 The stored group belongs to the user who chose it. When a different user signs
 in on the same browser, the provider starts with no group: it clears the stored
 id, its own state and `?group=`. A group link opened at that sign-in is
-therefore dropped once, and the user picks again. One stored id is kept: a
-choice this same user already made in another tab. This tab still starts with no
-group, and the next page load uses that choice. `setActiveGroup` and
+therefore dropped once, and the user picks again. A link counts as the last
+user's of its tab, and the stored id as the user's who stored it. So one stored
+id is kept: a choice this same user already made in another tab. This tab still
+starts with no group, and the next page load uses that choice. If the browser
+refuses to store a choice, only the link carries it. `setActiveGroup` and
 `clearActiveGroup` do nothing when called from one user's page after a different
 user has signed in, for example after a slow save. Called from a signed-out page
 they act for whoever signs in, so a login handler can pick the new user's group.
