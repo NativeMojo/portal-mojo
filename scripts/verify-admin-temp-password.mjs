@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
 
 const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost' });
-for (const name of ['window', 'document', 'HTMLElement', 'Event', 'MouseEvent', 'Node']) globalThis[name] = dom.window[name];
+for (const name of ['window', 'document', 'HTMLElement', 'Event', 'MouseEvent', 'Node', 'localStorage', 'sessionStorage']) globalThis[name] = dom.window[name];
 Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator, configurable: true });
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
