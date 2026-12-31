@@ -185,8 +185,12 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         current.current = { ...current.current, groupId: id, generation: current.current.generation + 1 };
         rerender();
     };
-    /** A callback kept from an earlier user's session must not act for this one. */
-    const outdated = () => auth.uid != null && getAuthSnapshot().uid !== auth.uid;
+    /** A callback kept from one user's session must not act for another user.
+     *  Signed out is not another user: a clear at sign-out must still count. */
+    const outdated = () => {
+        const { uid } = getAuthSnapshot();
+        return auth.uid != null && uid != null && uid !== auth.uid;
+    };
     const assert = (id: number, uid: typeof auth.uid, generation: number, signal: AbortSignal) => {
         signal.throwIfAborted();
         const actor = getAuthSnapshot();
@@ -310,7 +314,8 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         clearActiveGroup() {
             if (outdated()) return;
             // Not auth.uid: this callback may be from before the first sign-in.
-            settledUid.current = getAuthSnapshot().uid;
+            // Signed out, the clear counts for the user the group belongs to.
+            settledUid.current = getAuthSnapshot().uid ?? selection.current.uid;
             clearStoredGroupId();
             writeUrlGroupParam(null);
             select(null);

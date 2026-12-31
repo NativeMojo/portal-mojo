@@ -383,6 +383,49 @@ try {
             assert.equal(lists().filter(call => call.uid === String(A)).length, 2);
         });
 
+    // ── A clear or a pick around sign-out ─────────────────────────────
+    const cleared = () => assert.deepEqual([stored(), urlGroup()], [null, null], 'the stored group and the link are gone');
+    await run('Q1 sign out, then clear, in one handler', five, async () => {
+        await act(() => {
+            clearTokens();
+            ctx.clearActiveGroup();
+        });
+        cleared();
+        await signIn(A);
+        groupless(A);
+    });
+    await run('Q2 a kept callback clears after the sign-out has rendered', five, async () => {
+        const old = ctx;
+        await signOut();
+        await act(() => old.clearActiveGroup());
+        cleared();
+    });
+    for (const [name, kept] of [['Q3 with autoSelect, that clear holds when the same user returns', true], ["Q6 so does one from the signed-out page's own callback", false]])
+        await run(name, { ...five, autoSelect: true, groups: one }, async () => {
+            const old = ctx;
+            await signOut();
+            await act(() => (kept ? old : ctx).clearActiveGroup());
+            cleared();
+            await signIn(A);
+            groupless(A);
+        });
+    await run('Q4 clear, then sign out', five, async () => {
+        await act(() => {
+            ctx.clearActiveGroup();
+            clearTokens();
+        });
+        await signIn(A);
+        groupless(A);
+    });
+    await run('Q5 a pick after sign-out does not reach another user', five, async () => {
+        const old = ctx;
+        await signOut();
+        await act(() => old.setActiveGroup(group(5)));
+        await signIn(B);
+        groupless(B);
+        assert.deepEqual(under(B, 5), []);
+    });
+
     // ── The standalone Admin app has no group context ─────────────────
     try {
         const root = 'apps/portal/src';

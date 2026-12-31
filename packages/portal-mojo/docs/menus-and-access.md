@@ -223,8 +223,8 @@ id, its own state and `?group=`. A group link opened at that sign-in is
 therefore dropped once, and the user picks again. One stored id is kept: a
 choice this same user already made in another tab. This tab still starts with no
 group, and the next page load uses that choice. `setActiveGroup` and
-`clearActiveGroup` do nothing when called from a page of a user who is no longer
-signed in, for example after a slow save. The same user signing in
+`clearActiveGroup` do nothing when called from one user's page after a different
+user has signed in, for example after a slow save. The same user signing in
 again keeps their group and link, and so does the first sign-in on a browser.
 Signing out alone changes nothing. No setup is needed.
 
