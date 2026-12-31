@@ -17,7 +17,7 @@
 //   - A collection create is NOT a record call: on a registered family it
 //     sends the active group, unless the caller's `changes` carry the key
 //     (cases D and G-L). An added group never leaves under another user's
-//     session, and a retry repeats the first body (cases M-O).
+//     session, and a retry keeps the first group (cases M-O).
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
@@ -285,6 +285,20 @@ try {
             await run(() => assert.rejects(kept.mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a kept callback must stop`));
             assert.deepEqual(groupsSent(), [], `N: ${label}: a kept callback must send nothing`);
 
+            // The same callback, but its own user is back before the request leaves.
+            const away = hold();
+            fixture.gate = away.wait;
+            await run(async () => {
+                const result = assert.rejects(kept.mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a create started under another user must stop even if its own user returns`);
+                result.catch(() => {});
+                await away.reached;
+                signIn(1);
+                away.release();
+                await result;
+            });
+            fixture.gate = null;
+            assert.deepEqual(groupsSent(), [], `N: ${label}: another user's group must not go out for the returning user`);
+
             // TanStack starts a mutation a little later, with the newest render: this is user 2's create.
             await open(Page, 1);
             await run(() => {
@@ -337,13 +351,13 @@ try {
     await run(() => probe.save.mutateAsync({ id: null, changes: fields() }));
     const [first, retry, ...more] = fixture.calls.filter(({ method }) => method === 'POST').map(({ body }) => body);
     assert.equal(first.group, 4, 'O: the first request carries the group at the start');
-    assert.deepEqual([retry, more], [first, []], 'O: one retry, with the first body');
+    assert.deepEqual([retry, more], [first, []], 'O: one retry, with the first group');
     fixture.answer = null;
     setFreshAuthHandler(null);
     setActiveGroupSignal(null);
     await run(() => clearTokens());
 
-    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes; an added group never leaves under another user, and a retry repeats the first body.');
+    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes; an added group never leaves under another user, and a retry keeps the first group.');
 } finally {
     await React.act(async () => root.unmount());
     qc.clear();

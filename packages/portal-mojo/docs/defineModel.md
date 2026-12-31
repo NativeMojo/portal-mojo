@@ -67,10 +67,11 @@ its two kinds of call differently:
   - *Which group.* Under a `GroupProvider`, the one last rendered when the
     create starts. To create in a group picked in the same handler, pass the
     key yourself. Without a provider, the active-group signal at that moment.
-    A fresh-auth retry repeats the first body.
-  - *If the user changes.* An added group belongs to the user it was read for.
-    If that user is no longer the one signed in when the request goes out, the
-    create rejects with an `AbortError` and sends nothing.
+    A fresh-auth retry keeps the first request's group. Don't modify the
+    `changes` you passed while the save is pending: the retry may send it again.
+  - *If the user changes.* An added group belongs to the user the hook rendered
+    for. If someone else is signed in when the create starts or when the request
+    goes out, the create rejects with an `AbortError` and sends nothing.
   - *`undefined` is not `null`.* A key set to `undefined` counts as yours, so
     no group is added, and JSON then drops it. Send `null` to say "none".
 
