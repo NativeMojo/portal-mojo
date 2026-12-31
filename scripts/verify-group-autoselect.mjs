@@ -21,7 +21,7 @@ for (const name of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Ev
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const fixture = globalThis.__groupAutoselect = { calls: [], me: {}, groups: {}, listError: null, MojoError: null };
+const fixture = globalThis.__groupAutoselect = { calls: [], me: {}, groups: {}, listError: null, gate: null, MojoError: null };
 const REAL_CLIENT = '/packages/portal-mojo/src/client/client.ts';
 const recorder = `export * from '${REAL_CLIENT}';
 import { getAuthSnapshot } from '/packages/portal-mojo/src/client/auth.ts';
@@ -36,6 +36,7 @@ export const mojoCall = async (path, opts = {}) => {
     opts.signal?.throwIfAborted();
     const uid = record(path, opts.params);
     if (path === '/api/group') {
+        if (f.gate) await f.gate;
         if (f.listError) throw new f.MojoError('Denied', f.listError);
         const rows = f.groups[uid] ?? [];
         return { status: true, count: rows.length, data: rows.slice(0, opts.params?.size ?? 10) };
@@ -61,6 +62,7 @@ const server = await createServer({ root: process.cwd(), appType: 'custom', logL
 
 const React = await import('react');
 const { createRoot } = await import('react-dom/client');
+const { flushSync } = await import('react-dom');
 const { QueryClient, QueryClientProvider, useQuery } = await import('@tanstack/react-query');
 const h = React.createElement;
 const failures = [];
@@ -89,6 +91,8 @@ try {
 
     let ctx = null;
     const seen = [];
+    /** Runs after a commit's layout effects and before its passive effects. */
+    let onCommit = null;
     function Capture() {
         ctx = useActiveGroup();
         const uid = getAuthSnapshot().uid;
@@ -109,10 +113,10 @@ try {
         return null;
     }
 
-    async function run(name, { url = '/', storage = {}, user = null, autoSelect, me = {}, groups = {}, listError = null }, body) {
-        Object.assign(fixture, { me, groups, listError });
+    async function run(name, { url = '/', storage = {}, user = null, autoSelect, me = {}, groups = {}, listError = null, gate = null }, body) {
+        Object.assign(fixture, { me, groups, listError, gate });
         fixture.calls.length = seen.length = 0;
-        ctx = null;
+        ctx = onCommit = null;
         localStorage.clear();
         sessionStorage.clear();
         for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, String(value));
@@ -125,7 +129,9 @@ try {
         const root = createRoot(document.getElementById('root'));
         const props = autoSelect === undefined ? null : { autoSelect };
         try {
-            await act(() => root.render(h(QueryClientProvider, { client: qc }, h(GroupProvider, props, h(Capture), h(PageProbe)))));
+            const tree = h(GroupProvider, props, h(Capture), h(PageProbe));
+            await act(() => root.render(h(QueryClientProvider, { client: qc },
+                h(React.Profiler, { id: 'provider', onRender: () => onCommit?.(qc) }, tree))));
             await body({ warnings });
             passed += 1;
             console.log(`ok    ${name}`);
@@ -292,6 +298,90 @@ try {
         groupless(A);
         assert.equal(lists().filter(call => call.uid === String(A)).length, 2);
     });
+
+    // ── Work left over from an earlier session ────────────────────────
+    const five = { user: A, url: '/?group=5', storage: { active_group_id: 5, active_group_uid: A } };
+    await run('N  a pick queued in a transition does not cross to the next user', five, async () => {
+        await act(() => ctx.setActiveGroup(group(5)));
+        fixture.calls.length = seen.length = 0;
+        await act(() => {
+            React.startTransition(() => ctx.setActiveGroup(group(5)));
+            setTokens(tokenFor(B));
+        });
+        groupless(B);
+        assert.deepEqual(seen.filter(view => view.uid === String(B) && view.group !== null), [], 'no committed view under B has a group');
+        assert.deepEqual(under(B, 5), [], 'nothing for group 5 left under B');
+    });
+    await run('N2 nor does it replace what the next user picks', five, async () => {
+        await act(() => {
+            React.startTransition(() => ctx.setActiveGroup(group(5)));
+            flushSync(() => setTokens(tokenFor(B)));
+            ctx.setActiveGroup(group(7));
+        });
+        active(7, B);
+        assert.equal(stored(), '7');
+        assert.deepEqual(under(B, 5), []);
+    });
+    await run('N3 nor come back when the first user returns', five, async () => {
+        await act(() => {
+            React.startTransition(() => ctx.setActiveGroup(group(5)));
+            flushSync(() => setTokens(tokenFor(B)));
+            flushSync(() => setTokens(tokenFor(A)));
+        });
+        groupless(A);
+    });
+    await run("N4 a callback kept from the last user's page does nothing", five, async () => {
+        const old = ctx;
+        await signIn(B);
+        await act(() => ctx.setActiveGroup(group(7)));
+        await act(() => old.setActiveGroup(group(5)));
+        active(7, B);
+        assert.equal(stored(), '7');
+        await act(() => old.clearActiveGroup());
+        active(7, B);
+        assert.equal(stored(), '7');
+    });
+    await run('N5 a pick by a callback from before the first sign-in works', {}, async () => {
+        const old = ctx;
+        await signIn(A);
+        await act(() => old.setActiveGroup(group(5)));
+        active(5, A);
+        assert.equal(stored(), '5');
+    });
+    await run('N6 so does a clear, and autoSelect does not undo it', { autoSelect: true, groups: one, url: '/?group=5' }, async () => {
+        const old = ctx;
+        await signIn(A);
+        active(5, A);
+        await act(() => old.clearActiveGroup());
+        groupless(A);
+        assert.equal(lists().length, 0);
+    });
+    for (const [label, early] of [['before the list answers', true], ['between the answer and its effect', false]]) {
+        const { promise, resolve } = Promise.withResolvers();
+        await run(`O  a clear ${label} is kept`, { user: A, autoSelect: true, groups: one, gate: promise }, async () => {
+            let cleared = false;
+            const clear = () => { cleared = true; ctx.clearActiveGroup(); };
+            if (early) await act(clear);
+            else onCommit = qc => {
+                if (!cleared && qc.getQueryCache().getAll().some(query => query.queryKey[0] === 'group-autoselect' && query.state.data)) clear();
+            };
+            await act(() => resolve());
+            assert.equal(cleared, true, 'control: the clear happened');
+            assert.equal(lists().length, 1);
+            groupless(A);
+        });
+    }
+    for (const [label, rows] of [['none', []], ['several', [group(5), group(6)]]])
+        await run(`P  a rapid return reads the list again: now ${label}`, { user: A, autoSelect: true, groups: { [A]: [group(5)], [B]: [] } }, async () => {
+            active(5, A);
+            fixture.groups = { [A]: rows, [B]: [] };
+            await act(() => {
+                flushSync(() => setTokens(tokenFor(B)));
+                flushSync(() => setTokens(tokenFor(A)));
+            });
+            groupless(A);
+            assert.equal(lists().filter(call => call.uid === String(A)).length, 2);
+        });
 
     // ── The standalone Admin app has no group context ─────────────────
     try {

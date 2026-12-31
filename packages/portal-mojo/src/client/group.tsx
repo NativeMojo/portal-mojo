@@ -90,16 +90,18 @@ function isSystemGroupViewer(me: Me): boolean {
 }
 
 /** Mounted only for `autoSelect`, so other portals make neither call. */
-function AutoSelectGroup({ idle, onSelect }: {
+function AutoSelectGroup({ idle, session, onSelect }: {
     /** No group is active, and none was auto-selected or cleared for this user. */
     idle: boolean;
+    /** Changes when another user signs in, so a return visit reads the list again. */
+    session: number;
     onSelect(group: Group): void;
 }) {
     const { authenticated, uid } = useAuthSnapshot();
     const { data: me } = useMe();
     const enabled = idle && authenticated && me != null && !isSystemGroupViewer(me);
     const list = useQuery({
-        queryKey: ['group-autoselect', uid],
+        queryKey: ['group-autoselect', uid, session],
         queryFn: ({ signal }) => mojoCall('/api/group', {
             params: { size: 2 }, // enough to tell none, one and several apart
             signal,
@@ -133,37 +135,38 @@ export interface GroupProviderProps {
 export function GroupProvider({ children, autoSelect = false }: GroupProviderProps) {
     const auth = useAuthSnapshot();
     const queryClient = useQueryClient();
-    const [groupId, setGroupId] = useState<number | null>(() => {
+    const [initial] = useState(() => {
         const urlRaw = readUrlGroupParam();
         const urlId = urlRaw == null ? NaN : Number(urlRaw);
-        if (Number.isFinite(urlId) && urlId > 0) return urlId;
-        return loadStoredGroupId();
+        const id = Number.isFinite(urlId) && urlId > 0 ? urlId : loadStoredGroupId();
+        return { uid: loadStoredUid(), id, resets: 0 };
     });
+    // The selected group and whose it is, together. A ref, not state: React may
+    // replay a queued state update after a user switch and bring the group back.
+    const selection = useRef<{ uid: string | null; id: number | null; resets: number }>(initial);
     /** The user `autoSelect` is finished with on this mount. */
     const settledUid = useRef<string | null>(null);
-    // Whose group this is. When a different user signs in, drop it while
-    // rendering: an effect would be too late for a group this user has cached,
-    // because children would commit with it and start requests.
-    const [owner, setOwner] = useState(() => ({ uid: loadStoredUid(), resets: 0 }));
-    if (auth.authenticated && auth.uid != null && auth.uid !== owner.uid) {
-        const changed = owner.uid != null; // null: first sign-in on this browser
-        setOwner({ uid: auth.uid, resets: owner.resets + (changed ? 1 : 0) });
-        if (changed) {
-            setGroupId(null);
-            settledUid.current = null; // a new session: `autoSelect` may act again
-        }
+    // When a different user signs in, drop the group while rendering: an effect
+    // would be too late for a group this user has cached, because children
+    // would commit with it and start requests.
+    if (auth.authenticated && auth.uid != null && auth.uid !== selection.current.uid) {
+        const { uid, id, resets } = selection.current;
+        const changed = uid != null; // null: first sign-in on this browser
+        selection.current = { uid: auth.uid, id: changed ? null : id, resets: resets + (changed ? 1 : 0) };
+        if (changed) settledUid.current = null; // a new session: `autoSelect` may act again
     }
+    const { id: groupId, resets } = selection.current;
     const appliedResets = useRef(0);
     useLayoutEffect(() => {
         if (!auth.authenticated || auth.uid == null) return;
-        if (appliedResets.current !== owner.resets) {
-            appliedResets.current = owner.resets;
+        if (appliedResets.current !== resets) {
+            appliedResets.current = resets;
             writeUrlGroupParam(null);
             // Another tab may already have stored this user's own choice.
             if (loadStoredUid() !== auth.uid) clearStoredGroupId();
         }
         saveStoredUid(auth.uid);
-    }, [auth.authenticated, auth.uid, owner.resets]);
+    }, [auth.authenticated, auth.uid, resets]);
     const current = useRef({ groupId, uid: auth.uid, authenticated: auth.authenticated, generation: 0 });
     const mounted = useRef(true);
     if (current.current.groupId !== groupId || current.current.uid !== auth.uid || current.current.authenticated !== auth.authenticated)
@@ -178,10 +181,12 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         return denial;
     };
     const select = (id: number | null) => {
+        selection.current = { ...selection.current, id };
         current.current = { ...current.current, groupId: id, generation: current.current.generation + 1 };
-        setGroupId(id);
         rerender();
     };
+    /** A callback kept from an earlier user's session must not act for this one. */
+    const outdated = () => auth.uid != null && getAuthSnapshot().uid !== auth.uid;
     const assert = (id: number, uid: typeof auth.uid, generation: number, signal: AbortSignal) => {
         signal.throwIfAborted();
         const actor = getAuthSnapshot();
@@ -282,6 +287,7 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         loading: auth.authenticated && groupId != null
             && (groupQuery.isLoading || (group != null && memberQuery.isLoading)),
         setActiveGroup(next: Group) {
+            if (outdated()) return;
             const groupKey = ['group', next.id, auth.uid];
             const memberKey = ['group-member', next.id, auth.uid];
             const denial = denialFor(next.id, auth.uid);
@@ -302,7 +308,9 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
             select(next.id);
         },
         clearActiveGroup() {
-            settledUid.current = auth.uid;
+            if (outdated()) return;
+            // Not auth.uid: this callback may be from before the first sign-in.
+            settledUid.current = getAuthSnapshot().uid;
             clearStoredGroupId();
             writeUrlGroupParam(null);
             select(null);
@@ -311,13 +319,15 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
 
     const { setActiveGroup } = value;
     const selectSole = useCallback((next: Group) => {
+        // The answer may be applied after a clear or a pick that has not rendered yet.
+        if (selection.current.id != null || settledUid.current === auth.uid) return;
         settledUid.current = auth.uid;
         setActiveGroup(next);
     }, [auth.uid, setActiveGroup]);
 
     return (
         <GroupContext.Provider value={value}>
-            {autoSelect && <AutoSelectGroup idle={groupId == null && settledUid.current !== auth.uid} onSelect={selectSole} />}
+            {autoSelect && <AutoSelectGroup session={resets} idle={groupId == null && settledUid.current !== auth.uid} onSelect={selectSole} />}
             {children}
         </GroupContext.Provider>
     );
