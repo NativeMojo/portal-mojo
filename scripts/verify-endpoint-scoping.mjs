@@ -141,7 +141,7 @@ try {
 
     // Signal-driven injection into params (GET shape): the call only
     // survives the REQUIRED tripwire because the injected key rides it.
-    setActiveGroupSignal(4);
+    setActiveGroupSignal(4, null);
     const groups = await scoped.mojoScopedCall('/api/group', { params: { size: 1 } });
     assert(Array.isArray(groups.data), 'the scoped GET must resolve against the mock');
     assert.equal(seenGids.at(-1), 4, 'the injected value must come from the active-group signal');
@@ -165,7 +165,7 @@ try {
 
     // REQUIRED + no group + dev → mojoScopedCall throws its own loud error
     // (synchronously — before any transport work).
-    setActiveGroupSignal(null);
+    setActiveGroupSignal(null, null);
     assert.throws(() => scoped.mojoScopedCall('/api/group', { params: { size: 1 } }),
         /requires 'group' scope/,
         'a required scope with no active group and no explicit group must throw in dev');
@@ -191,7 +191,7 @@ try {
     assert(target, 'mock seeds must include an active target user');
 
     // No active group → still succeeds: a record action needs no group.
-    setActiveGroupSignal(null);
+    setActiveGroupSignal(null, null);
     mock.clearMockRequestHistory();
     const disabled = await actionResult.mojoAction('/api/user', target.id, 'disable', { reason: 'admin' });
     assert.equal(disabled.ok, true, 'a required-scoped record action with no active group must succeed');
@@ -208,7 +208,7 @@ try {
     // it runs whenever a scope value is built, and mojoAction builds none.
     const actionGids = [];
     registerEndpointScope('/api/user', { key: 'group', format: (g) => { actionGids.push(g); return g; } });
-    setActiveGroupSignal(4);
+    setActiveGroupSignal(4, null);
     const scopedDisable = await actionResult.mojoAction('/api/user', target.id, 'disable', { reason: 'admin' });
     assert.equal(scopedDisable.ok, true, 'a record action with an active group must succeed');
     await actionResult.mojoAction('/api/user', target.id, 'reactivate');
@@ -219,7 +219,7 @@ try {
     const plainDisable = await actionResult.mojoAction('/api/user', target.id, 'disable', { reason: 'admin' });
     assert.equal(plainDisable.ok, true, 'with no registrations the action must work as before');
     await actionResult.mojoAction('/api/user', target.id, 'reactivate');
-    setActiveGroupSignal(null);
+    setActiveGroupSignal(null, null);
     client.installAuthHooks(null);
 
     // ── 6. Source wiring ──────────────────────────────────────────────
@@ -240,7 +240,7 @@ try {
     assert.match(scopedSource, /group !== undefined \? group : groupCtx \? groupCtx\.group\?\.id \?\? null : getActiveGroupId\(\)/,
         'useScopedQuery must not read the signal when a group context is present');
     const groupSource = await readFile(new URL('../packages/portal-mojo/src/client/group.tsx', import.meta.url), 'utf8');
-    assert.match(groupSource, /useLayoutEffect\(\(\) => \{\s+setActiveGroupSignal\(group\?\.id \?\? null\);\s+\}, \[group\?\.id\]\);/,
+    assert.match(groupSource, /useLayoutEffect\(\(\) => \{\s+setActiveGroupSignal\(group\?\.id \?\? null, auth\.uid\);\s+\}, \[group\?\.id, auth\.uid\]\);/,
         'GroupProvider must write the signal from useLayoutEffect');
     // Cleanup timing and retained-observer requests are exercised by the
     // mounted verify-group-scope teardown case, not by its function spelling.

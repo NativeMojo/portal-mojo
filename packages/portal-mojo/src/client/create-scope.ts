@@ -2,7 +2,7 @@
 // the generic useSaveModel share it. Record calls never use it, because the
 // server binds those to the row's own group.
 import { useContext } from 'react';
-import { getActiveGroupId } from './active-group';
+import { getOwnedActiveGroup } from './active-group';
 import { getAuthSnapshot } from './auth';
 import { mojoCall } from './client';
 import { endpointScopeFor, endpointScopeValue } from './endpoint-scope';
@@ -15,9 +15,9 @@ import { useAuthSnapshot } from './me';
  * already has that key.
  *
  * The group is fixed when the create starts, so a retry of `send` repeats it
- * even if the group has changed since. An added group belongs to one user: the
- * one this hook rendered for. Unless that user is signed in both when the group
- * is read and when the request goes out, `send` rejects and nothing is sent.
+ * even if the group has changed since. An added group must belong to the user
+ * this hook rendered for, and that user must be signed in both when the group is
+ * read and when the request goes out. Otherwise `send` rejects, sending nothing.
  */
 export function useCreate<T>(endpoint: string): (changes: Record<string, unknown>) => () => Promise<T> {
     const groupCtx = useContext(GroupContext);
@@ -27,15 +27,18 @@ export function useCreate<T>(endpoint: string): (changes: Record<string, unknown
         // useScopedQuery's rule: under a provider only the context counts, and a
         // null group means none. The signal is read only without a provider, and
         // only now: nothing re-renders this hook when the signal changes.
-        const gid = groupCtx ? groupCtx.group?.id ?? null : getActiveGroupId();
-        const added = reg && gid != null && !(reg.key in changes);
-        const body = added ? { [reg.key]: endpointScopeValue(reg, gid), ...changes } : changes;
-        // Checked at the start too: a callback kept from an earlier user's page
-        // reads the signal of whoever is signed in now, and its own user may be
-        // back by the time the request goes out.
-        const startedAs = getAuthSnapshot().uid;
+        const active = groupCtx ? { id: groupCtx.group?.id ?? null, uid } : getOwnedActiveGroup();
+        const added = reg && active.id != null && !(reg.key in changes);
+        const body = added ? { [reg.key]: endpointScopeValue(reg, active.id!), ...changes } : changes;
+        const signedIn = () => {
+            const now = getAuthSnapshot();
+            return now.authenticated && now.uid === uid;
+        };
+        // A callback kept from an earlier user's page can find another user's
+        // group in the signal, even when its own user is the one signed in.
+        const own = active.uid === uid && signedIn();
         const beforeSend = added ? () => {
-            if (startedAs !== uid || getAuthSnapshot().uid !== uid) throw new DOMException('Account changed', 'AbortError');
+            if (!own || !signedIn()) throw new DOMException('Account changed', 'AbortError');
         } : undefined;
         return async () => (await mojoCall(endpoint, { method: 'POST', body, beforeSend })).data as T;
     };

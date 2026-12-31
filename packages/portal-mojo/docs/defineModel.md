@@ -69,9 +69,10 @@ its two kinds of call differently:
     key yourself. Without a provider, the active-group signal at that moment.
     A fresh-auth retry keeps the first request's group. Don't modify the
     `changes` you passed while the save is pending: the retry may send it again.
-  - *If the user changes.* An added group belongs to the user the hook rendered
-    for. If someone else is signed in when the create starts or when the request
-    goes out, the create rejects with an `AbortError` and sends nothing.
+  - *If the user changes.* An added group must belong to the user the hook
+    rendered for, and that user must be signed in when the create starts and when
+    the request goes out. Otherwise, including after a sign-out, the create
+    rejects with an `AbortError` and sends nothing.
   - *`undefined` is not `null`.* A key set to `undefined` counts as yours, so
     no group is added, and JSON then drops it. Send `null` to say "none".
 

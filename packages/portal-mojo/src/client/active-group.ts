@@ -16,10 +16,14 @@
 // `group` explicitly there.
 
 let activeGroupId: number | null = null;
+/** Whose group it is. After a user switch the signal follows only when the
+ *  provider commits, so the signed-in user may not be its owner yet. */
+let ownerUid: string | null = null;
 const listeners = new Set<() => void>();
 
-/** Written by GroupProvider only. */
-export function setActiveGroupSignal(id: number | null): void {
+/** Written by GroupProvider only, with the user it rendered the group for. */
+export function setActiveGroupSignal(id: number | null, uid: string | null): void {
+    ownerUid = uid;
     if (id === activeGroupId) return;
     activeGroupId = id;
     for (const cb of listeners) cb();
@@ -27,6 +31,11 @@ export function setActiveGroupSignal(id: number | null): void {
 
 export function getActiveGroupId(): number | null {
     return activeGroupId;
+}
+
+/** @internal The active group together with the user it belongs to. */
+export function getOwnedActiveGroup(): { id: number | null; uid: string | null } {
+    return { id: activeGroupId, uid: ownerUid };
 }
 
 export function subscribeActiveGroup(cb: () => void): () => void {

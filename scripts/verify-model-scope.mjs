@@ -146,7 +146,7 @@ try {
     noScope(call, 'E: useSaveModel with an id');
 
     // ── F. mojoAction: no injection, with a group active in the signal ──
-    setActiveGroupSignal(4);
+    setActiveGroupSignal(4, '1');
     fixture.calls.length = 0;
     const disabled = await mojoAction('/api/user', target.id, 'disable', { reason: 'admin' });
     assert.equal(disabled.ok, true, 'F: mojoAction must succeed on a required family');
@@ -156,7 +156,12 @@ try {
     await mojoAction('/api/user', target.id, 'reactivate');
 
     // ── G-L. What a collection create sends ──
-    setActiveGroupSignal(null);
+    setActiveGroupSignal(null, null);
+    // An added group needs a signed-in owner: user 1 from here on.
+    const { setTokens, clearTokens, setFreshAuthHandler } = await server.ssrLoadModule('/packages/portal-mojo/src/client/auth.ts');
+    const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const signIn = uid => setTokens(`${b64({ alg: 'none' })}.${b64({ uid, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+    await run(() => signIn(1));
     let serial = 0;
     const fields = () => { serial += 1; return { username: `create.${serial}`, email: `create.${serial}@nativemojo.com` }; };
     const create = async (hook, sentChanges) => {
@@ -183,7 +188,7 @@ try {
         }
 
         // J. A null context group means none, even with another group in the signal.
-        setActiveGroupSignal(4);
+        setActiveGroupSignal(4, '1');
         await render(null, inGroup(null));
         fixture.calls.length = 0;
         await run(() => assert.rejects(probe[hook].mutateAsync({ id: null, changes: fields() }), /scope-registered/, `J: ${hook} on a required family must be stopped in development`));
@@ -206,28 +211,25 @@ try {
         mine = fields();
         assert.deepEqual(await create(hook, mine), mine, `L: ${hook} on an unregistered endpoint must send only the changes`);
         registerEndpointScope('/api/user', { key: 'group' });
-        setActiveGroupSignal(null);
+        setActiveGroupSignal(null, null);
     }
 
     // ── M-O. When the group is read, and whose it is ──
-    const { setTokens, clearTokens, setFreshAuthHandler } = await server.ssrLoadModule('/packages/portal-mojo/src/client/auth.ts');
     const { useAuthSnapshot } = await server.ssrLoadModule('/packages/portal-mojo/src/client/me.ts');
-    const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const signIn = uid => setTokens(`${b64({ alg: 'none' })}.${b64({ uid, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
     // User 1 is in group 4 and user 2 in group 9. Like GroupProvider, both
     // pages follow the signed-in user: one by context, one by the signal alone.
     const groupOf = { 1: 4, 2: 9 };
     const ContextPage = ({ children }) => React.createElement(GroupContext.Provider, { value: inGroup(groupOf[useAuthSnapshot().uid]) }, children);
     const SignalPage = ({ children }) => {
         const { uid } = useAuthSnapshot();
-        React.useLayoutEffect(() => { setActiveGroupSignal(groupOf[uid]); }, [uid]);
+        React.useLayoutEffect(() => { setActiveGroupSignal(groupOf[uid] ?? null, uid); }, [uid]);
         return children;
     };
     const open = async (Page, uid) => {
         await React.act(async () => root.render(null));
         fixture.calls.length = 0;
         await React.act(async () => {
-            signIn(uid);
+            if (uid == null) clearTokens(); else signIn(uid);
             root.render(React.createElement(QueryClientProvider, { client: qc }, React.createElement(Page, null, React.createElement(Probe, { oneId: null }))));
         });
     };
@@ -251,13 +253,21 @@ try {
     for (const hook of ['save', 'genericSave']) {
         // M. No provider: the signal when the create starts. Nothing re-renders the hook.
         registerEndpointScope('/api/user', { required: false });
-        setActiveGroupSignal(4);
+        await run(() => signIn(1));
+        setActiveGroupSignal(4, '1');
         await render(null, null);
-        setActiveGroupSignal(9);
+        setActiveGroupSignal(9, '1');
         assert.equal((await create(hook, fields())).group, 9, `M: ${hook} must carry the signal's group after a switch`);
-        setActiveGroupSignal(null);
+        setActiveGroupSignal(null, '1');
         let mine = fields();
         assert.deepEqual(await create(hook, mine), mine, `M: ${hook} must send no group once the signal is cleared`);
+        // Signed out, even a group without an owner is not sent.
+        await run(() => clearTokens());
+        setActiveGroupSignal(4, null);
+        fixture.calls.length = 0;
+        await run(() => assert.rejects(probe[hook].mutateAsync({ id: null, changes: fields() }), { name: 'AbortError', message: 'Account changed' }, `M: ${hook} must not add a group while signed out`));
+        assert.equal(fixture.calls.length, 0, `M: ${hook} must send nothing while signed out`);
+        setActiveGroupSignal(null, null);
         registerEndpointScope('/api/user', { key: 'group' });
 
         for (const [source, Page] of [['context', ContextPage], ['signal', SignalPage]]) {
@@ -298,6 +308,43 @@ try {
             });
             fixture.gate = null;
             assert.deepEqual(groupsSent(), [], `N: ${label}: another user's group must not go out for the returning user`);
+
+            // Its own user returns right after the call. The create starts as them,
+            // while the signal still holds user 2's group: it has not followed yet.
+            await open(Page, 2);
+            await run(async () => {
+                const result = kept.mutateAsync({ id: null, changes: fields() });
+                signIn(1);
+                await (source === 'context' ? result : assert.rejects(result, accountChanged, `N: ${label}: a create must not start with another user's group`));
+            });
+            assert.deepEqual(groupsSent(), source === 'context' ? [4] : [], `N: ${label}: a returning user's create must not carry the last user's group`);
+
+            // A callback from a signed-out page, and the user signs out right after the call.
+            if (source === 'signal') {
+                await open(Page, null);
+                const anonymous = probe[hook];
+                await open(Page, 2);
+                await run(async () => {
+                    const result = assert.rejects(anonymous.mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a create needs a signed-in user for an added group`);
+                    clearTokens();
+                    await result;
+                });
+                assert.deepEqual(groupsSent(), [], `N: ${label}: no group may leave after a sign-out`);
+            }
+
+            // The user signs out while their own create waits.
+            await open(Page, 1);
+            const leaving = hold();
+            fixture.gate = leaving.wait;
+            await run(async () => {
+                const result = assert.rejects(probe[hook].mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a waiting create must stop at sign-out`);
+                await leaving.reached;
+                clearTokens();
+                leaving.release();
+                await result;
+            });
+            fixture.gate = null;
+            assert.deepEqual(groupsSent(), [], `N: ${label}: nothing must be sent after a sign-out`);
 
             // TanStack starts a mutation a little later, with the newest render: this is user 2's create.
             await open(Page, 1);
@@ -343,18 +390,18 @@ try {
     }
     await render(null, null);
     await run(() => signIn(1));
-    setActiveGroupSignal(4);
+    setActiveGroupSignal(4, '1');
     fixture.calls.length = 0;
     fixture.answer = challengeFirst();
     // The group changes between the 440 and the retry.
-    setFreshAuthHandler(async () => { setActiveGroupSignal(9); return true; });
+    setFreshAuthHandler(async () => { setActiveGroupSignal(9, '1'); return true; });
     await run(() => probe.save.mutateAsync({ id: null, changes: fields() }));
     const [first, retry, ...more] = fixture.calls.filter(({ method }) => method === 'POST').map(({ body }) => body);
     assert.equal(first.group, 4, 'O: the first request carries the group at the start');
     assert.deepEqual([retry, more], [first, []], 'O: one retry, with the first group');
     fixture.answer = null;
     setFreshAuthHandler(null);
-    setActiveGroupSignal(null);
+    setActiveGroupSignal(null, null);
     await run(() => clearTokens());
 
     console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes; an added group never leaves under another user, and a retry keeps the first group.');

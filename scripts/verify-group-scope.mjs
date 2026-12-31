@@ -92,7 +92,7 @@ try {
     const { GroupProvider, useActiveGroup } = await server.ssrLoadModule('/packages/portal-mojo/src/client/group.tsx');
     const { useScopedQuery, mojoScopedCall } = await server.ssrLoadModule('/packages/portal-mojo/src/client/scoped.ts');
     const { registerEndpointScope, resetEndpointScopes } = await server.ssrLoadModule('/packages/portal-mojo/src/client/endpoint-scope.ts');
-    const { getActiveGroupId, setActiveGroupSignal } = await server.ssrLoadModule('/packages/portal-mojo/src/client/active-group.ts');
+    const { getActiveGroupId, getOwnedActiveGroup, setActiveGroupSignal } = await server.ssrLoadModule('/packages/portal-mojo/src/client/active-group.ts');
     const { setTokens, clearTokens } = await server.ssrLoadModule('/packages/portal-mojo/src/client/auth.ts');
     assert.deepEqual([...rewritten].sort(), Object.keys(REWRITES).sort(), 'both fixtures must have replaced ./client');
 
@@ -100,7 +100,8 @@ try {
     // `loading`, for an authenticated user. Decode-only on the client, so an
     // unsigned token with a future expiry is enough.
     const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-    const token = `${b64({ alg: 'none' })}.${b64({ uid: 1, email: 'probe@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
+    const tokenFor = uid => `${b64({ alg: 'none' })}.${b64({ uid, email: 'probe@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
+    const token = tokenFor(1);
 
     const flush = (ms = 20) => React.act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
     const group = id => ({ id, name: `group ${id}`, kind: 'organization' });
@@ -152,7 +153,7 @@ try {
         resetEndpointScopes();
         registerEndpointScope('/api/probe/');
         registerEndpointScope('/api/probe-opt/', { required: false });
-        setActiveGroupSignal(signal);
+        setActiveGroupSignal(signal, null);
         const qc = new QueryClient({ defaultOptions: { queries: { retry: false, retryDelay: 0, gcTime: 0 } } });
         const root = createRoot(document.getElementById('root'));
         const tree = provider ? h(GroupProvider, null, h(Capture), ...children) : h(React.Fragment, null, ...children);
@@ -172,7 +173,7 @@ try {
             await React.act(async () => root.unmount());
             qc.clear();
             clearTokens({ silent: true });
-            setActiveGroupSignal(null);
+            setActiveGroupSignal(null, null);
         }
     }
 
@@ -252,6 +253,17 @@ try {
         assert.deepEqual(callsTo('/api/probe-opt/plain-null').map(groupOf), [4], 'a null group on mojoScopedCall still falls back to the signal');
     });
 
+    // The signal names the user its group belongs to, also when the next user's
+    // group has the same id and is already cached (create-scope.ts relies on it).
+    await run('T  the signal carries the owner of its group', { url:'/?group=4', children:[] }, async ({qc}) => {
+        assert.deepEqual(getOwnedActiveGroup(), { id: 4, uid: '1' });
+        qc.setQueryData(['group',4,'2'], group(4));
+        await React.act(async () => setTokens(tokenFor(2)));
+        assert.equal(getOwnedActiveGroup().uid, '2', 'the owner must follow the user');
+        await React.act(async () => ctx.setActiveGroup(group(4)));
+        await flush();
+        assert.deepEqual(getOwnedActiveGroup(), { id: 4, uid: '2' });
+    });
     await run('G  cached group 503 retains group, URL, storage and member', { url:'/?group=4', children:[] }, async ({qc}) => {
         await React.act(async () => ctx.setActiveGroup(group(4)));
         await flush();

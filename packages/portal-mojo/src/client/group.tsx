@@ -149,14 +149,14 @@ export function GroupProvider({ children }: { children: ReactNode }) {
     // switch carrying the previous group. A layout effect runs for committed
     // trees only and before every passive effect.
     useLayoutEffect(() => {
-        setActiveGroupSignal(group?.id ?? null);
-    }, [group?.id]);
+        setActiveGroupSignal(group?.id ?? null, auth.uid);
+    }, [group?.id, auth.uid]);
     useLayoutEffect(() => {
         mounted.current = true;
         return () => {
             mounted.current = false;
             current.current.generation++;
-            setActiveGroupSignal(null);
+            setActiveGroupSignal(null, null);
         };
     }, []);
 
