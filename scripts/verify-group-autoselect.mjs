@@ -426,6 +426,18 @@ try {
         assert.deepEqual(under(B, 5), []);
     });
 
+    for (const kind of ['pick', 'clear'])
+        await run(`R  a ${kind} kept from the first user does nothing after the next one signs out`, five, async () => {
+            const old = ctx;
+            await signIn(B);
+            await act(() => ctx.setActiveGroup(group(6)));
+            await signOut();
+            await act(() => kind === 'pick' ? old.setActiveGroup(group(5)) : old.clearActiveGroup());
+            await signIn(B);
+            active(6, B);
+            assert.equal(stored(), '6');
+        });
+
     // ── The standalone Admin app has no group context ─────────────────
     try {
         const root = 'apps/portal/src';

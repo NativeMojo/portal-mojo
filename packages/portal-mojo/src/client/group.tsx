@@ -186,9 +186,10 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         rerender();
     };
     /** A callback kept from one user's session must not act for another user.
-     *  Signed out is not another user: a clear at sign-out must still count. */
+     *  While signed out, the group still belongs to whoever had it last: their
+     *  own clear at sign-out counts, an earlier user's callback does not. */
     const outdated = () => {
-        const { uid } = getAuthSnapshot();
+        const uid = getAuthSnapshot().uid ?? selection.current.uid;
         return auth.uid != null && uid != null && uid !== auth.uid;
     };
     const assert = (id: number, uid: typeof auth.uid, generation: number, signal: AbortSignal) => {
