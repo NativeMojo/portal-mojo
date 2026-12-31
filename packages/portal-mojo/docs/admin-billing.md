@@ -252,7 +252,8 @@ a row, and nobody can change or delete one. It needs `view_billing` or `manage_b
 
 The page of a bill counts once each time it is opened. What it reads again by itself, or after
 an action, is sent with `refresh` and adds nothing. A page of your own that only needs the number
-of a bill asks the list, `InvoiceModel.useList({ id })`: `useOne` counts as opening it.
+of a bill asks the list, `InvoiceModel.useList({ id })`: `useOne` counts as opening it. When the
+`id` can change, look for that `id` in the rows: a list keeps the old rows until the new ones are here.
 
 A company's logo, color and footer are at Setup, under "Look". The logo is the
 `https://` address of a picture. The printed bill, the page behind a pay link and

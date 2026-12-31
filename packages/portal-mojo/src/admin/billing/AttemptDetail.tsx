@@ -3,7 +3,8 @@ import type { GroupContextValue } from '../../client/runtime';
 import { DetailView, StatusPanel, fmt, type Chip } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { openInvoice } from './InvoiceDetail';
-import { InvoiceModel, PaymentAttemptModel } from './models';
+import { useListedInvoice } from './invoiceReads';
+import { PaymentAttemptModel } from './models';
 import { invoiceName } from './names';
 import { Fact, RecordPending, TEST_CHIP, customerName, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
@@ -41,10 +42,10 @@ export function methodText({ kind, brand, last4, exp_month, exp_year }: PaymentM
 }
 
 function AttemptDetail({ id, close }: { id: number; close: () => void }) {
-    const { context, params } = useBillingScope();
+    const { context } = useBillingScope();
     const { data: row, error } = PaymentAttemptModel.useOne(id);
-    // It names its bill and its customer only by id. The list: reading the bill itself would count as opening it.
-    const own = params({ id: row?.invoice_id }), bill = InvoiceModel.useList(own ?? {}, { enabled: own != null && row != null }).data?.rows[0];
+    // It names its bill and its customer only by id.
+    const bill = useListedInvoice(row?.invoice_id ?? null);
     if (!row) return <RecordPending error={error} close={close} />;
     const { text, tone } = attemptChip(row);
     const failure = row.failure_code && FAILURE_LABELS[row.failure_code];
