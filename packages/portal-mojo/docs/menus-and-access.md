@@ -235,9 +235,9 @@ list includes child groups, so a member of one group that has children can open
 several. With none or several nothing happens, and the app's own choose panel
 shows. System users (superusers, and anyone directly granted `view_groups`,
 `manage_groups`, `manage_group` or `groups`) are skipped, because they can list
-every group. A group the user clears stays cleared until the page reloads or
-another user signs in. If the list fails to load, the provider warns in the
-console and stays groupless.
+every group. A group the user clears stays cleared until the page reloads, the
+provider is mounted again or another user signs in. If the list fails to load,
+the provider warns in the console and stays groupless.
 
 A cached group and membership remain resolved during network errors and server
 5xx responses. The URL, stored selection and active-group signal stay in place.

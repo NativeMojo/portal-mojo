@@ -89,19 +89,22 @@ function isSystemGroupViewer(me: Me): boolean {
         || SYSTEM_GROUP_PERMS.some((name) => me.permissions?.[name] === true || me.permissions?.[name] === 1);
 }
 
+/** Numbers each user's visit to a provider, across mounts: see `visit` below. */
+let visits = 0;
+
 /** Mounted only for `autoSelect`, so other portals make neither call. */
-function AutoSelectGroup({ idle, session, onSelect }: {
+function AutoSelectGroup({ idle, visit, onSelect }: {
     /** No group is active, and none was auto-selected or cleared for this user. */
     idle: boolean;
-    /** Changes when another user signs in, so a return visit reads the list again. */
-    session: number;
+    /** New for each mount and each change of user, so every visit reads the list again. */
+    visit: number;
     onSelect(group: Group): void;
 }) {
     const { authenticated, uid } = useAuthSnapshot();
     const { data: me } = useMe();
     const enabled = idle && authenticated && me != null && !isSystemGroupViewer(me);
     const list = useQuery({
-        queryKey: ['group-autoselect', uid, session],
+        queryKey: ['group-autoselect', uid, visit],
         queryFn: ({ signal }) => mojoCall('/api/group', {
             params: { size: 2 }, // enough to tell none, one and several apart
             signal,
@@ -139,32 +142,34 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         const urlRaw = readUrlGroupParam();
         const urlId = urlRaw == null ? NaN : Number(urlRaw);
         const id = Number.isFinite(urlId) && urlId > 0 ? urlId : loadStoredGroupId();
-        return { uid: loadStoredUid(), id, resets: 0 };
+        return { uid: loadStoredUid(), id, resets: 0, visit: ++visits };
     });
     // The selected group and whose it is, together. A ref, not state: React may
     // replay a queued state update after a user switch and bring the group back.
-    const selection = useRef<{ uid: string | null; id: number | null; resets: number }>(initial);
+    const selection = useRef<{ uid: string | null; id: number | null; resets: number; visit: number }>(initial);
     /** The user `autoSelect` is finished with on this mount. */
     const settledUid = useRef<string | null>(null);
     // When a different user signs in, drop the group while rendering: an effect
     // would be too late for a group this user has cached, because children
     // would commit with it and start requests.
     if (auth.authenticated && auth.uid != null && auth.uid !== selection.current.uid) {
-        const { uid, id, resets } = selection.current;
+        const { uid, id, resets, visit } = selection.current;
         const changed = uid != null; // null: first sign-in on this browser
-        selection.current = { uid: auth.uid, id: changed ? null : id, resets: resets + (changed ? 1 : 0) };
+        selection.current = { uid: auth.uid, id: changed ? null : id, resets: resets + (changed ? 1 : 0), visit: changed ? ++visits : visit };
         if (changed) settledUid.current = null; // a new session: `autoSelect` may act again
     }
-    const { id: groupId, resets } = selection.current;
+    const { id: groupId, resets, visit } = selection.current;
     const appliedResets = useRef(0);
     useLayoutEffect(() => {
         if (!auth.authenticated || auth.uid == null) return;
-        if (appliedResets.current !== resets) {
-            appliedResets.current = resets;
-            writeUrlGroupParam(null);
-            // Another tab may already have stored this user's own choice.
-            if (loadStoredUid() !== auth.uid) clearStoredGroupId();
-        }
+        const reset = appliedResets.current !== resets;
+        appliedResets.current = resets;
+        if (reset) writeUrlGroupParam(null);
+        // Another tab may already have stored this user's own choice: keep it.
+        const owner = loadStoredUid();
+        if (owner === auth.uid) return;
+        // Never put this user's name on a group someone else stored.
+        if (reset || owner != null) clearStoredGroupId();
         saveStoredUid(auth.uid);
     }, [auth.authenticated, auth.uid, resets]);
     const current = useRef({ groupId, uid: auth.uid, authenticated: auth.authenticated, generation: 0 });
@@ -186,12 +191,22 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         rerender();
     };
     /** Whose group a pick or a clear changes. While signed out, the group still
-     *  belongs to whoever had it last. */
-    const actor = () => getAuthSnapshot().uid ?? selection.current.uid;
+     *  belongs to whoever had it last. Once this provider is unmounted, only
+     *  storage knows who that is: another mount may have served a later user. */
+    const actor = () => getAuthSnapshot().uid ?? (mounted.current ? selection.current.uid : loadStoredUid());
+    /** Store a pick or a clear together with whose it is. The next mount may read
+     *  them before this one's effects run. */
+    const store = (id: number | null, uid: string | null) => {
+        if (id == null) clearStoredGroupId();
+        else saveStoredGroupId(id);
+        if (uid != null) saveStoredUid(uid);
+        writeUrlGroupParam(id);
+        select(id, uid); // the sign-in may not have rendered yet
+    };
     /** A callback kept from one user's session must not act for another user.
      *  One from a signed-out page has no user: it acts for whoever signs in,
      *  so a login handler can pick the new user's group. */
-    const outdated = () => auth.uid != null && actor() != null && actor() !== auth.uid;
+    const outdated = () => auth.uid != null && actor() !== auth.uid;
     const assert = (id: number, uid: typeof auth.uid, generation: number, signal: AbortSignal) => {
         signal.throwIfAborted();
         const actor = getAuthSnapshot();
@@ -225,14 +240,17 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
     // stored one (when different), else the context clears entirely.
     useEffect(() => {
         if (!groupQuery.isError || groupId == null || (groupQuery.data && temporary(groupQuery.error))) return;
-        const stored = loadStoredGroupId();
+        // Another tab may have stored a different user's group: leave it alone.
+        const owner = loadStoredUid();
+        const own = owner == null || owner === auth.uid;
+        const stored = own ? loadStoredGroupId() : null;
         if (stored != null && stored !== groupId) {
             console.warn(`[portal-mojo] active group ${groupId} failed to load; falling back to stored group ${stored}`);
             writeUrlGroupParam(stored);
             select(stored);
         } else {
             console.warn(`[portal-mojo] active group ${groupId} failed to load; clearing group context`);
-            clearStoredGroupId();
+            if (own) clearStoredGroupId();
             writeUrlGroupParam(null);
             select(null);
         }
@@ -308,18 +326,14 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
                 // An authorized switcher row avoids an ordinary refetch flash.
                 queryClient.setQueryData(groupKey, next);
             }
-            saveStoredGroupId(next.id);
-            writeUrlGroupParam(next.id);
-            select(next.id, actor()); // the sign-in may not have rendered yet
+            store(next.id, actor());
         },
         clearActiveGroup() {
             if (outdated()) return;
             // Not auth.uid: this callback may be from before the first sign-in.
             // Signed out, the clear counts for the user the group belongs to.
             settledUid.current = actor();
-            clearStoredGroupId();
-            writeUrlGroupParam(null);
-            select(null, actor());
+            store(null, actor());
         },
     }), [group, memberQuery.data, memberDenied, memberQuery.isLoading, groupDenied, groupQuery.isLoading, groupId, auth.authenticated, auth.uid, queryClient]);
 
@@ -333,7 +347,7 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
 
     return (
         <GroupContext.Provider value={value}>
-            {autoSelect && <AutoSelectGroup session={resets} idle={groupId == null && settledUid.current !== auth.uid} onSelect={selectSole} />}
+            {autoSelect && <AutoSelectGroup visit={visit} idle={groupId == null && settledUid.current !== auth.uid} onSelect={selectSole} />}
             {children}
         </GroupContext.Provider>
     );

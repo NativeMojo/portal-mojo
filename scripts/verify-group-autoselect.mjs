@@ -21,7 +21,7 @@ for (const name of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Ev
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
-const fixture = globalThis.__groupAutoselect = { calls: [], me: {}, groups: {}, listError: null, gate: null, MojoError: null };
+const fixture = globalThis.__groupAutoselect = { calls: [], me: {}, groups: {}, listError: null, groupErrors: {}, gate: null, MojoError: null };
 const REAL_CLIENT = '/packages/portal-mojo/src/client/client.ts';
 const recorder = `export * from '${REAL_CLIENT}';
 import { getAuthSnapshot } from '/packages/portal-mojo/src/client/auth.ts';
@@ -42,6 +42,7 @@ export const mojoCall = async (path, opts = {}) => {
         return { status: true, count: rows.length, data: rows.slice(0, opts.params?.size ?? 10) };
     }
     const id = Number(path.split('/')[3]);
+    if (f.groupErrors[id]) throw new f.MojoError('Denied', f.groupErrors[id]);
     return { status: true, data: path.endsWith('/member') ? { id: 1, permissions: {} } : { id, name: 'group ' + id, kind: 'organization' } };
 };`;
 const RECORDER = '/__group_autoselect_client.ts';
@@ -114,7 +115,7 @@ try {
     }
 
     async function run(name, { url = '/', storage = {}, user = null, autoSelect, me = {}, groups = {}, listError = null, gate = null }, body) {
-        Object.assign(fixture, { me, groups, listError, gate });
+        Object.assign(fixture, { me, groups, listError, gate, groupErrors: {} });
         fixture.calls.length = seen.length = 0;
         ctx = onCommit = null;
         localStorage.clear();
@@ -129,10 +130,12 @@ try {
         const root = createRoot(document.getElementById('root'));
         const props = autoSelect === undefined ? null : { autoSelect };
         try {
-            const tree = h(GroupProvider, props, h(Capture), h(PageProbe));
-            await act(() => root.render(h(QueryClientProvider, { client: qc },
-                h(React.Profiler, { id: 'provider', onRender: () => onCommit?.(qc) }, tree))));
-            await body({ warnings });
+            /** A new key replaces the provider; null leaves the page without one. */
+            const mount = key => root.render(h(QueryClientProvider, { client: qc },
+                h(React.Profiler, { id: 'provider', onRender: () => onCommit?.(qc) },
+                    key == null ? null : h(GroupProvider, { key, ...props }, h(Capture), h(PageProbe)))));
+            await act(() => mount('first'));
+            await body({ warnings, mount, qc });
             passed += 1;
             console.log(`ok    ${name}`);
         } catch (error) {
@@ -464,6 +467,84 @@ try {
                 assert.equal(stored(), '6');
                 assert.deepEqual(under(B, 5), [], 'nothing for group 5 left under B');
             });
+
+    // ── The provider is replaced, e.g. keyed by user ──────────────────
+    for (const kind of ['pick', 'clear'])
+        await run(`T1 a ${kind} kept from the first user's provider does nothing after the next one signs out`, five, async ({ mount, qc }) => {
+            const old = ctx;
+            await signOut();
+            await act(() => { mount(null); qc.clear(); });
+            await act(() => { setTokens(tokenFor(B)); mount('B'); });
+            await act(() => ctx.setActiveGroup(group(7)));
+            await signOut();
+            await act(() => kind === 'pick' ? old.setActiveGroup(group(5)) : old.clearActiveGroup());
+            assert.deepEqual([stored(), storedUid(), urlGroup()], ['7', String(B), '7']);
+            await act(() => { setTokens(tokenFor(B)); mount('B again'); });
+            active(7, B);
+            assert.deepEqual(under(B, 5), []);
+        });
+    for (const autoSelect of [false, true]) {
+        const setup = { storage: five.storage, autoSelect, groups: { [B]: [group(7), group(8)] } };
+        await run(`T2 a login pick survives a remount in the same tick, autoSelect ${autoSelect}`, setup, async ({ mount }) => {
+            await act(() => {
+                setTokens(tokenFor(B));
+                ctx.setActiveGroup(group(7));
+                mount('B');
+            });
+            active(7, B);
+            assert.deepEqual([stored(), storedUid()], ['7', String(B)]);
+            assert.deepEqual(under(B, 5), []);
+        });
+    }
+    await run('T3 that pick is not restored for the earlier user', { storage: five.storage }, async ({ mount }) => {
+        await act(() => {
+            setTokens(tokenFor(B));
+            ctx.setActiveGroup(group(7));
+            clearTokens();
+            mount(null);
+        });
+        await act(() => { setTokens(tokenFor(A)); mount('A'); });
+        groupless(A);
+        assert.deepEqual(under(A, 7), []);
+    });
+    for (const [label, rows] of [['none', []], ['several', [group(8), group(9)]]])
+        await run(`T4 a rapid return through new providers reads the list again: now ${label}`,
+            { storage: { active_group_uid: B }, user: A, autoSelect: true, groups: { [A]: [group(8)], [B]: [] } }, async ({ mount }) => {
+                active(8, A);
+                fixture.groups = { [A]: rows, [B]: [] };
+                await act(() => {
+                    flushSync(() => { setTokens(tokenFor(B)); mount('B'); });
+                    flushSync(() => { setTokens(tokenFor(A)); mount('A'); });
+                });
+                groupless(A);
+                assert.equal(lists().filter(call => call.uid === String(A)).length, 2);
+            });
+
+    // ── Another tab stored a different user's group ───────────────────
+    const otherTab = () => { localStorage.setItem('active_group_uid', A); localStorage.setItem('active_group_id', 5); };
+    for (const [what, foreign] of [["nothing when the stored one is another user's", true], ["the user's own stored one", false]])
+        await run(`U1 a failed group falls back to ${what}`, { user: B, url: '/?group=7', storage: { active_group_uid: B, active_group_id: 6 } }, async ({ qc }) => {
+            active(7, B);
+            if (foreign) otherTab();
+            fixture.groupErrors = { 7: 403 };
+            await act(() => qc.invalidateQueries({ queryKey: ['group'] }));
+            await flush(); // the fallback group loads
+            if (!foreign) return active(6, B);
+            assert.deepEqual([ctx.group, ctx.loading, urlGroup(), getActiveGroupId()], [null, false, null, null]);
+            assert.deepEqual(under(B, 5), []);
+            assert.deepEqual([stored(), storedUid()], ['5', String(A)], "the other tab's choice is kept");
+        });
+    await run('U2 signing in again does not claim the group another user stored', { user: B, url: '/?group=7' }, async ({ mount }) => {
+        otherTab();
+        await signOut();
+        await signIn(B);
+        active(7, B);
+        assert.deepEqual([stored(), storedUid()], [null, String(B)]);
+        window.history.replaceState(null, '', '/');
+        await act(() => mount('later'));
+        groupless(B);
+        assert.deepEqual(under(B, 5), []);
+    });
 
     // ── The standalone Admin app has no group context ─────────────────
     try {
