@@ -217,6 +217,23 @@ embedded-parent rows, kind chips); `RequiresGroup` wraps pages that need a
 group and shows the pick-a-group state otherwise. Do not install these in the
 standalone Admin shell; they belong to group-scoped product navigation.
 
+The stored group belongs to the user who chose it. When a different user signs
+in on the same browser, the provider starts with no group: it clears the stored
+id, its own state and `?group=`. A group link opened at that sign-in is
+therefore dropped once, and the user picks again. The same user signing in
+again keeps their group and link, and so does the first sign-in on a browser.
+Signing out alone changes nothing. No setup is needed.
+
+`<GroupProvider autoSelect>` (off by default) activates the group of a user who
+can open exactly one, when no link or stored choice names one. The server's
+list includes child groups, so a member of one group that has children can open
+several. With none or several nothing happens, and the app's own choose panel
+shows. System users (superusers, and anyone directly granted `view_groups`,
+`manage_groups`, `manage_group` or `groups`) are skipped, because they can list
+every group. A group the user clears stays cleared until the page reloads or
+another user signs in. If the list fails to load, the provider warns in the
+console and stays groupless.
+
 A cached group and membership remain resolved during network errors and server
 5xx responses. The URL, stored selection and active-group signal stay in place.
 An unresolved initial group still follows the URL/stored fallback chain.

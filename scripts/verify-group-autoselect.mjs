@@ -1,0 +1,317 @@
+// verify-group-autoselect — whose group the portal starts with (#5916).
+//
+//   - A different user signing in on the same browser must not inherit the
+//     previous user's group: not from storage, the mounted provider or
+//     `?group=`, and no request for it may leave under the new user.
+//   - `<GroupProvider autoSelect>` activates the group of a non-system user
+//     who can open exactly one, and otherwise does nothing.
+//
+// Mounted: real React, TanStack Query, auth store and GroupProvider. Only
+// `./client` is replaced, in group.tsx and me.ts, by a recorder that keeps
+// {path, params, uid} for every request that passes its `beforeSend` guard.
+// Every case runs and reports; the script exits 1 if any failed.
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { JSDOM } from 'jsdom';
+import { createServer } from 'vite';
+
+const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost/' });
+for (const name of ['window', 'document', 'HTMLElement', 'HTMLInputElement', 'Event', 'Node', 'localStorage', 'sessionStorage']) globalThis[name] = dom.window[name];
+globalThis.IS_REACT_ACT_ENVIRONMENT = true;
+window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
+
+const fixture = globalThis.__groupAutoselect = { calls: [], me: {}, groups: {}, listError: null, MojoError: null };
+const REAL_CLIENT = '/packages/portal-mojo/src/client/client.ts';
+const recorder = `export * from '${REAL_CLIENT}';
+import { getAuthSnapshot } from '/packages/portal-mojo/src/client/auth.ts';
+const f = globalThis.__groupAutoselect;
+const record = (path, params) => { const { uid } = getAuthSnapshot(); f.calls.push({ path, params: params ?? null, uid }); return uid; };
+export const mojoGet = async (endpoint, id) => {
+    const uid = record(endpoint + '/' + id);
+    return { id: Number(uid), permissions: {}, ...f.me[uid] };
+};
+export const mojoCall = async (path, opts = {}) => {
+    opts.beforeSend?.();
+    opts.signal?.throwIfAborted();
+    const uid = record(path, opts.params);
+    if (path === '/api/group') {
+        if (f.listError) throw new f.MojoError('Denied', f.listError);
+        const rows = f.groups[uid] ?? [];
+        return { status: true, count: rows.length, data: rows.slice(0, opts.params?.size ?? 10) };
+    }
+    const id = Number(path.split('/')[3]);
+    return { status: true, data: path.endsWith('/member') ? { id: 1, permissions: {} } : { id, name: 'group ' + id, kind: 'organization' } };
+};`;
+const RECORDER = '/__group_autoselect_client.ts';
+const REWRITES = ['/client/group.tsx', '/client/me.ts'];
+const rewritten = new Set();
+const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true }, plugins: [{
+    name: 'group-autoselect-fixture', enforce: 'pre',
+    resolveId: id => id === RECORDER ? id : null,
+    load: id => id === RECORDER ? recorder : null,
+    transform(source, id) {
+        const suffix = REWRITES.find(name => id.split('?')[0].endsWith(name));
+        if (!suffix) return;
+        assert.ok(source.includes("from './client'"), `${suffix} must import from './client' for the fixture to take its place`);
+        rewritten.add(suffix);
+        return source.replace("from './client'", `from '${RECORDER}'`);
+    },
+}] });
+
+const React = await import('react');
+const { createRoot } = await import('react-dom/client');
+const { QueryClient, QueryClientProvider, useQuery } = await import('@tanstack/react-query');
+const h = React.createElement;
+const failures = [];
+let passed = 0;
+
+try {
+    ({ MojoError: fixture.MojoError } = await server.ssrLoadModule('/packages/portal-mojo/src/client/errors.ts'));
+    const { GroupProvider, useActiveGroup } = await server.ssrLoadModule('/packages/portal-mojo/src/client/group.tsx');
+    const { getActiveGroupId } = await server.ssrLoadModule('/packages/portal-mojo/src/client/active-group.ts');
+    const { setTokens, clearTokens, getAuthSnapshot } = await server.ssrLoadModule('/packages/portal-mojo/src/client/auth.ts');
+    assert.deepEqual([...rewritten].sort(), [...REWRITES].sort(), 'the fixture must have replaced ./client in both modules');
+
+    const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const tokenFor = uid => `${b64({ alg: 'none' })}.${b64({ uid, email: `u${uid}@example.com`, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`;
+    const A = 1, B = 2;
+    const flush = (ms = 20) => React.act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+    const act = async fn => { await React.act(async () => fn()); await flush(); };
+    const signIn = uid => act(() => setTokens(tokenFor(uid)));
+    const signOut = () => act(() => clearTokens());
+    const group = id => ({ id, name: `group ${id}`, kind: 'organization' });
+    const stored = () => localStorage.getItem('active_group_id');
+    const storedUid = () => localStorage.getItem('active_group_uid');
+    const urlGroup = () => new URLSearchParams(window.location.search).get('group');
+    const lists = () => fixture.calls.filter(call => call.path === '/api/group');
+    const under = (uid, id) => fixture.calls.filter(call => call.uid === String(uid) && (call.path.startsWith(`/api/group/${id}`) || call.params?.group === id));
+
+    let ctx = null;
+    const seen = [];
+    function Capture() {
+        ctx = useActiveGroup();
+        const uid = getAuthSnapshot().uid;
+        // Committed views only: a render React throws away reaches nobody.
+        React.useLayoutEffect(() => { seen.push({ uid, group: ctx.group?.id ?? null }); });
+        return null;
+    }
+    // A page query that takes its group from the signal, as scoped calls do.
+    function PageProbe() {
+        const { group: active } = useActiveGroup();
+        const { uid } = getAuthSnapshot();
+        useQuery({
+            queryKey: ['page', active?.id ?? null, uid],
+            enabled: !!active,
+            staleTime: 0,
+            queryFn: () => { fixture.calls.push({ path: '/api/page', params: { group: getActiveGroupId() }, uid: getAuthSnapshot().uid }); return 1; },
+        });
+        return null;
+    }
+
+    async function run(name, { url = '/', storage = {}, user = null, autoSelect, me = {}, groups = {}, listError = null }, body) {
+        Object.assign(fixture, { me, groups, listError });
+        fixture.calls.length = seen.length = 0;
+        ctx = null;
+        localStorage.clear();
+        sessionStorage.clear();
+        for (const [key, value] of Object.entries(storage)) localStorage.setItem(key, String(value));
+        window.history.replaceState({ idx: 3 }, '', url);
+        if (user) setTokens(tokenFor(user));
+        const warnings = [];
+        const { warn } = console;
+        console.warn = (...args) => { warnings.push(args.join(' ')); };
+        const qc = new QueryClient();
+        const root = createRoot(document.getElementById('root'));
+        const props = autoSelect === undefined ? null : { autoSelect };
+        try {
+            await act(() => root.render(h(QueryClientProvider, { client: qc }, h(GroupProvider, props, h(Capture), h(PageProbe)))));
+            await body({ warnings });
+            passed += 1;
+            console.log(`ok    ${name}`);
+        } catch (error) {
+            failures.push(name);
+            console.error(`FAIL  ${name}\n      ${String(error?.message ?? error).split('\n').join('\n      ')}`);
+        } finally {
+            console.warn = warn;
+            await React.act(async () => root.unmount());
+            qc.clear();
+            clearTokens({ silent: true });
+        }
+    }
+    const groupless = uid => {
+        assert.equal(ctx.group, null, 'no group is active');
+        assert.equal(ctx.loading, false, 'nothing is loading');
+        assert.equal(getActiveGroupId(), null, 'the active-group signal is empty');
+        assert.equal(urlGroup(), null, '?group= is gone');
+        assert.equal(stored(), null, 'no group is stored');
+        assert.equal(storedUid(), String(uid), 'the stored user is the current one');
+    };
+    const active = (id, uid) => {
+        assert.equal(ctx.group?.id, id, `group ${id} is active`);
+        assert.equal(urlGroup(), String(id), `?group=${id}`);
+        assert.equal(storedUid(), String(uid));
+    };
+
+    // ── A different user ──────────────────────────────────────────────
+    await run('A  another user on the same mount starts with no group', { user: A }, async () => {
+        await act(() => ctx.setActiveGroup(group(5)));
+        active(5, A);
+        assert.equal(under(A, 5).some(call => call.path === '/api/page'), true, 'control: the page probe does send the group');
+        await signOut();
+        await signIn(B);
+        groupless(B);
+        assert.deepEqual(under(B, 5), [], 'nothing for group 5 left under B');
+        assert.deepEqual(window.history.state, { idx: 3 }, "the router's history state is kept");
+    });
+    await run('A2 a direct switch, with no sign-out between, resets too', { user: A, storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        assert.equal(ctx.group?.id, 5);
+        await signIn(B);
+        groupless(B);
+        assert.deepEqual(under(B, 5), []);
+    });
+    await run("A3 a returning user's own cached group is not shown for a moment", { user: B }, async () => {
+        await act(() => ctx.setActiveGroup(group(5)));
+        await signIn(A);
+        await act(() => ctx.setActiveGroup(group(5)));
+        fixture.calls.length = seen.length = 0;
+        await signIn(B);
+        groupless(B);
+        assert.deepEqual(seen.filter(view => view.uid === String(B) && view.group !== null), [], 'no committed view under B has a group');
+        assert.deepEqual(under(B, 5), [], 'nothing for group 5 left under B');
+    });
+    await run('A4 another tab signed B in and stored their choice: it is kept', { user: A, storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        await act(() => {
+            localStorage.setItem('active_group_uid', String(B));
+            localStorage.setItem('active_group_id', '7');
+            setTokens(tokenFor(B));
+        });
+        assert.equal(ctx.group, null, "A's group is dropped in this tab");
+        assert.equal(urlGroup(), null);
+        assert.equal(stored(), '7', "B's own stored choice survives");
+        assert.deepEqual(under(B, 5), []);
+    });
+    await run('B  another user on a fresh mount: storage and link are dropped', { user: B, url: '/?group=5&x=1#/users', storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        groupless(B);
+        assert.equal(window.location.search + window.location.hash, '?x=1#/users', 'the rest of the address is kept');
+        assert.deepEqual(under(B, 5), []);
+        await act(() => ctx.setActiveGroup(group(6)));
+        active(6, B);
+        assert.equal(stored(), '6', 'B can choose afterwards');
+    });
+    await run('B2 signed out at mount, then another user signs in', { url: '/?group=5', storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        assert.equal(urlGroup(), '5');
+        await signIn(B);
+        groupless(B);
+        assert.deepEqual(under(B, 5), []);
+    });
+    // ── The same user, a first sign-in, a sign-out ────────────────────
+    await run('C  the same user keeps group and link', { user: A, url: '/?group=5', storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        active(5, A);
+        await signOut();
+        await signIn(A);
+        active(5, A);
+        assert.equal(stored(), '5');
+    });
+    await run('D  the first sign-in on a browser keeps a group link', { user: A, url: '/?group=5' }, async () => active(5, A));
+    await run('D2 so does signing in after the page opened', { url: '/?group=5' }, async () => {
+        await signIn(A);
+        active(5, A);
+    });
+    await run('E  signing out alone changes nothing', { user: A, url: '/?group=5', storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        await signOut();
+        assert.deepEqual([stored(), storedUid(), urlGroup()], ['5', String(A), '5']);
+    });
+
+    // ── autoSelect ────────────────────────────────────────────────────
+    const one = { [A]: [group(8)] };
+    await run('F  exactly one group is activated', { user: A, autoSelect: true, groups: one }, async () => {
+        active(8, A);
+        assert.equal(stored(), '8');
+        assert.deepEqual(lists().map(call => call.params), [{ size: 2 }], 'one list call, size 2');
+    });
+    for (const [label, rows] of [['none', []], ['several', [group(8), group(9), group(10)]]])
+        await run(`G  ${label}: nothing happens`, { user: A, autoSelect: true, groups: { [A]: rows } }, async () => {
+            groupless(A);
+            assert.equal(lists().length, 1);
+        });
+    const system = [{ is_superuser: true }, ...['view_groups', 'manage_groups', 'manage_group', 'groups'].map(name => ({ permissions: { [name]: true } })), { permissions: { view_groups: 1 } }];
+    for (const grant of system)
+        await run(`H  system user ${JSON.stringify(grant)}: no list call`, { user: A, autoSelect: true, groups: one, me: { [A]: grant } }, async () => {
+            assert.equal(fixture.calls.some(call => call.path === '/api/user/me'), true, 'control: the user was loaded');
+            assert.equal(lists().length, 0);
+            groupless(A);
+        });
+    await run('H2 user-level admin alone is not a system group viewer', { user: A, autoSelect: true, groups: one, me: { [A]: { permissions: { admin: true, view_groups: false } } } }, async () => {
+        assert.equal(lists().length, 1);
+        active(8, A);
+    });
+    for (const autoSelect of [undefined, false])
+        await run(`I  autoSelect=${autoSelect}: no list call and no user call`, { user: A, autoSelect, groups: one }, async () => {
+            await act(() => ctx.setActiveGroup(group(5)));
+            await act(() => ctx.clearActiveGroup());
+            groupless(A);
+            assert.deepEqual(fixture.calls.filter(call => ['/api/group', '/api/user/me'].includes(call.path)), []);
+        });
+    await run('J  a cleared group stays cleared', { user: A, autoSelect: true, groups: one }, async () => {
+        active(8, A);
+        await act(() => ctx.clearActiveGroup());
+        groupless(A);
+        assert.equal(lists().length, 1, 'no second list call');
+    });
+    await run('J2 also when the cleared group came from a link', { user: A, autoSelect: true, groups: one, url: '/?group=5' }, async () => {
+        await act(() => ctx.clearActiveGroup());
+        groupless(A);
+        assert.equal(lists().length, 0);
+    });
+    await run('K  a group link wins, with no list call', { user: A, autoSelect: true, groups: one, url: '/?group=5' }, async () => {
+        active(5, A);
+        assert.equal(lists().length, 0);
+    });
+    await run('K2 a stored group wins, with no list call', { user: A, autoSelect: true, groups: one, storage: { active_group_id: 5, active_group_uid: A } }, async () => {
+        assert.equal(ctx.group?.id, 5);
+        assert.equal(lists().length, 0);
+    });
+    await run('L  a failed list warns once and stays groupless', { user: A, autoSelect: true, groups: one, listError: 403 }, async ({ warnings }) => {
+        await flush();
+        assert.deepEqual(warnings, ['[portal-mojo] membership list failed to load; staying groupless']);
+        groupless(A);
+    });
+    await run("M  another user lands in their own only group, not the last user's", { user: A, autoSelect: true, groups: { [A]: [group(5)], [B]: [group(9)] } }, async () => {
+        active(5, A);
+        await signOut();
+        await signIn(B);
+        active(9, B);
+        assert.equal(stored(), '9');
+        assert.deepEqual(under(B, 5), []);
+    });
+    await run('M2 a return visit reads the list again', { user: A, autoSelect: true, groups: { [A]: [group(5)], [B]: [] } }, async () => {
+        await signIn(B);
+        fixture.groups = { [A]: [group(5), group(6)] };
+        await signIn(A);
+        groupless(A);
+        assert.equal(lists().filter(call => call.uid === String(A)).length, 2);
+    });
+
+    // ── The standalone Admin app has no group context ─────────────────
+    try {
+        const root = 'apps/portal/src';
+        const files = readdirSync(root, { recursive: true }).filter(name => /\.tsx?$/.test(name));
+        assert.ok(files.length > 0, 'control: the app has source files');
+        // Comments there mention the name; only code counts.
+        const using = files.filter(name => {
+            const code = readFileSync(join(root, name), 'utf8').replace(/\/\*[\s\S]*?\*\/|(^|\s)\/\/.*$/gm, '');
+            return /\bGroupProvider\b/.test(code);
+        });
+        assert.deepEqual(using, [], 'the standalone Admin app must not mount GroupProvider');
+        passed += 1;
+        console.log('ok    source guard: the standalone Admin app never uses GroupProvider');
+    } catch (error) {
+        failures.push('source guard');
+        console.error(`FAIL  source guard\n      ${error.message}`);
+    }
+} finally {
+    await server.close();
+}
+console.log(`\n${passed} passed, ${failures.length} failed`);
+process.exit(failures.length ? 1 : 0);

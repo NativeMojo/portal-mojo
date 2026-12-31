@@ -8,16 +8,20 @@
 //   · on activation the user's member record for that group is fetched
 //     (`/api/group/<id>/member`) — group-context permissions flow from it
 //   · URL-group failure falls back to the stored group, then to none
-import { useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
+//   · a different user signing in starts with no group (`active_group_uid`
+//     remembers whose group is stored)
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { mojoCall, mojoQueryDefaults, MojoError } from './client';
 import { getAuthSnapshot } from './auth';
-import { useAuthSnapshot } from './me';
-import type { MemberLike } from './me';
+import { useAuthSnapshot, useMe } from './me';
+import type { Me, MemberLike } from './me';
 import { GroupContext, type Group, type GroupContextValue } from './group-context';
 import { setActiveGroupSignal } from './active-group';
 
 const STORAGE_KEY = 'active_group_id';
+/** The user the stored group belongs to. Survives sign-out on purpose. */
+const UID_KEY = 'active_group_uid';
 const denied = (error: unknown) => error instanceof MojoError && [401, 403, 404].includes(error.status);
 const temporary = (error: unknown) => !(error instanceof MojoError) || error.status === 0 || error.status >= 500 || [408, 429].includes(error.status);
 const retry = (count: number, error: unknown) => !(error instanceof Error && error.name === 'AbortError') && mojoQueryDefaults().queries.retry(count, error);
@@ -63,7 +67,70 @@ function clearStoredGroupId(): void {
     } catch { /* ignore */ }
 }
 
-export function GroupProvider({ children }: { children: ReactNode }) {
+function loadStoredUid(): string | null {
+    try {
+        return localStorage.getItem(UID_KEY);
+    } catch {
+        return null;
+    }
+}
+
+function saveStoredUid(uid: string): void {
+    try {
+        localStorage.setItem(UID_KEY, uid);
+    } catch { /* storage unavailable — the mounted provider still tracks it */ }
+}
+
+// The server's Group VIEW_PERMS: these users list every group, not their own.
+// Not hasPermission(), which also passes user-level `admin`.
+const SYSTEM_GROUP_PERMS = ['view_groups', 'manage_groups', 'manage_group', 'groups'];
+function isSystemGroupViewer(me: Me): boolean {
+    return me.is_superuser === true
+        || SYSTEM_GROUP_PERMS.some((name) => me.permissions?.[name] === true || me.permissions?.[name] === 1);
+}
+
+/** Mounted only for `autoSelect`, so other portals make neither call. */
+function AutoSelectGroup({ idle, onSelect }: {
+    /** No group is active, and none was auto-selected or cleared for this user. */
+    idle: boolean;
+    onSelect(group: Group): void;
+}) {
+    const { authenticated, uid } = useAuthSnapshot();
+    const { data: me } = useMe();
+    const enabled = idle && authenticated && me != null && !isSystemGroupViewer(me);
+    const list = useQuery({
+        queryKey: ['group-autoselect', uid],
+        queryFn: ({ signal }) => mojoCall('/api/group', {
+            params: { size: 2 }, // enough to tell none, one and several apart
+            signal,
+            beforeSend() {
+                signal.throwIfAborted();
+                if (getAuthSnapshot().uid !== uid) throw new DOMException('Account changed', 'AbortError');
+            },
+        }),
+        enabled,
+        // Read once per sign-in, and never act on an earlier session's answer.
+        staleTime: Infinity,
+        gcTime: 0,
+        retry,
+    });
+    const sole = list.data?.count === 1 ? (list.data.data as Group[] | undefined)?.[0] : undefined;
+    useEffect(() => {
+        if (enabled && sole) onSelect(sole);
+    }, [enabled, sole, onSelect]);
+    useEffect(() => {
+        if (list.isError) console.warn('[portal-mojo] membership list failed to load; staying groupless');
+    }, [list.isError]);
+    return null;
+}
+
+export interface GroupProviderProps {
+    children: ReactNode;
+    /** Activate the group of a non-system user who can open exactly one. */
+    autoSelect?: boolean;
+}
+
+export function GroupProvider({ children, autoSelect = false }: GroupProviderProps) {
     const auth = useAuthSnapshot();
     const queryClient = useQueryClient();
     const [groupId, setGroupId] = useState<number | null>(() => {
@@ -72,6 +139,31 @@ export function GroupProvider({ children }: { children: ReactNode }) {
         if (Number.isFinite(urlId) && urlId > 0) return urlId;
         return loadStoredGroupId();
     });
+    /** The user `autoSelect` is finished with on this mount. */
+    const settledUid = useRef<string | null>(null);
+    // Whose group this is. When a different user signs in, drop it while
+    // rendering: an effect would be too late for a group this user has cached,
+    // because children would commit with it and start requests.
+    const [owner, setOwner] = useState(() => ({ uid: loadStoredUid(), resets: 0 }));
+    if (auth.authenticated && auth.uid != null && auth.uid !== owner.uid) {
+        const changed = owner.uid != null; // null: first sign-in on this browser
+        setOwner({ uid: auth.uid, resets: owner.resets + (changed ? 1 : 0) });
+        if (changed) {
+            setGroupId(null);
+            settledUid.current = null; // a new session: `autoSelect` may act again
+        }
+    }
+    const appliedResets = useRef(0);
+    useLayoutEffect(() => {
+        if (!auth.authenticated || auth.uid == null) return;
+        if (appliedResets.current !== owner.resets) {
+            appliedResets.current = owner.resets;
+            writeUrlGroupParam(null);
+            // Another tab may already have stored this user's own choice.
+            if (loadStoredUid() !== auth.uid) clearStoredGroupId();
+        }
+        saveStoredUid(auth.uid);
+    }, [auth.authenticated, auth.uid, owner.resets]);
     const current = useRef({ groupId, uid: auth.uid, authenticated: auth.authenticated, generation: 0 });
     const mounted = useRef(true);
     if (current.current.groupId !== groupId || current.current.uid !== auth.uid || current.current.authenticated !== auth.authenticated)
@@ -210,13 +302,25 @@ export function GroupProvider({ children }: { children: ReactNode }) {
             select(next.id);
         },
         clearActiveGroup() {
+            settledUid.current = auth.uid;
             clearStoredGroupId();
             writeUrlGroupParam(null);
             select(null);
         },
     }), [group, memberQuery.data, memberDenied, memberQuery.isLoading, groupDenied, groupQuery.isLoading, groupId, auth.authenticated, auth.uid, queryClient]);
 
-    return <GroupContext.Provider value={value}>{children}</GroupContext.Provider>;
+    const { setActiveGroup } = value;
+    const selectSole = useCallback((next: Group) => {
+        settledUid.current = auth.uid;
+        setActiveGroup(next);
+    }, [auth.uid, setActiveGroup]);
+
+    return (
+        <GroupContext.Provider value={value}>
+            {autoSelect && <AutoSelectGroup idle={groupId == null && settledUid.current !== auth.uid} onSelect={selectSole} />}
+            {children}
+        </GroupContext.Provider>
+    );
 }
 
 /** Active-group context. Throws outside <GroupProvider> — mount it app-wide. */
