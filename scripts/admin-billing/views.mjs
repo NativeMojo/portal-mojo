@@ -50,16 +50,16 @@ export default {
     },
     'a page that only names a bill does not open it': async () => {
         await open('/payments?billing_tab=online', OPERATOR);
-        const [attempt] = await list('attempt'), before = (await list('invoice_view')).length;
+        const [attempt] = await list('attempt'), newest = async () => (await list('invoice_view', { sort: '-id', size: 1 }))[0].id, before = await newest();
         await open(`/payments?billing_tab=online&search=${attempt.uuid}`, OPERATOR);
         await click(await wait(() => rows()[0], 'the online try'));
         await opened(attempt.invoice_number);
         assert.equal(sent('GET', /\/invoice\/\d+$/).length, 0, 'the number comes from the list');
-        assert.equal((await list('invoice_view')).length, before);
+        assert.equal(await newest(), before);
     },
     'the list says when, who, how and from where, newest first': async () => {
         await open('/invoices', OPERATOR);
-        const seen = (await list('invoice_view')).find((row) => row.recipient), bill = await api(`/api/billing/invoice/${seen.invoice_id}`, { params: { refresh: 1 } });
+        const seen = (await list('invoice_view', { way: 'link' })).find((row) => row.recipient), bill = await api(`/api/billing/invoice/${seen.invoice_id}`, { params: { refresh: 1 } });
         await open(`/invoices?search=${bill.number}`, OPERATOR);
         await openRow(bill.number);
         await wait(() => buttons('Views').length, 'the section');
