@@ -66,26 +66,30 @@ export default {
         const sections = [...dialog().querySelectorAll('nav button, [role="tab"], .detail-nav button')].map((found) => found.textContent.trim());
         assert.equal(sections[sections.indexOf('Emails') + 1], 'Views', `after Emails: ${sections}`);
         await click('Views');
-        await wait(() => cells().some(([, who]) => who === 'Link sent to pat@example.com'), 'the emailed link');
+        await wait(() => cells().length > 0, 'the list');
         assert.deepEqual([...table().querySelectorAll('thead th')].map((head) => head.textContent.trim()), ['When', 'Who', 'How', 'From']);
-        const found = cells();
-        const has = (who, how, from) => assert(found.some((row) => row[1] === who && row[2] === how && row[3] === from), `${who}, ${how}, ${from} in ${JSON.stringify(found)}`);
-        has('Link sent to pat@example.com', 'Link', '192.0.2.44Safari on iPhone');
-        has('Passed-on link', 'Link', '192.0.2.81Edge on Windows');
-        // The mock's example customer is whoever first asks it.
-        const person = found.find((row) => row[2] === 'Signed in')[1];
-        assert(person && !/link/i.test(person), person);
-        has(person, 'Signed in', '198.51.100.7Edge on Windows');
-        has(person, 'Printed', '198.51.100.7Edge on Windows');
-        assert.equal(found[0][2], 'Staff', 'whoever opened it now is on top');
+        assert.equal(cells()[0][2], 'Staff', 'whoever opened it now is on top');
         const asked = sent('GET', '/api/billing/invoice_view')[0].params;
         assert.deepEqual([asked.invoice, asked.sort], [bill.id, '-created']);
-        await click('Filter', dialog());
-        await click(await wait(() => [...table().querySelectorAll('.filter-menu-item')].find((entry) => entry.textContent.trim() === 'How'), 'the filter'));
-        await choose(await wait(() => dialog().querySelector('form [role="combobox"], form [aria-haspopup="listbox"], form select, form input'), 'its choices'), 'Printed');
-        await click('Apply', dialog());
-        await wait(() => cells().length === 1 && cells()[0][2] === 'Printed', 'only the printed one');
-        assert.equal(sent('GET', '/api/billing/invoice_view').at(-1).params.way, 'print');
+        // Other checks open this bill too, so look at one way at a time.
+        const only = async (how, way) => {
+            await click('Filter', dialog());
+            await click(await wait(() => [...table().querySelectorAll('.filter-menu-item')].find((entry) => entry.textContent.trim() === 'How'), 'the filter'));
+            await choose(await wait(() => dialog().querySelector('form [role="combobox"], form [aria-haspopup="listbox"], form select, form input'), 'its choices'), how);
+            await click('Apply', dialog());
+            await wait(() => cells().length && cells().every((row) => row[2] === how), `only ${how}`);
+            assert.equal(sent('GET', '/api/billing/invoice_view').at(-1).params.way, way);
+            const found = cells().map(([, who, , from]) => [who, from]);
+            await click('Clear all', dialog());
+            await wait(() => !buttons('Clear all', dialog()).length && cells().length > found.length, 'all of them again');
+            return found;
+        };
+        assert.deepEqual(await only('Link', 'link'), [['Link sent to pat@example.com', '192.0.2.44Safari on iPhone'], ['Passed-on link', '192.0.2.81Edge on Windows']]);
+        // The mock's example customer is whoever first asks it.
+        const [[person, from]] = await only('Signed in', 'customer');
+        assert(person && !/link/i.test(person), person);
+        assert.equal(from, '198.51.100.7Edge on Windows');
+        assert.deepEqual(await only('Printed', 'print'), [[person, from]]);
     },
     'nobody has opened it yet, the list loads, and it could not be read': async () => {
         const bill = await issued();
