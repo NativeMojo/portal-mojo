@@ -34,7 +34,7 @@ import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-q
 import { mojoCall, mojoDelete, mojoGet, mojoSave, type Envelope } from './client';
 import { ActionRefusedError, readActionResult, type ActionResult } from './action-result';
 import { withFreshAuth } from './auth';
-import { useCreateScope } from './create-scope';
+import { useCreate } from './create-scope';
 import { useModel, useModelList } from './hooks';
 import type { ModelForm, Params } from './types';
 
@@ -177,12 +177,12 @@ export function defineModel<T extends { id: number | string }>(config: ModelConf
 
         useSave: () => {
             const qc = useQueryClient();
-            const scope = useCreateScope(endpoint);
+            const create = useCreate<T>(endpoint);
             return useMutation({
                 mutationFn: async ({ id, changes }: SaveVars) => {
-                    const row = await withFreshAuth(() => id == null
-                        ? mojoSave<T>(endpoint, id, scope(changes))
-                        : mojoSave<T>(endpoint, id, changes, { unscoped: true }));
+                    const row = await withFreshAuth(id == null
+                        ? create(changes)
+                        : () => mojoSave<T>(endpoint, id, changes, { unscoped: true }));
                     return sanitizeRow ? sanitizeRow(row) : row;
                 },
                 onSuccess: (row) => {

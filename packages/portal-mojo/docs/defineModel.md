@@ -64,6 +64,15 @@ its two kinds of call differently:
   or pass it as `null` for none. With no active group nothing is added, and
   on a REQUIRED family the dev tripwire stops a create that carries no key.
   On an unregistered endpoint a create sends only your `changes`.
+  - *Which group.* Under a `GroupProvider`, the one last rendered when the
+    create starts. To create in a group picked in the same handler, pass the
+    key yourself. Without a provider, the active-group signal at that moment.
+    A fresh-auth retry repeats the first body.
+  - *If the user changes.* An added group belongs to the user it was read for.
+    If that user is no longer the one signed in when the request goes out, the
+    create rejects with an `AbortError` and sends nothing.
+  - *`undefined` is not `null`.* A key set to `undefined` counts as yours, so
+    no group is added, and JSON then drops it. Send `null` to say "none".
 
 List reads (`useList`) are scoped only by the params you pass.
 

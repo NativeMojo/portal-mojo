@@ -16,7 +16,8 @@
 //     reaches the recorder.
 //   - A collection create is NOT a record call: on a registered family it
 //     sends the active group, unless the caller's `changes` carry the key
-//     (cases D and G-L).
+//     (cases D and G-L). An added group never leaves under another user's
+//     session, and a retry repeats the first body (cases M-O).
 import assert from 'node:assert/strict';
 import { JSDOM } from 'jsdom';
 import { createServer } from 'vite';
@@ -27,9 +28,10 @@ globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 window.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
 
 const MOCK = '/packages/portal-mojo/src/client/mock.ts';
-const fixture = globalThis.__modelScope = { calls: [] };
+// `gate` holds a request in preRequest; `answer` runs once it is recorded, before the mock replies.
+const fixture = globalThis.__modelScope = { calls: [], gate: null, answer: null };
 const recorder = `export * from '${MOCK}'; import { mockFetch as real } from '${MOCK}';
-export const mockFetch = async (path, opts) => { globalThis.__modelScope.calls.push({ method: opts.method ?? 'GET', path, params: opts.params, body: opts.body }); return real(path, opts); };`;
+export const mockFetch = async (path, opts) => { globalThis.__modelScope.calls.push({ method: opts.method ?? 'GET', path, params: opts.params, body: opts.body }); await globalThis.__modelScope.answer?.(); return real(path, opts); };`;
 const server = await createServer({ root: process.cwd(), appType: 'custom', logLevel: 'silent', server: { middlewareMode: true }, plugins: [{
     name: 'model-scope-recorder', enforce: 'pre',
     resolveId: id => id === '/__model_scope_mock.ts' ? id : null,
@@ -72,7 +74,7 @@ try {
     });
     const token = loginBody?.data?.access_token;
     assert.equal(typeof token, 'string', 'mock login must mint an access token');
-    client.installAuthHooks({ async preRequest() {}, authHeader: () => `Bearer ${token}` });
+    client.installAuthHooks({ async preRequest() { await fixture.gate?.(); }, authHeader: () => `Bearer ${token}` });
     const directory = await mock.mockFetch('/api/user', { headers: { Authorization: `Bearer ${token}` }, params: { size: 100 } });
     const target = directory.data.find(row => row.is_active && row.id !== 13);
     const other = directory.data.find(row => row.id !== target?.id && row.id !== 13);
@@ -207,7 +209,141 @@ try {
         setActiveGroupSignal(null);
     }
 
-    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes.');
+    // ── M-O. When the group is read, and whose it is ──
+    const { setTokens, clearTokens, setFreshAuthHandler } = await server.ssrLoadModule('/packages/portal-mojo/src/client/auth.ts');
+    const { useAuthSnapshot } = await server.ssrLoadModule('/packages/portal-mojo/src/client/me.ts');
+    const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+    const signIn = uid => setTokens(`${b64({ alg: 'none' })}.${b64({ uid, exp: Math.floor(Date.now() / 1000) + 3600 })}.x`);
+    // User 1 is in group 4 and user 2 in group 9. Like GroupProvider, both
+    // pages follow the signed-in user: one by context, one by the signal alone.
+    const groupOf = { 1: 4, 2: 9 };
+    const ContextPage = ({ children }) => React.createElement(GroupContext.Provider, { value: inGroup(groupOf[useAuthSnapshot().uid]) }, children);
+    const SignalPage = ({ children }) => {
+        const { uid } = useAuthSnapshot();
+        React.useLayoutEffect(() => { setActiveGroupSignal(groupOf[uid]); }, [uid]);
+        return children;
+    };
+    const open = async (Page, uid) => {
+        await React.act(async () => root.render(null));
+        fixture.calls.length = 0;
+        await React.act(async () => {
+            signIn(uid);
+            root.render(React.createElement(QueryClientProvider, { client: qc }, React.createElement(Page, null, React.createElement(Probe, { oneId: null }))));
+        });
+    };
+    const groupsSent = () => fixture.calls.filter(({ method, path: to }) => method === 'POST' && to === '/api/user').map(({ body }) => body.group);
+    const accountChanged = { name: 'AbortError', message: 'Account changed' };
+    /** A point the request waits at: `reached` resolves there, `release` lets it go on. */
+    const hold = () => {
+        const reached = Promise.withResolvers(), released = Promise.withResolvers();
+        return { wait: () => { reached.resolve(); return released.promise; }, reached: reached.promise, release: released.resolve };
+    };
+    const challengeFirst = before => {
+        let answered = false;
+        return async () => {
+            if (answered) return;
+            answered = true;
+            await before?.();
+            throw new client.MojoError('reauth_required', 440);
+        };
+    };
+
+    for (const hook of ['save', 'genericSave']) {
+        // M. No provider: the signal when the create starts. Nothing re-renders the hook.
+        registerEndpointScope('/api/user', { required: false });
+        setActiveGroupSignal(4);
+        await render(null, null);
+        setActiveGroupSignal(9);
+        assert.equal((await create(hook, fields())).group, 9, `M: ${hook} must carry the signal's group after a switch`);
+        setActiveGroupSignal(null);
+        let mine = fields();
+        assert.deepEqual(await create(hook, mine), mine, `M: ${hook} must send no group once the signal is cleared`);
+        registerEndpointScope('/api/user', { key: 'group' });
+
+        for (const [source, Page] of [['context', ContextPage], ['signal', SignalPage]]) {
+            const label = `${hook}, group from the ${source}`;
+            // N. Another user signs in while the request waits in preRequest.
+            await open(Page, 1);
+            const held = hold();
+            fixture.gate = held.wait;
+            await run(async () => {
+                const result = assert.rejects(probe[hook].mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a waiting create must stop when the user changes`);
+                await held.reached;
+                signIn(2);
+                held.release();
+                await result;
+            });
+            fixture.gate = null;
+            assert.deepEqual(groupsSent(), [], `N: ${label}: nothing must be sent for the last user`);
+            await create(hook, fields());
+            assert.deepEqual(groupsSent(), [9], `N: ${label}: the new user's own create carries their group`);
+
+            // A callback kept from the last user's page, after that page is gone.
+            await open(Page, 1);
+            const kept = probe[hook];
+            await open(Page, 2);
+            await run(() => assert.rejects(kept.mutateAsync({ id: null, changes: fields() }), accountChanged, `N: ${label}: a kept callback must stop`));
+            assert.deepEqual(groupsSent(), [], `N: ${label}: a kept callback must send nothing`);
+
+            // TanStack starts a mutation a little later, with the newest render: this is user 2's create.
+            await open(Page, 1);
+            await run(() => {
+                signIn(2);
+                return probe[hook].mutateAsync({ id: null, changes: fields() });
+            });
+            assert.deepEqual(groupsSent(), [9], `N: ${label}: a create in the same tick as the sign-in must not carry the last user's group`);
+        }
+
+        // With nothing added there is nothing to protect: the create goes out as before.
+        for (const [what, extra, registered] of [['their own group', { group: 7 }, true], ['an unregistered endpoint', {}, false]]) {
+            await open(ContextPage, 1);
+            if (!registered) resetEndpointScopes();
+            const kept = probe[hook];
+            await open(ContextPage, 2);
+            mine = { ...fields(), ...extra };
+            await run(() => kept.mutateAsync({ id: null, changes: mine }));
+            assert.deepEqual(sent('POST', '/api/user').body, mine, `N: ${hook} with ${what} is sent unchanged`);
+            registerEndpointScope('/api/user', { key: 'group' });
+        }
+
+        // An own `undefined` key is the caller's: no group is added, and JSON drops the key.
+        await open(ContextPage, 1);
+        mine = fields();
+        assert.deepEqual(JSON.parse(JSON.stringify(await create(hook, { ...mine, group: undefined }))), mine, `N: ${hook} must not replace the caller's undefined`);
+    }
+
+    // O. The fresh-auth retry (useSave only).
+    for (const [source, Page] of [['context', ContextPage], ['signal', SignalPage]]) {
+        await open(Page, 1);
+        const held = hold();
+        fixture.answer = challengeFirst(held.wait);
+        setFreshAuthHandler(async () => true);
+        await run(async () => {
+            const result = assert.rejects(probe.save.mutateAsync({ id: null, changes: fields() }), accountChanged, `O: ${source}: the retry must stop when the user changed`);
+            await held.reached;
+            signIn(2);
+            held.release();
+            await result;
+        });
+        assert.deepEqual(groupsSent(), [4], `O: ${source}: the retry must not go out under the new user`);
+    }
+    await render(null, null);
+    await run(() => signIn(1));
+    setActiveGroupSignal(4);
+    fixture.calls.length = 0;
+    fixture.answer = challengeFirst();
+    // The group changes between the 440 and the retry.
+    setFreshAuthHandler(async () => { setActiveGroupSignal(9); return true; });
+    await run(() => probe.save.mutateAsync({ id: null, changes: fields() }));
+    const [first, retry, ...more] = fixture.calls.filter(({ method }) => method === 'POST').map(({ body }) => body);
+    assert.equal(first.group, 4, 'O: the first request carries the group at the start');
+    assert.deepEqual([retry, more], [first, []], 'O: one retry, with the first body');
+    fixture.answer = null;
+    setFreshAuthHandler(null);
+    setActiveGroupSignal(null);
+    await run(() => clearTokens());
+
+    console.log('Model scope: action, update (useSave and useSaveModel), get, delete and mojoAction send no group on record routes and pass a required family; a create on a registered family sends the active group unless the caller passes one, and on any other endpoint only the caller\'s changes; an added group never leaves under another user, and a retry repeats the first body.');
 } finally {
     await React.act(async () => root.unmount());
     qc.clear();
