@@ -438,6 +438,33 @@ try {
             assert.equal(stored(), '6');
         });
 
+    // ── A login handler that signs in and picks a group ───────────────
+    const pickSix = old => old.setActiveGroup(group(6));
+    const logins = [
+        ['after the sign-in renders', async old => {
+            await signIn(B);
+            await act(() => pickSix(old));
+        }],
+        ['one microtask after the sign-in', old => act(async () => {
+            setTokens(tokenFor(B));
+            await Promise.resolve();
+            pickSix(old);
+        })],
+        ['in the same tick as the sign-in', old => act(() => {
+            setTokens(tokenFor(B));
+            pickSix(old);
+        })],
+    ];
+    for (const [page, setup, leave] of [['a page opened signed out', { storage: five.storage }, false], ['the signed-out page', five, true]])
+        for (const [when, login] of logins)
+            await run(`S  a login handler from ${page} picks for the new user ${when}`, setup, async () => {
+                if (leave) await signOut();
+                await login(ctx);
+                active(6, B);
+                assert.equal(stored(), '6');
+                assert.deepEqual(under(B, 5), [], 'nothing for group 5 left under B');
+            });
+
     // ── The standalone Admin app has no group context ─────────────────
     try {
         const root = 'apps/portal/src';

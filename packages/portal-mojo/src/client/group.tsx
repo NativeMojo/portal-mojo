@@ -180,18 +180,18 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
         if (!denial) deniedGroups.set(key, denial = { group: false, member: false });
         return denial;
     };
-    const select = (id: number | null) => {
-        selection.current = { ...selection.current, id };
+    const select = (id: number | null, uid = selection.current.uid) => {
+        selection.current = { ...selection.current, uid, id };
         current.current = { ...current.current, groupId: id, generation: current.current.generation + 1 };
         rerender();
     };
+    /** Whose group a pick or a clear changes. While signed out, the group still
+     *  belongs to whoever had it last. */
+    const actor = () => getAuthSnapshot().uid ?? selection.current.uid;
     /** A callback kept from one user's session must not act for another user.
-     *  While signed out, the group still belongs to whoever had it last: their
-     *  own clear at sign-out counts, an earlier user's callback does not. */
-    const outdated = () => {
-        const uid = getAuthSnapshot().uid ?? selection.current.uid;
-        return auth.uid != null && uid != null && uid !== auth.uid;
-    };
+     *  One from a signed-out page has no user: it acts for whoever signs in,
+     *  so a login handler can pick the new user's group. */
+    const outdated = () => auth.uid != null && actor() != null && actor() !== auth.uid;
     const assert = (id: number, uid: typeof auth.uid, generation: number, signal: AbortSignal) => {
         signal.throwIfAborted();
         const actor = getAuthSnapshot();
@@ -310,16 +310,16 @@ export function GroupProvider({ children, autoSelect = false }: GroupProviderPro
             }
             saveStoredGroupId(next.id);
             writeUrlGroupParam(next.id);
-            select(next.id);
+            select(next.id, actor()); // the sign-in may not have rendered yet
         },
         clearActiveGroup() {
             if (outdated()) return;
             // Not auth.uid: this callback may be from before the first sign-in.
             // Signed out, the clear counts for the user the group belongs to.
-            settledUid.current = getAuthSnapshot().uid ?? selection.current.uid;
+            settledUid.current = actor();
             clearStoredGroupId();
             writeUrlGroupParam(null);
-            select(null);
+            select(null, actor());
         },
     }), [group, memberQuery.data, memberDenied, memberQuery.isLoading, groupDenied, groupQuery.isLoading, groupId, auth.authenticated, auth.uid, queryClient]);
 

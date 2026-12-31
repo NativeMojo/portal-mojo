@@ -224,9 +224,10 @@ therefore dropped once, and the user picks again. One stored id is kept: a
 choice this same user already made in another tab. This tab still starts with no
 group, and the next page load uses that choice. `setActiveGroup` and
 `clearActiveGroup` do nothing when called from one user's page after a different
-user has signed in, for example after a slow save. The same user signing in
-again keeps their group and link, and so does the first sign-in on a browser.
-Signing out alone changes nothing. No setup is needed.
+user has signed in, for example after a slow save. Called from a signed-out page
+they act for whoever signs in, so a login handler can pick the new user's group.
+The same user signing in again keeps their group and link, and so does the first
+sign-in on a browser. Signing out alone changes nothing. No setup is needed.
 
 `<GroupProvider autoSelect>` (off by default) activates the group of a user who
 can open exactly one, when no link or stored choice names one. The server's
