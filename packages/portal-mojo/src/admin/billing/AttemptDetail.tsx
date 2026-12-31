@@ -41,10 +41,10 @@ export function methodText({ kind, brand, last4, exp_month, exp_year }: PaymentM
 }
 
 function AttemptDetail({ id, close }: { id: number; close: () => void }) {
-    const { context } = useBillingScope();
+    const { context, params } = useBillingScope();
     const { data: row, error } = PaymentAttemptModel.useOne(id);
-    // It names its bill and its customer only by id.
-    const bill = InvoiceModel.useOne(row?.invoice_id ?? null).data;
+    // It names its bill and its customer only by id. The list: reading the bill itself would count as opening it.
+    const own = params({ id: row?.invoice_id }), bill = InvoiceModel.useList(own ?? {}, { enabled: own != null && row != null }).data?.rows[0];
     if (!row) return <RecordPending error={error} close={close} />;
     const { text, tone } = attemptChip(row);
     const failure = row.failure_code && FAILURE_LABELS[row.failure_code];

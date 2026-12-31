@@ -240,6 +240,20 @@ was taken back, and a refund once it was sent. The menu of an issued bill has th
 allow it. The Emails section of a bill lists what was sent, to whom, and the result.
 "No known result" is an email that may have arrived.
 
+The Views section of a bill lists who opened it, when, how and from where. Every opening is
+a row, and nobody can change or delete one. It needs `view_billing` or `manage_billing`.
+
+| How | Who opened it |
+|---|---|
+| Signed in | A customer, on their own page |
+| Link | Someone with a link. It says which address the link was emailed to, and that email may have been forwarded. "Passed-on link" was sent to no address |
+| Printed | Whoever asked for the page to print |
+| Staff | Someone who opened the bill here |
+
+The page of a bill counts once each time it is opened. What it reads again by itself, or after
+an action, is sent with `refresh` and adds nothing. A page of your own that only needs the number
+of a bill asks the list, `InvoiceModel.useList({ id })`: `useOne` counts as opening it.
+
 A company's logo, color and footer are at Setup, under "Look". The logo is the
 `https://` address of a picture. The printed bill, the page behind a pay link and
 emails use them. An issued bill keeps what it had.

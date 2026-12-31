@@ -264,6 +264,8 @@ export interface ModelTableProps<T extends { id: RowId }> {
     presets?: Preset[];
     eyebrow?: string;
     title: string;
+    /** What an empty table says in place of "No … yet". */
+    emptyTitle?: string;
     /** Reuse the containing page heading. Keep the table named and restore its heading in fullscreen. */
     embedded?: boolean;
     /** Whether the backend model exposes a real search contract. */
@@ -1007,7 +1009,7 @@ function ModelTableView<T extends { id: RowId }>(props: ModelTableProps<T> & {
                                             {clearable && <button className="btn" onClick={() => p.clearFilters(owned)}>Clear filters</button>}
                                         </>
                                     ) : (
-                                        <h3>No {title.toLowerCase()} yet</h3>
+                                        <h3>{props.emptyTitle ?? `No ${title.toLowerCase()} yet`}</h3>
                                     )}
                                 </div>
                             </td></tr>

@@ -3,7 +3,7 @@ import { requireRow, type BillingModel } from '../../billing/request';
 import type {
     AccountingConnection, AccountingConnectionRow, AccountingLink, AccountingLinkRow, Approval, ApprovalRow, BillingAccount,
     BillingAccountRow, BillingEvent, BillingEventRow, BillingNotice, BillingPlan, BillingPlanRow, BillingProvider, BillingProviderRow,
-    CreditNote, CreditNoteRow, Discount, DiscountRow, Dispute, DisputeRow, Invoice, InvoicePreview, InvoiceRow, Issuer, IssuerRow,
+    CreditNote, CreditNoteRow, Discount, DiscountRow, Dispute, DisputeRow, Invoice, InvoicePreview, InvoiceRow, InvoiceViewRow, Issuer, IssuerRow,
     Payment, PaymentAttempt, PaymentAttemptRow, PaymentRow, Payout, PayoutItem, PayoutRow, PendingItem, PendingItemRow, ProviderEvent,
     ProviderEventRow, Refund, RefundRow, ShippingOption, ShippingOptionRow, Subscription, SubscriptionRow, TaxExemption,
     TaxExemptionRow, TaxRecord, TaxRecordRow,
@@ -97,6 +97,7 @@ export const PayoutModel = billingModel<PayoutRow, Payout>('payout', { view: SYS
 export const PayoutItemModel = billingModel<PayoutItem>('payout_item', { view: SYS_VIEW });
 
 export const BillingEventModel = billingModel<BillingEventRow, BillingEvent>('event', { view: VIEW });
+export const InvoiceViewModel = billingModel<InvoiceViewRow>('invoice_view', { view: VIEW });
 
 export const DiscountModel = billingModel<DiscountRow, Discount>('discount', {
     view: VIEW, manage: MANAGE, actions: rows(MANAGE, 'end'),

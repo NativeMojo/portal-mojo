@@ -72,7 +72,8 @@ const openUseTransfer = (context: GroupContextValue | null, bills: Bill[]) =>
 
 function UseTransferForm({ dialog, bills }: { dialog: FormDialog<Invoice>; bills: Bill[] }) {
     const [id, setId] = useState(bills.length === 1 ? bills[0]!.id : null), { mutateAsync } = useBillingAction(InvoiceModel, 'use_transfer');
-    const row = InvoiceModel.useOne(id).data ?? bills.find((bill) => bill.id === id);
+    // The list: reading the bill itself would count as opening it.
+    const own = useBillingScope().params({ id }), row = InvoiceModel.useList(own ?? {}, { enabled: own != null && id != null }).data?.rows[0] ?? bills.find((bill) => bill.id === id);
     const text = (bill: Bill) => `${bill.number}, ${money(bill.balance_amount, bill.currency)} owed, due ${fmt.date(bill.due_on)}`;
     return (
         <WriteForm

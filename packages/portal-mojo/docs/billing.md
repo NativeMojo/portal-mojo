@@ -58,7 +58,7 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
 | A second person | `ApprovalModel` |
 | Paying online | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
 | Plans | `BillingPlanModel`, `SubscriptionModel` |
-| Emails that were sent | `BillingNoticeModel` |
+| Emails that were sent, and who opened an invoice | `BillingNoticeModel`, `InvoiceViewModel` |
 | Accounting | `AccountingConnectionModel`, `AccountingLinkModel` |
 | Money that goes back, or to the business's bank | `RefundModel`, `DisputeModel`, `PayoutModel`, `PayoutItemModel` |
 | Tax | `TaxExemptionModel`, `TaxRecordModel` |

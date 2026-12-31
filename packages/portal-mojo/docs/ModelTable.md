@@ -318,7 +318,8 @@ icon itself small. Make the clickable box large.
 
 Use `embedded` on a ModelTable when a page heading already names the collection.
 Keep supplying a meaningful title for assistive technology, empty states and
-fullscreen. Empty first pages omit the pager. Filters and search remain usable.
+fullscreen. `emptyTitle` takes the place of "No … yet" when an empty table needs its
+own words. Empty first pages omit the pager. Filters and search remain usable.
 
 For an unsorted table with plain string headings, put `mojo-stack-records`
 on its containing block. At 580 CSS pixels or less the rows become labelled
