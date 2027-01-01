@@ -193,6 +193,7 @@ const REPLIES = {
     'my autopay': { 14834: 'enabled:b max_amount:n? starts_on:d? method:o? text:s version:s' },
     'my print link': { 14836: 'url:s expires_at:t' },
     notice: { 14836: 'id:n created:t kind:s recipient:s status:s sent_at:t? account_id:n invoice_id:n? invoice_number:s? account:o' },
+    invoice_view: { 15866: 'id:n created:t invoice_id:n way:s actor_name:s? user_id:n? actor:o recipient:s ip:s? user_agent:s' },
     'accounting list': { 14838: `${CONNECTION} issuer_id:n` },
     accounting: { 14838: `${CONNECTION} modified:t issuer:o queue:o` },
     'accounting_link list': { 14838: DOCUMENT },
@@ -919,7 +920,7 @@ const TYPES = {
         BillingProvider: 'provider', ProviderEventRow: 'provider_event list', ProviderEvent: 'provider_event', TaxExemptionRow: 'tax_exemption list', TaxExemption: 'tax_exemption',
         TaxRecordRow: 'tax_record list', TaxRecord: 'tax_record', PaymentRef: 'payment ref', RefundRow: 'refund list', Refund: 'refund', DisputeRow: 'dispute list', Dispute: 'dispute',
         PayoutRow: 'payout list', Payout: 'payout', PayoutItem: 'payout_item', PlanRef: 'plan ref', BillingPlanRow: 'plan list', BillingPlan: 'plan', PlanPrice: 'plan price', SubscriptionRow: 'subscription list', Subscription: 'subscription',
-        ScheduledChange: 'scheduled change', BillingOptions: 'options', BillingNotice: 'notice', AccountingConnectionRow: 'accounting list',
+        ScheduledChange: 'scheduled change', BillingOptions: 'options', BillingNotice: 'notice', InvoiceViewRow: 'invoice_view', AccountingConnectionRow: 'accounting list',
         AccountingConnection: 'accounting', AccountingLinkRow: 'accounting_link list', AccountingLink: 'accounting_link', AccountingEvent: 'accounting event',
         AccountingTotal: 'accounting total', MissingCode: 'missing code',
     },
@@ -955,7 +956,7 @@ const ACCESS = {
     attempt: 'vmr -', provider: 'sys.vmc sys.c set_keys=sys.c', provider_event: 'sys.vmc -',
     refund: 'vmrf -', dispute: 'vmrf - set_payment=r', payout: 'sys.vm -', payout_item: 'sys.vm -', tax_exemption: 'vm m', tax_record: 'vm - retry=m',
     plan: 'sys.vm sys.m add_price=sys.m', subscription: 'vm m cancel=m undo_cancel=m change=m force_change=m cancel_change=m preview_change=m',
-    notice: 'vm -', accounting: 'sys.vmc sys.c', accounting_link: 'sys.vm sys.m retry=sys.m',
+    notice: 'vm -', invoice_view: 'vm -', accounting: 'sys.vmc sys.c', accounting_link: 'sys.vm sys.m retry=sys.m',
 };
 const spelled = (code) => [...code.replace('sys.', '')].map((letter) => `${code.startsWith('sys.') ? 'sys.' : ''}${LETTERS[letter]}`).sort();
 function permitted(name, { permissions, actions }) {
@@ -1107,7 +1108,7 @@ async function examples() {
         ShippingOptionModel: 'shipping_option', CreditNoteModel: 'credit_note', ApprovalModel: 'approval', PaymentAttemptModel: 'attempt',
         BillingProviderModel: 'provider', ProviderEventModel: 'provider_event', TaxExemptionModel: 'tax_exemption', RefundModel: 'refund', DisputeModel: 'dispute',
         PayoutModel: 'payout', PayoutItemModel: 'payout_item', TaxRecordModel: 'tax_record', BillingPlanModel: 'plan', SubscriptionModel: 'subscription', BillingNoticeModel: 'notice',
-        AccountingConnectionModel: 'accounting', AccountingLinkModel: 'accounting_link', InvoiceModel: 'invoice',
+        InvoiceViewModel: 'invoice_view', AccountingConnectionModel: 'accounting', AccountingLinkModel: 'accounting_link', InvoiceModel: 'invoice',
     };
     assert.deepEqual(Object.keys(names).sort(), Object.keys(admin).filter((name) => name.endsWith('Model')).sort(), 'every model is checked');
     for (const [model, name] of Object.entries(names)) {

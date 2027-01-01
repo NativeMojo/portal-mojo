@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
-import { OPERATOR, VIEWER, answer, buttons, choose, click, closed, dialog, forget, list, main, open, openRow, opened, rows, said, sent, server, wait } from './harness.mjs';
+import { OPERATOR, VIEWER, answer, buttons, choose, click, clickTwice, closed, create, dialog, forget, hold, list, main, open, openRow, opened, rows, said, sent, server, wait, write } from './harness.mjs';
 
 const { date } = await server.ssrLoadModule('/packages/portal-mojo/src/ui/format.ts');
 
 const byName = async (path, name) => (await list(path, { search: name })).find((row) => row.name === name || row.number === name);
+/** The chosen bill is read before it can be paid. */
+const payable = () => wait(() => buttons('Pay this bill')[0] && !buttons('Pay this bill')[0].disabled, 'the bill is here');
 /** The Payments of a bill. */
 const payments = async (number, user = OPERATOR) => { await open(`/invoices?search=${number}`, user); await openRow(number); await opened('Details'); await click('Payments'); };
 const says = (text) => wait(() => dialog().textContent.includes(text), `the record must say "${text}"`);
@@ -44,6 +46,7 @@ export default {
         const bill = await byName('invoice', 'INV-00021');
         assert(dialog().textContent.includes('INV-00021, $1,234.05 owed'));
         forget();
+        await payable();
         await click('Pay this bill');
         await said('The bank transfer is used');
         await closed(1);
@@ -69,6 +72,7 @@ export default {
         await opened('Use the bank transfer');
         assert(buttons('Pay this bill')[0].disabled, 'no bill is chosen yet');
         await choose('Bill', 'INV-00027');
+        await payable();
         await click('Pay this bill');
         await said('The bank transfer is used');
         await closed(1);
@@ -76,12 +80,41 @@ export default {
         // One bill is left, so there is nothing to choose.
         await click('Use it for a bill');
         await opened('INV-00011, $49.00 owed');
+        await payable();
         await click('Pay this bill');
         await closed(1);
         await says('$27.00 arrived by bank transfer and pays no bill');
         assert.deepEqual([(await byName('invoice', 'INV-00027')).status, (await byName('invoice', 'INV-00011')).status], ['paid', 'paid']);
         await click('New invoice');
         await opened('Showcase Operator');
+    },
+    'the bill on screen is paid, also when it was chosen a moment ago': async () => {
+        await open('/invoices', OPERATOR);
+        const { account } = await byName('invoice', 'INV-00027'), bills = [];
+        for (const reference of ['FIRST', 'SECOND']) bills.push(await write('invoice', await create('invoice', { account: account.id, lines: [{ description: 'Cable', quantity: 1, unit_amount: 1_000 }], reference }), 'issue'));
+        const [first, second] = bills;
+        await open('/accounts', OPERATOR);
+        await click('Money without a bill', main());
+        await click(await wait(() => rows().length === 1 && rows()[0], 'the only customer with such money'));
+        await click('Use it for a bill');
+        await opened('Use the bank transfer');
+        await choose('Bill', first.number);
+        await payable();
+        forget();
+        // The answer for the second one takes a while.
+        const release = hold();
+        await choose('Bill', second.number);
+        await wait(() => sent('GET', '/api/billing/invoice').some((call) => call.params.id === second.id), 'it is read');
+        await clickTwice('Pay this bill');
+        assert.deepEqual(sent('POST', /./).map((call) => call.path), [], 'nothing is paid before the chosen bill is here');
+        assert(buttons('Pay this bill')[0].disabled);
+        release();
+        await payable();
+        await click('Pay this bill');
+        await said('The bank transfer is used');
+        await closed(1);
+        assert.deepEqual(sent('POST', /./).map(({ path, body }) => [path, body.use_transfer.expected_revision]), [[`/api/billing/invoice/${second.id}`, second.revision]]);
+        assert.deepEqual([(await byName('invoice', first.number)).status, (await byName('invoice', second.number)).status], ['open', 'paid']);
     },
     'none is used before a returned transfer has its payment': async () => {
         const globex = await byName('account', 'Globex'), release = answer(`/api/billing/account/${globex.id}`, (row) => ({ ...row, unplaced_amount: 5_000 }));

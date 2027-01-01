@@ -71,6 +71,16 @@
 .billing-admin-sentence { display: block; min-width: 240px; }
 .billing-admin-ref { display: block; min-width: 150px; overflow-wrap: anywhere; }
 .billing-admin-when, .billing-admin-plan { display: block; min-width: 92px; }
+/* Who opened a bill: four columns in a dialog, and labels with values on a phone */
+.billing-admin-views .tbl :is(td, th) { padding-inline: 8px; }
+.billing-admin-views .tbl :is(td, th):first-child { padding-left: 20px; }
+.billing-admin-views .tbl :is(td, th):last-child { padding-right: 20px; }
+.billing-admin-views :is(.billing-admin-when, .cell-sub) { white-space: nowrap; }
+.billing-admin-viewer { display: block; min-width: 116px; overflow-wrap: anywhere; }
+@container (max-width: 580px) {
+    [data-mojo-layout="responsive"] .billing-admin-views .tbl tr:has(td[data-label]) { padding-inline: 16px; }
+    [data-mojo-layout="responsive"] .billing-admin-views .tbl td[data-label] { padding-inline: 0; }
+}
 .billing-admin-color { width: 16px; height: 16px; border: 1px solid var(--line); border-radius: 4px; }
 .billing-admin-note { margin: 0 0 12px; color: var(--mute); }
 .billing-admin-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-align: left; }

@@ -5,6 +5,7 @@ import { useCan, type GroupContextValue } from '../../client/runtime';
 import { Select, StatusPanel, fmt } from '../../ui';
 import { newInvoice } from './AccountDetail';
 import { openDispute } from './Disputes';
+import { useListedInvoice } from './invoiceReads';
 import { BillingAccountModel, DisputeModel, InvoiceModel, PaymentAttemptModel } from './models';
 import { Field } from './parts';
 import { useBillingScope } from './scope';
@@ -72,7 +73,8 @@ const openUseTransfer = (context: GroupContextValue | null, bills: Bill[]) =>
 
 function UseTransferForm({ dialog, bills }: { dialog: FormDialog<Invoice>; bills: Bill[] }) {
     const [id, setId] = useState(bills.length === 1 ? bills[0]!.id : null), { mutateAsync } = useBillingAction(InvoiceModel, 'use_transfer');
-    const row = InvoiceModel.useOne(id).data ?? bills.find((bill) => bill.id === id);
+    // Nothing is paid before the chosen bill itself is here.
+    const row = useListedInvoice(id);
     const text = (bill: Bill) => `${bill.number}, ${money(bill.balance_amount, bill.currency)} owed, due ${fmt.date(bill.due_on)}`;
     return (
         <WriteForm

@@ -98,7 +98,7 @@ function requestKey(value: unknown): string {
 
 const KINDS = 'issuer account invoice line payment allocation event discount pending_item shipping_option credit_note '
     + 'credit_note_line approval provider provider_event method attempt tax_exemption tax_record refund dispute payout payout_item '
-    + 'plan subscription notice accounting accounting_link';
+    + 'plan subscription notice invoice_view accounting accounting_link';
 let db: Rows = {};
 let context: Context;
 /** Days added to the clock while the examples are made. */
@@ -189,6 +189,7 @@ const EMPTY: Row = {
         detail: {}, scheduled_change: null,
     },
     notice: { invoice: null, sent_at: null },
+    invoice_view: { user: null, actor: {}, recipient: '', ip: '203.0.113.20', user_agent: '' },
     accounting: { is_active: true },
     accounting_link: { status: 'unknown', remote_ref: '', error: '', tried_at: null },
 };
@@ -350,6 +351,7 @@ const GRAPHS: Record<string, Record<string, string>> = {
             + 'customer:scheduled_change',
     },
     notice: { full: 'id created kind recipient status sent_at account_id invoice_id invoice_number account:account' },
+    invoice_view: { full: 'id created invoice_id way actor_name user_id actor recipient ip user_agent' },
     accounting: { list: `${CONNECTION} issuer_id`, full: `${CONNECTION} modified issuer:issuer queue` },
     accounting_link: { list: DOCUMENT, full: `${DOCUMENT} modified` },
 };
@@ -423,6 +425,7 @@ const WORKED: Record<string, Record<string, (row: Row) => unknown>> = {
             .map((currency) => ({ currency, unit_amount: priceOf(row, currency) })).filter((found) => found.unit_amount != null),
     },
     notice: { kind: (row) => row.about, status: (row) => row.sent_at ? 'sent' : 'unknown', invoice_number: numberOf },
+    invoice_view: { actor_name: (row) => nameOf(row.user) ?? (row.recipient || null) },
     accounting: { queue: queueOf },
     accounting_link: { event: (row) => show('event', get('event', row.event), 'document') },
     subscription: {
@@ -503,6 +506,12 @@ function record(kind: string, values: Row): Row {
     const row = add('event', { kind, user: me(), sent_at: now(), ...values });
     row.actor = { credential_kind: row.user == null ? 'system' : 'jwt' };
     return row;
+}
+/** Someone opened a bill. A page that is open and reads it again by itself says `refresh`, and adds nothing. */
+function viewed(invoice: Row, way: string, { refresh }: Params) {
+    const same = (row: Row) => row.invoice === invoice.id && row.way === way && row.user === me() && row.created > now() - DAY;
+    if (refresh && db.invoice_view!.some(same)) return;
+    add('invoice_view', { invoice: invoice.id, way, user: me(), actor: { credential_kind: 'user', user_id: me() }, user_agent: globalThis.navigator?.userAgent ?? '' });
 }
 /** A plain create or edit, with field names only. */
 function logEdit(kind: string, row: Row, verb: string, fields: string[] = []) {
@@ -1586,7 +1595,7 @@ function may(perms: string, group: number | null): boolean {
 const need = (perms: string, group: number | null) => { if (!may(perms, group)) refuse(403, 'permission denied'); };
 
 const accountOf = (kind: string, row: Row): Row | undefined => kind === 'account' ? row
-    : kind === 'tax_record' ? get('account', get('invoice', row.invoice).account) : row.account == null ? undefined : get('account', row.account);
+    : ['tax_record', 'invoice_view'].includes(kind) ? get('account', get('invoice', row.invoice).account) : row.account == null ? undefined : get('account', row.account);
 
 /** Customers: their own account, and groups where their own membership has the permission. */
 function mine(permission: string): Row[] {
@@ -1902,6 +1911,7 @@ const STAFF: Record<string, Kind> = {
         },
     },
     notice: { view: VIEW, search: 'recipient account__name' },
+    invoice_view: { view: VIEW, search: 'recipient ip' },
     accounting: {
         global: true, view: `${VIEW} configure_billing`, save: 'configure_billing', search: 'kind', edits: 'starts_on is_active',
         create: (body) => {
@@ -2019,6 +2029,7 @@ function staff(name: string, id: number | null, method: string, body: Row, param
     const row = db[name]!.find((found) => found.id === id) ?? refuse(404, `${name} not found`);
     if (method !== 'POST') {
         need(kind.view, groupOf(row));
+        if (name === 'invoice') viewed(row, 'staff', params);
         return { status: true, data: show(name, row), graph: 'default' };
     }
     const posted = Object.keys(body).filter((key) => !TRANSPORT.has(key));
@@ -2227,7 +2238,11 @@ function customer(path: string, method: string, body: Row, params: Params): unkn
         const working = where('method', 'account', account.id).filter((row) => row.provider === provider?.id && row.status !== 'removed');
         return page('method', working, { can_save: takesOnline(account) });
     }
-    if (name === 'invoice') return { status: true, data: show('invoice', owned('invoice', uuid, view), 'one'), graph: 'customer_detail' };
+    if (name === 'invoice') {
+        const invoice = owned('invoice', uuid, view);
+        viewed(invoice, 'customer', params);
+        return { status: true, data: show('invoice', invoice, 'one'), graph: 'customer_detail' };
+    }
     if (name === 'payment') {
         const attempt = owned('attempt', uuid, view);
         // The first read shows a payment that waits. The second one hears from the provider.
@@ -2648,6 +2663,15 @@ function seed() {
     // Billed before a business could have a tax number.
     delete lost.issued_by_profile.tax_ids;
     delete lost.bill_to.tax_number;
+
+    // Who opened a bill: signed in, with a link from an email, to print it, and with a link that was passed on.
+    const EDGE = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0 Safari/537.36 Edg/148.0';
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 19_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.0 Mobile/15E148 Safari/604.1';
+    const looked = (way: string, values: Row) => add('invoice_view', { invoice: waiting.id, way, ...values });
+    at(-3, () => looked('link', { recipient: 'pat@example.com', ip: '192.0.2.44', user_agent: IPHONE }));
+    at(-3, () => looked('link', { ip: '192.0.2.81', user_agent: EDGE }));
+    at(-2, () => looked('customer', { user: me(), actor: { credential_kind: 'user', user_id: me() }, ip: '198.51.100.7', user_agent: EDGE }));
+    at(-2, () => looked('print', { user: me(), actor: { credential_kind: 'user', user_id: me() }, ip: '198.51.100.7', user_agent: EDGE }));
 
     // The mail service gave no clear answer about this one.
     where('notice', 'invoice', waiting.id).at(-1)!.sent_at = null;

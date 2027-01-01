@@ -852,6 +852,25 @@ export interface BillingNotice {
     account: BillingAccountRef;
 }
 
+/** One time that someone opened an invoice. */
+export interface InvoiceViewRow {
+    id: number;
+    created: BillingTime;
+    invoice_id: number;
+    /** `customer`: signed in. `link`: from an email, or passed on. `print`: the page to print from. */
+    way: 'customer' | 'link' | 'print' | 'staff';
+    /** The person, `API key <id>`, or the address of the link. null when nobody knows. */
+    actor_name: string | null;
+    user_id: number | null;
+    /** How they signed in. Empty on a `link`. It keeps the id of someone who was erased. */
+    actor: { credential_kind?: string; user_id?: number; api_key_id?: number; user_api_key_id?: number };
+    /** The address the link was emailed to, or empty. */
+    recipient: string;
+    ip: string | null;
+    /** The text that the browser sends about itself. */
+    user_agent: string;
+}
+
 // ── Accounting ────────────────────────────────────────────────────────
 
 /** An issuer's books in one accounting system. */

@@ -9,6 +9,7 @@ import { DiscountFields, discountBody, newDiscount } from './DiscountFields';
 import { changedOnly } from './editing';
 import { InvoiceTextFields, type InvoiceTexts } from './InvoiceForm';
 import { LineEditor, linesBody, newLine } from './LineEditor';
+import { useInvoiceAgain } from './invoiceReads';
 import { InvoiceModel } from './models';
 import { Field, ReasonField, addressText, customerName, today } from './parts';
 import { ShippingFields, newShipping, shippingBody } from './ShippingFields';
@@ -19,7 +20,7 @@ interface ActionProps { dialog: FormDialog<Invoice>; opened: Invoice }
 
 /** The invoice as it is now, and one of its actions. */
 function useInvoiceAction(opened: Invoice, action: string) {
-    const row = InvoiceModel.useOne(opened.id).data ?? opened;
+    const row = useInvoiceAgain(opened.id).data ?? opened;
     const { mutateAsync } = useBillingAction(InvoiceModel, action);
     return { row, run: (values?: Record<string, unknown>) => mutateAsync({ row, values }) };
 }
@@ -124,7 +125,7 @@ function SendForm({ dialog, opened }: ActionProps) {
 }
 
 function PayLinkForm({ dialog, opened }: { dialog: FormDialog<PayLink>; opened: Invoice }) {
-    const row = InvoiceModel.useOne(opened.id).data ?? opened;
+    const row = useInvoiceAgain(opened.id).data ?? opened;
     const { mutateAsync } = useBillingAction(InvoiceModel, 'create_link');
     return (
         <WriteForm
@@ -270,7 +271,7 @@ function SetShippingForm({ dialog, opened }: ActionProps) {
 }
 
 function TextsForm({ dialog, opened }: ActionProps) {
-    const row = InvoiceModel.useOne(opened.id).data ?? opened;
+    const row = useInvoiceAgain(opened.id).data ?? opened;
     const edit = useBillingEdit(InvoiceModel);
     // Only what was typed here, so a field that someone else changed shows their value.
     const [typed, setTyped] = useState<Partial<InvoiceTexts>>({});

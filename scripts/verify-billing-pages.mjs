@@ -1165,12 +1165,64 @@ async function access() {
     await arrive(`/${yen.uuid}/overview`);
 }
 
+/** The server keeps each opening of a bill for the staff, and a page that reads it again says so. */
+async function opening() {
+    const account = await staffAccount(acme), other = await bill(account), found = await bill(account), at_ = (one) => `/${acme.uuid}/invoices/${one.uuid}`;
+    const reads = (one = found) => sent('GET', `/api/billing/my/invoice/${one.uuid}`).map((call) => call.params.refresh ?? 0);
+    const views = async (one = found) => (await list('invoice_view', { invoice: one.id })).filter((row) => row.way === 'customer').length;
+    const comeBack = () => React.act(async () => { window.dispatchEvent(new Event('visibilitychange')); });
+    await open(at_(found));
+    await shows(found.number);
+    assert.deepEqual(reads(), [0], 'someone opens it: nothing is said');
+    // They come back to the tab, three times.
+    let answers = 0;
+    const release = answer(`/api/billing/my/invoice/${found.uuid}`, (row) => { answers += 1; return row; });
+    for (let times = 1; times <= 3; times += 1) {
+        await comeBack();
+        await wait(() => answers === times, 'the page reads it again');
+    }
+    release();
+    assert.deepEqual(reads(), [0, 1, 1, 1]);
+    assert.equal(await views(), 1, 'one opening is one view');
+    // A dialog on top of the page, and an action.
+    await click('Pay');
+    await opened(found.number);
+    await escape();
+    await closed();
+    await click('Use $20.00 of credit');
+    await opened('Use your credit');
+    await click('Use $20.00', dialog());
+    await isStatus('Paid');
+    assert.deepEqual([reads()[0], new Set(reads().slice(1))], [0, new Set([1])], `only the first read is a view: ${reads()}`);
+    assert.equal(await views(), 1);
+    // Another bill, and back to the first one: each is opened.
+    forget();
+    const show = async (one) => { await React.act(async () => { window.location.hash = `#/billing${at_(one)}`; }); await shows(one.number); await wait(() => reads(one).length, 'it is read'); };
+    await show(other);
+    await show(found);
+    assert.deepEqual([reads(other), reads()], [[0], [0]]);
+    assert.deepEqual([await views(other), await views()], [1, 2]);
+    // A link that knows only the bill is one opening, although it finds the account first.
+    await open(`/invoice/${other.uuid}`);
+    await arrive(at_(other));
+    await shows(other.number);
+    await wait(() => reads(other).length === 2, 'the page of the account reads it too');
+    assert.deepEqual(reads(other), [0, 1]);
+    assert.equal(await views(other), 2);
+    // An opening that failed was none.
+    armMockResponseOnce('GET', `/api/billing/my/invoice/${other.uuid}`, { mapData: () => { throw new Error('No answer'); } });
+    await open(at_(other));
+    await click('Try again');
+    await shows(other.number);
+    assert.deepEqual(reads(other), [0, 0]);
+}
+
 try {
     await client.login(OPERATOR, 'mojo', { remember: false });
     const accounts = await mine('accounts');
     person = accounts.find((found) => found.group == null);
     [yen, test, acme] = ['JPY', 'test', 55000].map((mark) => accounts.find((found) => Object.values(found).includes(mark)));
-    const parts = { mounting, reading, oneBill, paying, form, held, credit, printing, methods, autopay, plans, access };
+    const parts = { mounting, reading, oneBill, paying, form, held, credit, printing, methods, autopay, plans, access, opening };
     const only = process.argv.slice(2);
     for (const [name, part] of Object.entries(parts)) {
         if (only.length && !only.includes(name)) continue;

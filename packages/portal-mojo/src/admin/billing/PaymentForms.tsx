@@ -4,6 +4,7 @@ import { AmountInput, money, useBillingAction, useBillingCreate } from '../../bi
 import { useModelList, type GroupContextValue } from '../../client/runtime';
 import { DatePicker, Select, fmt } from '../../ui';
 import { AccountLine, AccountPicker } from './AccountPicker';
+import { useInvoiceAgain } from './invoiceReads';
 import { BillingAccountModel, InvoiceModel, PaymentModel } from './models';
 import { Field, METHOD_LABELS, ReasonField, TestBadge, customerName, today } from './parts';
 import { useBillingScope } from './scope';
@@ -72,7 +73,7 @@ function AmountForm({ dialog, account: opened, customer, invoice: opening, goodw
     const scope = useBillingScope(), create = useBillingCreate(PaymentModel);
     // The server compares the account's revision, so a list's old one would not do.
     const account = BillingAccountModel.useOne(opened.id).data;
-    const invoice = InvoiceModel.useOne(opening?.id ?? null).data ?? opening;
+    const invoice = useInvoiceAgain(opening?.id ?? null).data ?? opening;
     const { currency } = opened;
     const [amount, setAmount] = useState(invoice?.balance_amount ?? null);
     const [method, setMethod] = useState('bank');

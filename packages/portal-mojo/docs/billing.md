@@ -58,7 +58,7 @@ Each record is a [`defineModel`](defineModel.md), so `useList`, `useOne` and
 | A second person | `ApprovalModel` |
 | Paying online | `PaymentAttemptModel`, `BillingProviderModel`, `ProviderEventModel` |
 | Plans | `BillingPlanModel`, `SubscriptionModel` |
-| Emails that were sent | `BillingNoticeModel` |
+| Emails that were sent, and who opened an invoice | `BillingNoticeModel`, `InvoiceViewModel` |
 | Accounting | `AccountingConnectionModel`, `AccountingLinkModel` |
 | Money that goes back, or to the business's bank | `RefundModel`, `DisputeModel`, `PayoutModel`, `PayoutItemModel` |
 | Tax | `TaxExemptionModel`, `TaxRecordModel` |
@@ -250,7 +250,9 @@ that says where to send the money, `missing_amount` what has not arrived yet, an
 not offer one while the invoice has a `transfer`.
 
 A way that is not in `pay_with` is `over_limit`, and `can_pay_online` is false when none
-is left. `useMyInvoice` is read again when the person comes back to the tab. `taxes` of an invoice has a row for each tax, `tax_notes`
+is left. `useMyInvoice` is read again when the person comes back to the tab.
+Opening an invoice is a view that staff can see. What the hook reads again while the invoice is
+on the page is sent with `refresh` and is none. `taxes` of an invoice has a row for each tax, `tax_notes`
 sentences to print, and `refunds` what was sent back of its online payments. When
 `next_invoice.plus_tax` of `useMyOverview` is true, tax can come on top of the estimate.
 

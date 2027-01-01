@@ -5,7 +5,7 @@
 // Rows have a `uuid` and no `id`, so these are not models and `ModelTable`
 // does not take them. Every key holds the `uid`: two people who use one browser
 // never share a cache.
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { mojoCall, useAuthSnapshot, type Envelope, type Params } from '../client/runtime';
 import { invalidateBilling, useBillingWrite } from './request';
@@ -30,6 +30,8 @@ interface MyOptions<T> {
     paged?: boolean;
     /** Read it again when the person comes back to this tab. */
     comesBack?: boolean;
+    /** Someone opens a record: the server keeps the first read as a view of it, and none that says `refresh`. */
+    opening?: { read: boolean };
 }
 
 function useMy<T>(path: string, params: Params, read: (body: Envelope) => T, opts: MyOptions<T> = {}) {
@@ -37,9 +39,15 @@ function useMy<T>(path: string, params: Params, read: (body: Envelope) => T, opt
     const endpoint = `${MY}/${path}`;
     return useQuery({
         queryKey: [endpoint, uid, params],
-        queryFn: async () => read(await mojoCall(endpoint, { params, unscoped: true })),
+        queryFn: async () => {
+            const body = await mojoCall(endpoint, { params: opts.opening?.read ? { ...params, refresh: 1 } : params, unscoped: true });
+            if (opts.opening) opts.opening.read = true;
+            return read(body);
+        },
         enabled: uid != null && opts.enabled !== false,
         refetchInterval: (query) => opts.refetchInterval?.(query.state.data) ?? false,
+        // Opening it always asks the server.
+        ...(opts.opening ? { staleTime: 0 } : {}),
         ...(opts.comesBack ? { refetchOnWindowFocus: 'always' as const } : {}),
         // Never another person's page, and never another account's.
         placeholderData: (last: T | undefined, query) => {
@@ -67,9 +75,15 @@ export function useMyInvoices({ open, ...params }: { account?: string; open?: bo
 /**
  * One invoice or receipt. An unknown one and another customer's are the same `not_found`.
  * It is read again when the person comes back to this tab: they may have paid it in another one.
+ * Opening it is a view, which staff see. Reading it again is none, and neither is a dialog on top of its page.
  */
 export function useMyInvoice(uuid: string | null) {
-    return useMy(`invoice/${uuid}`, {}, one<MyInvoice>, { enabled: uuid != null, comesBack: true });
+    const cache = useQueryClient().getQueryCache(), { uid } = useAuthSnapshot(), path = `invoice/${uuid}`;
+    const opening = useMemo(() => {
+        const shown = cache.find({ queryKey: [`${MY}/${path}`, uid, {}] });
+        return { read: shown?.state.data !== undefined && shown.getObserversCount() > 0 };
+    }, [cache, uid, path]);
+    return useMy(path, {}, one<MyInvoice>, { enabled: uuid != null, comesBack: true, opening });
 }
 
 /** What one account owes, its credit, and its next bill for plans. */

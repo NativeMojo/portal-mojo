@@ -3,7 +3,8 @@ import type { GroupContextValue } from '../../client/runtime';
 import { DetailView, StatusPanel, fmt, type Chip } from '../../ui';
 import { openAccount } from './AccountDetail';
 import { openInvoice } from './InvoiceDetail';
-import { InvoiceModel, PaymentAttemptModel } from './models';
+import { useListedInvoice } from './invoiceReads';
+import { PaymentAttemptModel } from './models';
 import { invoiceName } from './names';
 import { Fact, RecordPending, TEST_CHIP, customerName, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
@@ -44,7 +45,7 @@ function AttemptDetail({ id, close }: { id: number; close: () => void }) {
     const { context } = useBillingScope();
     const { data: row, error } = PaymentAttemptModel.useOne(id);
     // It names its bill and its customer only by id.
-    const bill = InvoiceModel.useOne(row?.invoice_id ?? null).data;
+    const bill = useListedInvoice(row?.invoice_id ?? null);
     if (!row) return <RecordPending error={error} close={close} />;
     const { text, tone } = attemptChip(row);
     const failure = row.failure_code && FAILURE_LABELS[row.failure_code];

@@ -11,12 +11,14 @@ import {
     openSetShipping, openUseCredit, openVoid, openWriteOff,
 } from './InvoiceActions';
 import { InvoiceLines, InvoiceTotals } from './InvoiceLines';
-import { BillingEventModel, BillingNoticeModel, InvoiceModel, PaymentAttemptModel, PaymentModel } from './models';
+import { useOpenedInvoice } from './invoiceReads';
+import { BillingEventModel, BillingNoticeModel, InvoiceModel, InvoiceViewModel, PaymentAttemptModel, PaymentModel } from './models';
 import { openPayment } from './PaymentDetail';
 import { openPaymentForm } from './PaymentForms';
 import { ChipBadge, DISPUTED_CHIP, Fact, RecordPending, TEST_CHIP, addressText, coversText, customerName, discountText, statusChip } from './parts';
 import { openBilling, useBillingScope } from './scope';
 import { BillTransfers } from './Transfers';
+import { InvoiceViews } from './Views';
 import type { Invoice, PaymentAttemptRow } from './types';
 
 export const openInvoice = (context: GroupContextValue | null, id: number) =>
@@ -38,7 +40,7 @@ const AUTOPAY: Record<Invoice['autopay_state'], string> = {
 function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
     const { context } = useBillingScope();
     const canManage = useCan(InvoiceModel.permissions.manage!).can, canRecord = useCan(PaymentModel.permissions.manage!).can;
-    const { data: row, error } = InvoiceModel.useOne(id);
+    const { data: row, error } = useOpenedInvoice(id);
     if (!row) return <RecordPending error={error} close={close} />;
     const draft = row.state === 'draft', issued = row.state === 'issued', owed = issued && row.balance_amount > 0;
     const { text, tone } = statusChip('invoice', row.status);
@@ -116,6 +118,7 @@ function InvoiceDetail({ id, close }: { id: number; close: () => void }) {
                     { key: 'payments', label: 'Payments', icon: 'bi-cash-coin', render: () => <InvoicePayments row={row} /> },
                     { key: 'credit_notes', label: 'Credit notes', icon: 'bi-file-earmark-minus', render: () => <CreditNotes row={row} /> },
                     { key: 'emails', label: 'Emails', icon: 'bi-envelope', permissions: BillingNoticeModel.permissions.view, render: () => <InvoiceEmails invoice={row.id} /> },
+                    { key: 'views', label: 'Views', icon: 'bi-eye', permissions: InvoiceViewModel.permissions.view, render: () => <InvoiceViews invoice={row.id} /> },
                 ]),
                 { key: 'history', label: 'History', icon: 'bi-clock-history', permissions: BillingEventModel.permissions.view, render: () => <History own={{ invoice: row.id }} /> },
             ]}
